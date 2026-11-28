@@ -450,6 +450,7 @@ def main():
     snaps_path = SNAP_DIR / f"winprob_{CURRENT}.json"
     snaps = json.loads(snaps_path.read_text(encoding="utf-8")) if snaps_path.exists() else []
     matchups, snap, cur_draws = [], {}, {}
+    live_games = {}  # team -> every player's games this week vs projection (site/data/games_live.json)
     for m in league["schedule"]:
         if m.get("matchupPeriodId") != mp or not m.get("away"):
             continue
@@ -490,6 +491,7 @@ def main():
                 # no counted games yet (start of the week): nothing to rank
                 so_far["pct"] = expected.step_percentiles({**so_far, "gp": so_far["games_used"]}, step_hist) if so_far["games_used"] else {}
                 so_far["open_games"] = rem_cap
+                live_games[str(tid)] = so_far.pop("games", {})
             sides.append({"team_id": tid, "name": names.get(tid), "pts": cur, "gp_used": gp_used,
                           "cap": int(cap_row.cap), "rem_cap": rem_cap,
                           "avail_games": float(cands.p.sum()), "exp_games": float(games.mean()),
@@ -523,6 +525,8 @@ def main():
         "snapshots": [s for s in snaps if s["mp"] == mp],
     }
     OUT.write_text(json.dumps(out, default=float, separators=(",", ":")), encoding="utf-8")
+    (OUT.parent / "games_live.json").write_text(json.dumps({"season": CURRENT, "mp": int(mp), "teams": live_games},
+                                                           default=float, separators=(",", ":")), encoding="utf-8")
     lt = {}
     if proj:
         try:

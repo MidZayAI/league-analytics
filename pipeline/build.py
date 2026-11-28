@@ -101,9 +101,11 @@ def coach_cached(season, t):
 
 
 def expected_cached(season, t, model):
-    path = TIDY / f"expected_v7_{season}.pkl"  # v6: proven talent; unused cap games + pickups vs replacement level
+    path = TIDY / f"expected_v8_{season}.pkl"  # v8: + per-game projection rows; proven talent; unused games
     if season != CURRENT and path.exists():
-        return pd.read_pickle(path)
+        e, games = pd.read_pickle(path)
+        expected.GAMES[season] = games
+        return e
     dates = dict(zip(t["calendar"].sp, t["calendar"].date))
     gm = expected.logged_game_mu(dates) if season == CURRENT else {}
     # replacement level (best free agents) per matchup week: values pickups and unused cap games
@@ -115,7 +117,7 @@ def expected_cached(season, t, model):
         print(f"  {season}: replacement level skipped ({ex})")
         rb = {}
     e = expected.expected_season(season, t, model, game_mu=gm, cv=model.cv, repl_by_mp=rb)
-    pd.to_pickle(e, path)
+    pd.to_pickle((e, expected.GAMES.get(season, {})), path)
     return e
 
 
@@ -396,6 +398,60 @@ def fmt_signed(v):
     return f"+{v:,}" if v > 0 else f"−{abs(v):,}" if v < 0 else "0"
 
 
+def _acc(errs):
+    """Average miss, bias and share of games beating projection for a list of (actual - projection)."""
+    if not errs:
+        return None
+    a = np.array(errs, float)
+    return {"n": int(len(a)), "mae": round(float(np.abs(a).mean()), 2), "bias": round(float(a.mean()), 2),
+            "beat": round(float((a > 0).mean() + 0.5 * (a == 0).mean()), 3)}
+
+
+def write_games_and_scorecard(built):
+    """site/data/games_{season}.json: every rostered player's games each week (projection, its sources,
+    chance to play / start, result), and site/data/projections.json: how good those projections were."""
+    card = {"seasons": {}, "sources": None}
+    src_err = {"line": [], "sleeper": [], "model": [], "blend": []}
+    for s, b in built.items():
+        games = expected.GAMES.get(s) or {}
+        if not games:
+            continue
+        write(f"games_{s}.json", games)
+        rows = b[2]
+        names = dict(zip(rows.team_id, rows.name))
+        reg_mps = set(b[1][~b[1].playoff].mp)
+        by_week, by_team, all_e = {}, {}, []
+        for key, players in games.items():
+            mp, tid = (int(x) for x in key.split("-"))
+            for gl in players.values():
+                for g in gl:
+                    if g.get("pts") is None:
+                        continue
+                    e = g["pts"] - g["proj"]
+                    all_e.append(e)
+                    by_week.setdefault(mp, []).append(e)
+                    if g.get("c") and mp in reg_mps:
+                        by_team.setdefault(tid, []).append(e)
+                    if g.get("parts") and g["parts"][2] is not None and g["parts"][1] is not None:
+                        md, sl, ln = g["parts"]
+                        src_err["model"].append(g["pts"] - md)
+                        src_err["sleeper"].append(g["pts"] - sl)
+                        src_err["line"].append(g["pts"] - ln)
+                        src_err["blend"].append(e)
+        card["seasons"][str(s)] = {
+            "overall": _acc(all_e),
+            "weeks": [{"mp": mp, **_acc(v)} for mp, v in sorted(by_week.items())],
+            "teams": sorted([{"team_id": int(t), "name": names.get(t), **_acc(v)} for t, v in by_team.items()],
+                            key=lambda x: -x["beat"]),
+        }
+    if src_err["blend"]:
+        card["sources"] = {k: _acc(v) for k, v in src_err.items()}
+    write("projections.json", card)
+    tot = card["seasons"].get(str(max(card["seasons"], key=int))) if card["seasons"] else None
+    print(f"projections: {sum((v['overall'] or {}).get('n', 0) for v in card['seasons'].values())} games graded"
+          + (f"; sources {({k: v['mae'] for k, v in card['sources'].items()})}" if card["sources"] else ""))
+
+
 def add_breakdown_percentiles(built):
     """Percentile of every step for every finished team-week (per counted game, vs every team-week on
     record) and a season roll-up per team (vs every team-season), the same scale the live card uses."""
@@ -496,6 +552,10 @@ def main():
                  "x_w", "x_l", "flips_won", "flips_lost", "breakdown"]
 
     add_breakdown_percentiles(built)
+    try:  # every player's games vs projection + the projection scorecard; never fails the refresh
+        write_games_and_scorecard(built)
+    except Exception as e:
+        print(f"projection scorecard skipped: {e}")
     try:  # History > Luck & skill ranks; never fails the refresh
         write_ranks(built)
     except Exception as e:

@@ -54,10 +54,15 @@ const RANK_COLS = [
   { key: 'decisions', label: 'Decisions', raw: (r) => r.pickups + r.lineup2 + r.unused, info: 'Pickups + lineup & cap + unused games, per game.', strong: true },
 ];
 window.Ranks = {
-  rkOpenKey: null, rkShowInactive: false,
+  rkOpenKey: null, rkShowInactive: false, projData: null, pjSeason: null, pjOpen: false,
   ranksData: null, rkKind: 'seasons', rkMode: 'all', rkSort: 'luck', rkAsc: false, rkTeam: 'all', rkSeason: 'all', rankColsAll: RANK_COLS,
 
   async loadRanks() {
+    if (!this.projData) {
+      this.projData = await fetch('data/projections.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const ss = Object.keys(this.projData?.seasons || {});
+      if (ss.length && !this.pjSeason) this.pjSeason = ss.sort().pop();
+    }
     if (!this.ranksData) this.ranksData = await fetch('data/ranks.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   },
   get rkRows() {
@@ -120,6 +125,34 @@ window.Ranks = {
     const n = run.filter((y) => y.tier === x.tier).length, k = run.filter((y) => y.tier === x.tier).indexOf(x);
     if (x.tier !== 'WINNERS_BRACKET') return 'Consolation';
     return k === n - 1 ? (n > 1 ? 'Final' : 'Playoffs') : k === n - 2 ? 'Semifinal' : 'Quarterfinal';
+  },
+  // ---------- projection scorecard
+  get pjSeasons() { return Object.keys(this.projData?.seasons || {}).sort().reverse(); },
+  get pjS() { return this.projData?.seasons?.[this.pjSeason] || null; },
+  get pjAll() {
+    const S = Object.values(this.projData?.seasons || {}).map((s) => s.overall).filter(Boolean);
+    const n = S.reduce((t, s) => t + s.n, 0) || 1;
+    return { n, beat: S.reduce((t, s) => t + s.beat * s.n, 0) / n, mae: S.reduce((t, s) => t + s.mae * s.n, 0) / n };
+  },
+  pjChart() {
+    void this.themeTick;
+    const W = this.pjS?.weeks || [];
+    if (!W.length) return null;
+    return { option: {
+      ...base(), grid: { ...base().grid, top: 30, right: 44 },
+      legend: { ...base().legend, data: ['Average miss (FP)', 'Beat projection %'] },
+      tooltip: { ...base().tooltip, trigger: 'axis', formatter: (ps) => `<b>Week ${W[ps[0].dataIndex].mp}</b>`
+        + tipRow('Average miss', `${fmt.n(W[ps[0].dataIndex].mae, 1)} FP`) + tipRow('Beat projection', fmt.pct(W[ps[0].dataIndex].beat, 0))
+        + tipRow('Games', W[ps[0].dataIndex].n) },
+      xAxis: catAxis(W.map((w) => `Wk ${w.mp}`)),
+      yAxis: [axis({ type: 'value', name: 'FP', nameTextStyle: { color: TOK('--muted') } }),
+              axis({ type: 'value', min: 0.3, max: 0.7, splitLine: { show: false }, axisLabel: { color: TOK('--muted'), fontSize: 11, formatter: (v) => Math.round(v * 100) + '%' } })],
+      series: [
+        { type: 'bar', name: 'Average miss (FP)', data: W.map((w) => w.mae), itemStyle: { color: TOK('--data-2') }, barMaxWidth: 18 },
+        { type: 'line', name: 'Beat projection %', yAxisIndex: 1, data: W.map((w) => w.beat), lineStyle: { color: TOK('--data'), width: 2 }, itemStyle: { color: TOK('--data') },
+          markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: TOK('--axis'), type: 'dashed' }, data: [{ yAxis: 0.5 }] } },
+      ],
+    } };
   },
   async rkOpen(r) {
     if (this.rkKind === 'seasons' && r.season !== this.season) await this.selectSeason(r.season);

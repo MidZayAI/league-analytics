@@ -54,11 +54,29 @@ class SeasonContext:
         # each player's average this season (to date for the current season): his "true level"
         self.season_avg = d[d.gp > 0].groupby("player_id").pts.mean().to_dict()
         self._raw = {}
+        self.opp = {}  # (sp, pro team id) -> "vs LAL" / "@LAL"
+        try:
+            import json as _j
+            from normalize import RAW
+            ps = _j.loads((RAW / str(season) / "proschedule.json").read_text(encoding="utf-8"))
+            teams = ps["settings"]["proTeams"]
+            ab = {t["id"]: t.get("abbrev", "") for t in teams}
+            for t in teams:
+                for sp, games in (t.get("proGamesByScoringPeriod") or {}).items():
+                    for g in games:
+                        home = g.get("homeProTeamId") == t["id"]
+                        other = g.get("awayProTeamId") if home else g.get("homeProTeamId")
+                        self.opp[(int(sp), t["id"])] = ("vs " if home else "@") + ab.get(other, "?")
+        except Exception:
+            pass
 
     def raw(self, day):
         if day not in self._raw:
             self._raw[day] = self.model.raw_state(self.season, day)
         return self._raw[day]
+
+
+LOG_PARTS = {}  # (player_id, sp) -> (model, sleeper, line FP, source) for logged games
 
 
 def logged_game_mu(dates):
@@ -101,6 +119,9 @@ def logged_game_mu(dates):
             continue
         for aid, (model, sleeper, mk) in players.items():
             out[(int(aid), sp)] = max(blend(model, sleeper, mk) * k, 1.0)
+            LOG_PARTS[(int(aid), sp)] = (round(float(model), 1), None if sleeper is None else round(float(sleeper), 1),
+                                         None if mk is None else round(float(mk), 1),
+                                         "L" if mk is not None and sleeper is not None else "S" if sleeper is not None else "M")
     print(f"  logged projections: {len(out)} games, calibration x{k:.3f}")
     return out
 
@@ -260,6 +281,31 @@ def week_breakdown(ctx, tid, mp, week_days, cap, rng, done_days=None, partial_da
             if pid not in {t["id"] for t in tab}:
                 tab.append({"id": pid, "name": b["name"], "games": 0, "pts": 0.0, "proj": 0.0, "bench_games": b["games"], "bench_pts": b["pts"], "lined": 0})
         out["players"] = sorted(tab, key=lambda x: (-x["pts"], -x["bench_pts"]))
+        # every scheduled game of every player on the roster this week: what he was projected for, from
+        # what, the chance he'd play / start, and what happened
+        on_team = {(int(sp), int(pid)): r for sp, pid, r in zip(td.sp, td.player_id, td.to_dict("records"))}
+        start_of = {(int(r.sp), int(r.player_id)): float(r.start) for r in c0.itertuples()}
+        pro_of = dict(zip(td.player_id, td.pro))
+        keys = {(int(r.sp), int(r.player_id)) for r in c0[in_scope].itertuples()}
+        keys |= {(int(r.sp), int(r.player_id)) for r in have.itertuples()}
+        games = {}
+        for sp, pid in sorted(keys):
+            row = on_team.get((sp, pid))
+            played = ctx.played.get((sp, pid))
+            src = LOG_PARTS.get((pid, sp))
+            g = {"d": int(sp - week_days[0]), "opp": ctx.opp.get((sp, int(pro_of.get(pid, 0))), ""),
+                 "proj": round(float(m(pid, sp)), 1), "src": src[3] if src and (pid, sp) in gm else "M",
+                 "st": round(start_of.get((sp, pid), 0.0), 2), "p": round(float(p.get(pid, 1.0)), 2)}
+            if src and (pid, sp) in gm:
+                g["parts"] = list(src[:3])
+            if row is None:
+                g["why"] = "dropped"
+            elif (row.get("gp") or 0) > 0:
+                g["pts"], g["c"] = float(row["pts"]), int(bool(row["counted"]))
+            elif played == 0:
+                g["why"] = "out"
+            games.setdefault(str(pid), []).append(g)
+        out["games"] = games
         out["lined_games"] = int(sum(t["lined"] for t in tab))
         # luck percentile for points vs projection: the chance of doing this well or worse
         if cv and len(cg):
@@ -314,6 +360,9 @@ def top_players(players, n=3):
     return fmt(players.nlargest(n, "diff")), fmt(players.nsmallest(n, "diff"))
 
 
+GAMES = {}  # season -> {"mp-team": {player_id: [per-game rows]}}, written to site/data/games_{season}.json
+
+
 def expected_season(season, t, model, seed=11, game_mu=None, cv=None, repl_by_mp=None):
     """Completed team-weeks of a season -> (week rows DataFrame, player-season DataFrame).
     game_mu: per-game pre-game projections (betting lines) where logged; {} = model only, with the
@@ -332,6 +381,8 @@ def expected_season(season, t, model, seed=11, game_mu=None, cv=None, repl_by_mp
         if res is None:
             continue
         out, players = res
+        if "games" in out:
+            GAMES.setdefault(season, {})[f"{int(r.mp)}-{int(r.team_id)}"] = out.pop("games")
         if "players" in out:  # keep the season files small
             out["players"] = [{k: p[k] for k in ("id", "name", "games", "pts", "proj", "bench_games", "bench_pts")} for p in out["players"]]
         out["hot"], out["cold"] = top_players(players)

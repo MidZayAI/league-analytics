@@ -204,6 +204,63 @@ window.Matchups = {
     } };
   },
 
+  // ---------- every game vs its projection (lazy: games_{season}.json / games_live.json)
+  gamesCache: {}, sfOpenP: {},
+  sfIsLive(bd) { return bd?.days_done != null; },
+  sfCanExpand(bd) { return bd && bd.weeks == null; },
+  async sfLoadGames(bd) {
+    const key = this.sfIsLive(bd) ? 'live' : String(this.season);
+    if (this.gamesCache[key]) return;
+    const f = key === 'live' ? 'games_live.json' : `games_${key}.json`;
+    const data = await fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    this.gamesCache = { ...this.gamesCache, [key]: data || {} };
+  },
+  sfTeamGames(bd) {
+    if (this.sfIsLive(bd)) return this.gamesCache.live?.teams?.[bd.team_id] || null;
+    return this.gamesCache[String(this.season)]?.[`${bd.mp}-${bd.team_id}`] || null;
+  },
+  sfGames(bd, pid) { return this.sfTeamGames(bd)?.[pid] || []; },
+  // players on the roster with games but nothing counted or benched (out all week, dropped)
+  sfExtraPlayers(bd) {
+    const G = this.sfTeamGames(bd);
+    if (!G) return [];
+    const seen = new Set((bd.players || []).map((p) => String(p.id)));
+    const names = Object.fromEntries([...(bd.missed || []), ...(bd.added || []), ...(bd.dropped || [])].map((x) => [String(x.id), x.name]));
+    return Object.keys(G).filter((id) => !seen.has(id)).map((id) => ({ id: +id, name: names[id] || this.sfPlayerName(id) }));
+  },
+  sfPlayerName(id) {
+    for (const t of this.live?.matchups || []) for (const s of [t.home, t.away]) { const p = s.players?.find((x) => String(x.id) === String(id)); if (p) return p.name; }
+    return `Player ${id}`;
+  },
+  sfToggleP(bd, pid) {
+    const k = `${bd.team_id}-${bd.mp}-${pid}`;
+    this.sfOpenP = { ...this.sfOpenP, [k]: !this.sfOpenP[k] };
+    this.sfLoadGames(bd);
+  },
+  sfIsOpenP(bd, pid) { return !!this.sfOpenP[`${bd.team_id}-${bd.mp}-${pid}`]; },
+  sfDay(bd, d) {
+    let start = null;
+    if (this.sfIsLive(bd)) start = this.live?.days?.[0]?.date;
+    else start = this.cap(bd.mp)?.start;
+    if (!start) return `Day ${d + 1}`;
+    const t = new Date(start + 'T12:00:00');
+    t.setDate(t.getDate() + d);
+    return t.toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric' });
+  },
+  sfSrc(g) {
+    if (g.parts) {
+      const [md, sl, ln] = g.parts;
+      return [ln != null ? `DK line ${fmt.n(ln, 1)}` : '', sl != null ? `Sleeper ${fmt.n(sl, 1)}` : '', `model ${fmt.n(md, 1)}`].filter(Boolean).join(' · ');
+    }
+    return 'our model (no betting lines yet)';
+  },
+  sfResult(g) {
+    if (g.pts != null) return { text: `${fmt.n(g.pts)} pts${g.c ? '' : ' (bench)'}`, d: g.pts - g.proj, cls: g.pts - g.proj > 2 ? 'up' : g.pts - g.proj < -2 ? 'down' : '' };
+    if (g.why === 'out') return { text: `out · cost ${fmt.signed(-g.proj * g.st, 0)}`, d: null, cls: 'down' };
+    if (g.why === 'dropped') return { text: 'dropped before this game', d: null, cls: 'text-muted' };
+    return { text: 'upcoming', d: null, cls: 'text-muted' };
+  },
+
   // ---------- head-to-head
   get h2hLive() { return this.isLiveWeek ? this.live.matchups.find((m) => m.matchup_id === this.weekMid) : null; },
   get h2hPast() { return this.isLiveWeek ? null : this.gamesFor(this.weekSel).find((g) => g.id === this.weekMid); },
