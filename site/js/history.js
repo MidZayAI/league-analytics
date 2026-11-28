@@ -50,18 +50,18 @@ const RANK_COLS = [
   { key: 'lineup', label: 'Lineup & cap', raw: (r) => r.lineup2, info: 'Which games counted vs what the roster was expected to give. A decision.' },
   { key: 'unused', label: 'Unused games', raw: (r) => r.unused, info: 'Cap games left empty, each valued at a replacement-level free agent. A decision.' },
   { key: 'perf', label: 'vs projection', raw: (r) => r.perf2, info: 'Points in the games that counted (pickups excluded) vs their pre-game projections. Luck (plus breakouts).' },
-  { key: 'luck', label: 'Luck', raw: (r) => r.availability + r.perf2, info: 'Who played + vs projection, per game.', strong: true },
+  { key: 'luck', label: 'Luck', raw: (r) => r.availability + r.perf2, text: (r) => (r.luck_w != null ? `${fmt.signed(r.luck_w, 1)} wins` : ''), info: 'Wins gained or lost to luck: injuries and rest, players running hot or cold, and the schedule (who you happened to face).', strong: true },
   { key: 'decisions', label: 'Decisions', raw: (r) => r.pickups + r.lineup2 + r.unused, info: 'Pickups + lineup & cap + unused games, per game.', strong: true },
 ];
 window.Ranks = {
-  rkOpenKey: null,
+  rkOpenKey: null, rkShowInactive: false,
   ranksData: null, rkKind: 'seasons', rkMode: 'all', rkSort: 'luck', rkAsc: false, rkTeam: 'all', rkSeason: 'all', rankColsAll: RANK_COLS,
 
   async loadRanks() {
     if (!this.ranksData) this.ranksData = await fetch('data/ranks.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   },
   get rkRows() {
-    const R = (this.ranksData?.[this.rkKind] || []).filter((r) => (this.rkTeam === 'all' || r.owner_id === this.rkTeam) && (this.rkSeason === 'all' || r.season === +this.rkSeason));
+    const R = (this.ranksData?.[this.rkKind] || []).filter((r) => (this.rkShowInactive || !r.inactive) && (this.rkTeam === 'all' || r.owner_id === this.rkTeam) && (this.rkSeason === 'all' || r.season === +this.rkSeason));
     const k = this.rkSort, m = this.rkMode;
     return R.slice().sort((a, b) => (this.rkAsc ? 1 : -1) * ((a[m][k] ?? -1) - (b[m][k] ?? -1)));
   },
@@ -96,7 +96,7 @@ window.Ranks = {
   get rankCols() {
     if (this.rkKind !== 'seasons') return RANK_COLS;
     return [
-      { key: 'talent', label: 'Talent', text: (r) => `${fmt.signed(r.report?.talent_vs, 0)}/wk`, info: 'How good the roster was on paper: expected points per week with the cap filled, vs that season\'s league average.' },
+      { key: 'talent', label: 'Talent', text: (r) => `${fmt.signed(r.report?.talent_vs, 0)}/wk`, info: 'Proven roster strength: each week, the best possible lineup from players who actually played, valued at their full-season averages, vs that season\'s league average.' },
       { key: 'scoring', label: 'Scoring', text: (r) => (r.report?.allplay != null ? `${fmt.pct(r.report.allplay, 0)} all-play` : ''), info: 'All-play: the share of teams their weekly scores would have beaten.' },
       { key: 'schedule', label: 'Schedule', text: (r) => (r.report?.sched != null ? `${fmt.signed(r.report.sched, 1)} wins` : ''), info: 'Wins vs what their scores earned in all-play. + = the schedule helped.' },
       ...RANK_COLS,
@@ -112,8 +112,8 @@ window.Ranks = {
   rkSplit(r) {
     const s = r.report?.split;
     if (!s) return [];
-    const top = Math.max(...[s.talent, s.luck, s.decisions].map(Math.abs), 1);
-    return [['Roster talent', s.talent], ['Luck', s.luck], ['Decisions', s.decisions]]
+    const top = Math.max(...[s.talent, s.luck, s.decisions, s.gap ?? 0].map(Math.abs), 1);
+    return [['Roster talent', s.talent], ['Luck', s.luck], ['Decisions', s.decisions], ['Projections vs true level', s.gap ?? 0]]
       .map(([label, v]) => ({ label, v, w: `${Math.round(Math.abs(v) / top * 100)}%` }));
   },
   rkRound(x, i, run) {

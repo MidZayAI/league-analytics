@@ -60,6 +60,9 @@
   .scroll-x { overflow-x: auto; }
   .league-tbl td, .league-tbl th { padding-top: 10px; padding-bottom: 10px; }
   .league-tbl th:first-child, .league-tbl td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+  .rk-tbl th, .rk-tbl td { padding-left: 7px; padding-right: 7px; }
+  .rk-tbl th { white-space: normal; line-height: 1.15; min-width: 64px; vertical-align: bottom; }
+  .rk-tbl thead th:first-child { z-index: 3; }
   .league-tbl tbody tr:hover td:first-child { background: color-mix(in srgb, var(--surface) 92%, var(--ink)); }
   .no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
   .legend-ramp { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 8px; }
@@ -197,7 +200,7 @@
 </nav>
 
 <main class="md:pl-[236px]">
-<div class="max-w-6xl mx-auto px-4 pt-4 md:pt-7 pb-28 md:pb-10 space-y-5">
+<div class="mx-auto px-4 pt-4 md:pt-7 pb-28 md:pb-10 space-y-5" :class="page === 'ranks' ? 'max-w-[1600px]' : 'max-w-6xl'">
   <div x-show="loading" class="space-y-4" aria-busy="true" aria-label="Loading">
     <div class="skel h-9 w-64"></div>
     <div class="skel h-6 w-40"></div>
@@ -2862,6 +2865,7 @@
             <option value="all">All teams</option>
             <template x-for="t in rkTeams" :key="t.id"><option :value="t.id" x-text="t.name"></option></template>
           </select>
+          <button class="week-chip" :class="rkShowInactive && 'active'" @click="rkShowInactive = !rkShowInactive" x-text="rkShowInactive ? 'Inactive teams shown' : 'Show inactive teams'"></button>
           <select class="select !py-1.5" x-model="rkSeason" aria-label="Season">
             <option value="all">All seasons</option>
             <template x-for="s in rkSeasons" :key="s"><option :value="String(s)" x-text="fmt.seasonLabel(s)"></option></template>
@@ -2877,9 +2881,9 @@
         <div class="text-[12.5px] text-ink2" x-text="(rkMode === 'all' ? `Compared with every team-${rkKind === 'weeks' ? 'week' : 'season'} since 2021-22.` : `Compared after removing each season's league average, so injury-heavy or hot-projection seasons don't count for or against anyone.`) + ' Percentiles per game played: 50 = typical, 90+ = top 10%. Tap a column to sort.'"></div>
 
         <div class="card !p-0 overflow-hidden">
-          <div class="overflow-x-auto">
-            <table class="tbl league-tbl">
-              <thead><tr>
+          <div class="overflow-auto max-h-[75vh]">
+            <table class="tbl league-tbl rk-tbl">
+              <thead class="sticky top-0 z-[2]" style="background: var(--surface)"><tr>
                 <th class="!pl-4">Team</th>
                 <th class="hidden md:table-cell">Record</th>
                 <template x-for="c in rankCols" :key="c.key">
@@ -2892,13 +2896,14 @@
               <tbody>
                   <tr class="cursor-pointer" @click="rkToggle(r)" :style="rkOpenKey === rkKey(r) ? 'background: var(--wash)' : ''">
                     <td class="!pl-4">
-                      <div class="flex items-center gap-2.5 min-w-[170px]" :style="r.owner_id === myOwner ? 'box-shadow: inset 3px 0 0 var(--s1); margin-left: -16px; padding-left: 13px' : ''">
-                        <span class="w-6 text-right text-[12px] text-muted num" x-text="i + 1"></span>
-                        <img class="logo w-7 h-7" :src="logoOf(r.team_id, r.season)" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id, r.season)">
+                      <div class="flex items-center gap-1.5 md:gap-2.5 min-w-[118px] md:min-w-[170px]" :style="r.owner_id === myOwner ? 'box-shadow: inset 3px 0 0 var(--s1); margin-left: -16px; padding-left: 13px' : ''">
+                        <span class="hidden md:inline w-6 text-right text-[12px] text-muted num" x-text="i + 1"></span>
+                        <img class="logo w-6 h-6 md:w-7 md:h-7" :src="logoOf(r.team_id, r.season)" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id, r.season)">
                         <span class="min-w-0">
-                          <span class="flex items-center gap-1.5"><span class="block font-semibold truncate max-w-[150px]" x-text="r.name"></span><span class="you" x-show="r.owner_id === myOwner">YOU</span></span>
+                          <span class="flex items-center gap-1.5"><span class="block font-semibold truncate max-w-[92px] md:max-w-[150px]" :class="r.inactive && 'text-muted'" x-text="r.name"></span><span class="you" x-show="r.owner_id === myOwner">YOU</span>
+                            <span class="tag !text-[11px] !py-0 down" x-show="r.inactive" x-text="`inactive ${r.inactive_weeks || ''} wks`"></span></span>
                           <span class="block text-[12px] text-muted" x-text="fmt.seasonLabel(r.season) + (r.lined ? ' · betting lines' : '')"></span>
-                          <span class="block md:hidden text-[12px] text-ink2 truncate max-w-[160px]" x-text="rkFinish(r)"></span>
+                          <span class="block md:hidden text-[12px] text-ink2 truncate max-w-[92px]" x-text="rkFinish(r)"></span>
                         </span>
                       </div>
                     </td>
@@ -2916,10 +2921,11 @@
                       <template x-if="rkOpenKey === rkKey(r) && r.report">
                         <div class="p-4 md:p-5 space-y-4 whitespace-normal max-w-[min(1100px,calc(100vw-48px))] sticky left-0">
                           <div class="text-[15px] font-semibold leading-snug" x-text="r.report.story"></div>
+                          <div class="text-[12.5px] down" x-show="r.inactive" x-text="`Left ${r.inactive_weeks} weeks with 15+ empty cap games, so this season is left out of everyone else's percentiles.`"></div>
                           <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
                             <div class="card !p-3"><div class="label">Talent</div>
                               <div class="font-bold text-[16px]" x-text="`${fmt.n(r.report.talent_pw)}/wk`"></div>
-                              <div class="text-[12px] text-ink2" x-text="`${fmt.ord(r.report.talent_rank)} of ${r.report.teams} on paper`"></div>
+                              <div class="text-[12px] text-ink2" x-text="r.report.talent_rank ? `${fmt.ord(r.report.talent_rank)} of ${r.report.teams} in proven strength` : 'proven strength'"></div>
                               <div class="text-[12px] text-muted" x-text="[r.report.draft_grade && `draft ${r.report.draft_grade}`, r.report.pickup_grade && `pickups ${r.report.pickup_grade}`].filter(Boolean).join(' · ')"></div></div>
                             <div class="card !p-3"><div class="label">Scoring</div>
                               <div class="font-bold text-[16px]" x-text="`${fmt.n(r.report.pts_pw)}/wk`"></div>
@@ -2928,7 +2934,7 @@
                             <div class="card !p-3"><div class="label">Record</div>
                               <div class="font-bold text-[16px]" x-text="`${r.w}-${r.l}${r.t ? '-' + r.t : ''}`"></div>
                               <div class="text-[12px] text-ink2" x-text="r.report.exp_w != null ? `scores earned ${fmt.n(r.report.exp_w, 1)} wins` : ''"></div>
-                              <div class="text-[12px] text-muted" x-text="(r.report.sched != null ? `schedule ${fmt.signed(r.report.sched, 1)} wins` : '') + (r.seed ? ` · seed ${r.seed}` : '')"></div></div>
+                              <div class="text-[12px] text-muted" x-text="(r.report.sched != null ? `schedule ${fmt.signed(r.report.sched, 1)} wins` : '') + (r.luck_w != null ? ` · total luck ${fmt.signed(r.luck_w, 1)} wins` : '') + (r.seed ? ` · seed ${r.seed}` : '')"></div></div>
                             <div class="card !p-3"><div class="label">Result</div>
                               <div class="font-bold text-[16px]" x-text="r.champion ? '🏆 Champion' : r.runner_up ? 'Runner-up' : r.rank_final ? `Finished ${fmt.ord(r.rank_final)}` : (r.complete ? '–' : 'In progress')"></div>
                               <div class="text-[12px] text-muted" x-text="r.report.title_odds_in != null ? `${fmt.pct(r.report.title_odds_in, 0)} title odds going in` : ''"></div></div>
@@ -2936,7 +2942,7 @@
                           <div>
                             <div class="label mb-1">Why they scored what they scored <span class="normal-case font-normal" x-text="`(regular season, per week vs the ${fmt.n(r.report.lg_pts)} league average)`"></span></div>
                             <template x-for="b in rkSplit(r)" :key="b.label">
-                              <div class="grid grid-cols-[110px_1fr_70px] items-center gap-2 py-1 text-[13px]">
+                              <div class="grid grid-cols-[150px_1fr_70px] items-center gap-2 py-1 text-[13px]">
                                 <span class="text-ink2" x-text="b.label"></span>
                                 <div class="relative h-2.5 rounded-full" style="background: var(--grid)">
                                   <div class="absolute top-0 h-2.5 rounded-full" :style="`width: calc(${b.w} / 2); ${b.v >= 0 ? 'left: 50%; background: var(--good)' : 'right: 50%; background: var(--bad)'}`"></div>
@@ -2945,7 +2951,7 @@
                                 <span class="font-bold text-right" :class="b.v >= 0 ? 'up' : 'down'" x-text="fmt.signed(b.v, 0)"></span>
                               </div>
                             </template>
-                            <div class="grid grid-cols-[110px_1fr_70px] gap-2 pt-1 text-[13px] font-bold border-t" style="border-color: var(--grid)">
+                            <div class="grid grid-cols-[150px_1fr_70px] gap-2 pt-1 text-[13px] font-bold border-t" style="border-color: var(--grid)">
                               <span>Total</span><span></span><span class="text-right" :class="r.report.pts_vs >= 0 ? 'up' : 'down'" x-text="fmt.signed(r.report.pts_vs, 0)"></span>
                             </div>
                           </div>
@@ -3127,12 +3133,12 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=fa72ac853e"></script>
-<script src="js/core.js?v=7db4ee3c23"></script>
+<script src="js/core.js?v=3092424450"></script>
 <script src="js/legacy.js?v=edcef3148f"></script>
 <script src="js/matchups.js?v=e2c07245f3"></script>
 <script src="js/teams.js?v=2d70216709"></script>
 <script src="js/league.js?v=6a0a3b75f0"></script>
-<script src="js/history.js?v=e767ca282d"></script>
+<script src="js/history.js?v=7046a2d12d"></script>
 <script src="js/odds.js?v=e59d209d77"></script>
 <script src="js/injuries.js?v=2adf4039ca"></script>
 <script src="js/waivers.js?v=d59837df2f"></script>

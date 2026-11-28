@@ -165,6 +165,10 @@ def week_breakdown(ctx, tid, mp, week_days, cap, rng, done_days=None, partial_da
     have = td[td.sp.isin(done) & (td.gp > 0)].drop_duplicates(["sp", "player_id"])
     e2, _ = expected_value(cands([(r.sp, m(r.player_id, r.sp), 1.0, r.player_id) for r in have.itertuples()]),
                            cap_eff, 1, rng)
+    # proven roster strength: the best use of the cap with the games actually played, each valued at
+    # the player's season average (no hot/cold weeks, no lineup mistakes; injuries still count)
+    talent, _ = expected_value(cands([(r.sp, float(ctx.season_avg.get(r.player_id, m(r.player_id, r.sp))), 1.0, r.player_id)
+                                      for r in have.itertuples()]), cap_eff, 1, rng)
 
     # E3 / actual: the games that counted
     cg = counted.assign(mu=[m(pid, sp) for pid, sp in zip(counted.player_id, counted.sp)],
@@ -192,6 +196,10 @@ def week_breakdown(ctx, tid, mp, week_days, cap, rng, done_days=None, partial_da
     u = max(int(cap) - used, 0) if final else 0
     pick = cg.player_id.isin(added_ids).to_numpy()
     out["repl"] = round(R, 2)
+    # cap games the roster couldn't fill even with every game played: that's a decision (stream someone),
+    # so the roster gets credit for them at replacement level here and the cost shows under Unused games
+    open_slots = max(int(cap) - int(len(have)), 0) if final else 0
+    out["talent"] = float(talent) + open_slots * R
     out["unused_games"] = u
     out["unused"] = -u * R
     out["e0x"] = e0 + u * R
