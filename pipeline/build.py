@@ -225,8 +225,135 @@ def write_ranks(built):
                             "rank_final": _num(row.get("rank_final")), "champion": bool(row.get("champion")),
                             "runner_up": bool(row.get("runner_up")), "complete": bool(b[0]["complete"]),
                             **{k: round(t[k], 1) for k in RANK_FIELDS}, "weeks": t["weeks"], "lined": t["lined"]})
-    write("ranks.json", {"seasons": _rank_rows(seasons), "weeks": _rank_rows(weeks)})
+    seasons = _rank_rows(seasons)
+    add_reports(built, seasons)
+    write("ranks.json", {"seasons": seasons, "weeks": _rank_rows(weeks)})
     print(f"ranks: {len(seasons)} team-seasons, {len(weeks)} team-weeks")
+
+
+def _ordinal(n):
+    return f"{n}{'th' if 11 <= n % 100 <= 13 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def add_reports(built, seasons):
+    """Per team-season report: roster talent, scoring & schedule, the playoff run and a one-line story.
+    Adds talent / scoring / schedule to the 'all' and 'adj' percentile sets so the table can sort on them."""
+    draft = json.loads((SITE_DATA / "draft.json").read_text(encoding="utf-8")) if (SITE_DATA / "draft.json").exists() else {}
+    odds_h = json.loads((SITE_DATA / "odds_history.json").read_text(encoding="utf-8")) if (SITE_DATA / "odds_history.json").exists() else {}
+    by_key = {(r["season"], r["team_id"]): r for r in seasons}
+    for s, b in built.items():
+        w, rows = b[1], b[2]
+        if "e0x" not in w:
+            continue
+        names = dict(zip(rows.team_id, rows.name))
+        reg = w[~w.playoff & w.result.notna() & w.e0x.notna()]
+        if reg.empty:
+            continue
+        per = reg.groupby("team_id").agg(talent=("e0x", "mean"), pts=("actual", "mean"), n=("mp", "size"),
+                                         who=("availability", "mean"), perf=("perf2", "mean"), pick=("pickups", "mean"),
+                                         lineup=("lineup2", "mean"), unused=("unused", "mean"), unused_g=("unused_games", "sum"))
+        lg_pts = float(per.pts.mean())
+        per["luck"] = per.who + per.perf
+        per["dec"] = per.pick + per.lineup + per.unused
+        lg = {k: float(per[k].mean()) for k in ("talent", "luck", "dec")}
+        talent_rank = per.talent.rank(ascending=False, method="min").astype(int).to_dict()
+        dsn = (draft.get("seasons") or {}).get(str(s)) or {}
+        dg = {g["team_id"]: g.get("grade") for g in dsn.get("grades", [])}
+        wg = {g["team_id"]: g.get("grade") for g in dsn.get("waivers", [])}
+        po = w[w.playoff & w.result.notna()]
+        trow = {int(r["team_id"]): r for r in rows.to_dict("records")}
+        for tid, x in per.iterrows():
+            r = by_key.get((s, int(tid)))
+            if r is None:
+                continue
+            t = trow.get(int(tid), {})
+            # each part vs the league average that season (they add up to points per week vs average)
+            luck_pw, dec_pw = float(x.luck) - lg["luck"], float(x.dec) - lg["dec"]
+            run = []
+            for pw in po[po.team_id == tid].sort_values("mp").to_dict("records"):
+                opp = po[(po.mp == pw["mp"]) & (po.team_id == pw.get("opp_id"))]
+                pct = pw.get("pct") if isinstance(pw.get("pct"), dict) else {}
+                run.append({"mp": int(pw["mp"]), "tier": pw.get("tier"), "opp_id": _num(pw.get("opp_id")),
+                            "opp": names.get(pw.get("opp_id")), "pts": _num(pw.get("pts")), "opp_pts": _num(pw.get("opp_pts")),
+                            "result": pw.get("result"), "luck": pct.get("luck"),
+                            "decisions": round(float((pw.get("pickups") or 0) + (pw.get("lineup2") or 0) + (pw.get("unused") or 0)), 1),
+                            "talent": _num(round(float(pw["e0x"]), 1)) if _ok(pw.get("e0x")) else None,
+                            "opp_talent": round(float(opp.e0x.iloc[0]), 1) if len(opp) and _ok(opp.e0x.iloc[0]) else None})
+            oh = (odds_h.get(str(s)) or {}).get(str(int(tid))) or {}
+            title_in = oh.get("title", [None])[-1] if oh.get("title") else None
+            rep = {
+                "talent_pw": round(float(x.talent), 1), "talent_vs": round(float(x.talent - per.talent.mean()), 1),
+                "talent_rank": talent_rank[tid], "teams": len(per),
+                "draft_grade": dg.get(int(tid)), "pickup_grade": wg.get(int(tid)),
+                "pts_pw": round(float(x.pts), 1), "pts_vs": round(float(x.pts) - lg_pts, 1), "lg_pts": round(lg_pts, 1),
+                # points per week vs league average = talent gap + luck + decisions (exact)
+                "split": {"talent": round(float(x.talent) - lg["talent"], 1), "luck": round(luck_pw, 1), "decisions": round(dec_pw, 1)},
+                "allplay": _num(t.get("allplay_pct")), "exp_w": _num(t.get("exp_w")), "sched": _num(t.get("luck")),
+                "unused_games": int(x.unused_g), "weeks": int(x.n), "playoffs": run, "title_odds_in": title_in,
+            }
+            r["report"] = rep
+        # story needs every team's report in the season
+    allr = [r for r in seasons if r.get("report")]
+    # talent / scoring / schedule percentiles (season-relative already, so the same in both modes)
+    for k, f in (("talent", lambda r: r["report"]["talent_vs"] / max(r["report"]["lg_pts"], 1)),
+                 ("scoring", lambda r: r["report"]["allplay"]), ("schedule", lambda r: r["report"]["sched"])):
+        vals = sorted(f(r) for r in allr if f(r) is not None)
+        for r in allr:
+            v = f(r)
+            p_ = expected.percentile(vals, v) if v is not None else None
+            r["all"][k] = p_
+            r["adj"][k] = p_
+    for r in allr:
+        r["report"]["story"] = _story(r)
+
+
+def _story(r):
+    """One plain-English line on how the season went and why."""
+    p, rep = r["all"], r["report"]
+    parts = []
+    tr, n = rep["talent_rank"], rep["teams"]
+    if tr <= 2:
+        parts.append(f"{'Most' if tr == 1 else '2nd most'} talented roster")
+    elif tr >= n - 1:
+        parts.append(f"{'Least' if tr == n else '2nd least'} talented roster")
+    else:
+        parts.append(f"Mid-pack roster ({_ordinal(tr)} of {n} on paper)")
+    dec, luck = p.get("decisions"), p.get("luck")
+    if dec is not None and dec < 0.25:
+        why = f"{rep['unused_games']} unused cap games" if rep["unused_games"] >= 20 else "lineup choices"
+        parts.append(f"left a lot on the table ({why}, {fmt_signed(rep['split']['decisions'])}/wk)")
+    elif dec is not None and dec > 0.75:
+        parts.append(f"squeezed extra out of it ({fmt_signed(rep['split']['decisions'])}/wk from decisions)")
+    if luck is not None and luck < 0.25:
+        parts.append(f"unlucky with injuries and performances ({fmt_signed(rep['split']['luck'])}/wk)")
+    elif luck is not None and luck > 0.75:
+        parts.append(f"lucky with health and hot weeks ({fmt_signed(rep['split']['luck'])}/wk)")
+    sched = rep.get("sched")
+    if sched is not None and sched >= 1.5:
+        parts.append(f"a friendly schedule (+{sched:.1f} wins)")
+    elif sched is not None and sched <= -1.5:
+        parts.append(f"a rough schedule (−{abs(sched):.1f} wins)")
+    rec = f"{r['w']}-{r['l']}" + (f"-{r['t']}" if r.get("t") else "")
+    line = ", ".join(parts) + f"; went {rec}"
+    if r.get("seed"):
+        line += f" as the {_ordinal(int(r['seed']))} seed"
+    wb = [x for x in rep["playoffs"] if x.get("tier") == "WINNERS_BRACKET"]
+    if r.get("champion"):
+        margins = ", ".join(fmt_signed((x["pts"] or 0) - (x["opp_pts"] or 0)) for x in wb if x["result"] == "W")
+        line += f", then won the title ({margins})"
+    elif r.get("runner_up"):
+        line += ", then lost in the final"
+    elif wb and any(x["result"] == "L" for x in wb):
+        lost = next(x for x in wb if x["result"] == "L")
+        line += f", out in the playoffs by {abs((lost['pts'] or 0) - (lost['opp_pts'] or 0)):.0f}"
+    elif r.get("complete") and not wb:
+        line += ", missed the playoffs"
+    return line + "."
+
+
+def fmt_signed(v):
+    v = round(float(v))
+    return f"+{v:,}" if v > 0 else f"−{abs(v):,}" if v < 0 else "0"
 
 
 def add_breakdown_percentiles(built):

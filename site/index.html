@@ -2873,6 +2873,7 @@
           <button class="week-chip" :class="rkSort === 'decisions' && !rkAsc && 'active'" @click="rkPreset('decisions')">Best decisions</button>
           <button class="week-chip" :class="rkSort === 'decisions' && rkAsc && 'active'" @click="rkPreset('decisions', true)">Worst decisions</button>
         </div>
+        <div class="text-[12.5px] text-ink2" x-show="rkKind === 'seasons'">Tap a team-season for its full report: roster talent, scoring, record, playoff run and a one-line story.</div>
         <div class="text-[12.5px] text-ink2" x-text="(rkMode === 'all' ? `Compared with every team-${rkKind === 'weeks' ? 'week' : 'season'} since 2021-22.` : `Compared after removing each season's league average, so injury-heavy or hot-projection seasons don't count for or against anyone.`) + ' Percentiles per game played: 50 = typical, 90+ = top 10%. Tap a column to sort.'"></div>
 
         <div class="card !p-0 overflow-hidden">
@@ -2887,9 +2888,9 @@
                   </th>
                 </template>
               </tr></thead>
+              <template x-for="(r, i) in rkShown" :key="r.season + '-' + (r.mp || 0) + '-' + r.team_id">
               <tbody>
-                <template x-for="(r, i) in rkShown" :key="r.season + '-' + (r.mp || 0) + '-' + r.team_id">
-                  <tr class="cursor-pointer" @click="rkOpen(r)">
+                  <tr class="cursor-pointer" @click="rkToggle(r)" :style="rkOpenKey === rkKey(r) ? 'background: var(--wash)' : ''">
                     <td class="!pl-4">
                       <div class="flex items-center gap-2.5 min-w-[170px]" :style="r.owner_id === myOwner ? 'box-shadow: inset 3px 0 0 var(--s1); margin-left: -16px; padding-left: 13px' : ''">
                         <span class="w-6 text-right text-[12px] text-muted num" x-text="i + 1"></span>
@@ -2905,12 +2906,70 @@
                     <template x-for="c in rankCols" :key="c.key">
                       <td class="num" :style="rkCell(r[rkMode][c.key])">
                         <div class="font-bold" :class="c.strong ? 'text-[15px]' : 'text-[14px]'" x-text="r[rkMode][c.key] == null ? '–' : Math.round(r[rkMode][c.key] * 100)"></div>
-                        <div class="text-[12px] text-muted" x-text="`${fmt.signed(c.raw(r), 0)} pts`"></div>
+                        <div class="text-[12px] text-muted whitespace-nowrap" x-text="rkCellText(c, r)"></div>
                       </td>
                     </template>
                   </tr>
-                </template>
+                  <!-- season report card -->
+                  <tr x-show="rkOpenKey === rkKey(r) && r.report">
+                    <td :colspan="rankCols.length + 2" class="!p-0" style="background: var(--wash)">
+                      <template x-if="rkOpenKey === rkKey(r) && r.report">
+                        <div class="p-4 md:p-5 space-y-4 whitespace-normal max-w-[min(1100px,calc(100vw-48px))] sticky left-0">
+                          <div class="text-[15px] font-semibold leading-snug" x-text="r.report.story"></div>
+                          <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                            <div class="card !p-3"><div class="label">Talent</div>
+                              <div class="font-bold text-[16px]" x-text="`${fmt.n(r.report.talent_pw)}/wk`"></div>
+                              <div class="text-[12px] text-ink2" x-text="`${fmt.ord(r.report.talent_rank)} of ${r.report.teams} on paper`"></div>
+                              <div class="text-[12px] text-muted" x-text="[r.report.draft_grade && `draft ${r.report.draft_grade}`, r.report.pickup_grade && `pickups ${r.report.pickup_grade}`].filter(Boolean).join(' · ')"></div></div>
+                            <div class="card !p-3"><div class="label">Scoring</div>
+                              <div class="font-bold text-[16px]" x-text="`${fmt.n(r.report.pts_pw)}/wk`"></div>
+                              <div class="text-[12px] text-ink2" x-text="`${fmt.signed(r.report.pts_vs, 0)} vs league avg`"></div>
+                              <div class="text-[12px] text-muted" x-text="r.report.allplay != null ? `${fmt.pct(r.report.allplay, 0)} all-play` : ''"></div></div>
+                            <div class="card !p-3"><div class="label">Record</div>
+                              <div class="font-bold text-[16px]" x-text="`${r.w}-${r.l}${r.t ? '-' + r.t : ''}`"></div>
+                              <div class="text-[12px] text-ink2" x-text="r.report.exp_w != null ? `scores earned ${fmt.n(r.report.exp_w, 1)} wins` : ''"></div>
+                              <div class="text-[12px] text-muted" x-text="(r.report.sched != null ? `schedule ${fmt.signed(r.report.sched, 1)} wins` : '') + (r.seed ? ` · seed ${r.seed}` : '')"></div></div>
+                            <div class="card !p-3"><div class="label">Result</div>
+                              <div class="font-bold text-[16px]" x-text="r.champion ? '🏆 Champion' : r.runner_up ? 'Runner-up' : r.rank_final ? `Finished ${fmt.ord(r.rank_final)}` : (r.complete ? '–' : 'In progress')"></div>
+                              <div class="text-[12px] text-muted" x-text="r.report.title_odds_in != null ? `${fmt.pct(r.report.title_odds_in, 0)} title odds going in` : ''"></div></div>
+                          </div>
+                          <div>
+                            <div class="label mb-1">Why they scored what they scored <span class="normal-case font-normal" x-text="`(regular season, per week vs the ${fmt.n(r.report.lg_pts)} league average)`"></span></div>
+                            <template x-for="b in rkSplit(r)" :key="b.label">
+                              <div class="grid grid-cols-[110px_1fr_70px] items-center gap-2 py-1 text-[13px]">
+                                <span class="text-ink2" x-text="b.label"></span>
+                                <div class="relative h-2.5 rounded-full" style="background: var(--grid)">
+                                  <div class="absolute top-0 h-2.5 rounded-full" :style="`width: calc(${b.w} / 2); ${b.v >= 0 ? 'left: 50%; background: var(--good)' : 'right: 50%; background: var(--bad)'}`"></div>
+                                  <div class="absolute top-[-3px] left-1/2 w-px h-4" style="background: var(--axis)"></div>
+                                </div>
+                                <span class="font-bold text-right" :class="b.v >= 0 ? 'up' : 'down'" x-text="fmt.signed(b.v, 0)"></span>
+                              </div>
+                            </template>
+                            <div class="grid grid-cols-[110px_1fr_70px] gap-2 pt-1 text-[13px] font-bold border-t" style="border-color: var(--grid)">
+                              <span>Total</span><span></span><span class="text-right" :class="r.report.pts_vs >= 0 ? 'up' : 'down'" x-text="fmt.signed(r.report.pts_vs, 0)"></span>
+                            </div>
+                          </div>
+                          <div x-show="r.report.playoffs.length">
+                            <div class="label mb-1">Playoff run</div>
+                            <template x-for="(x, k) in r.report.playoffs" :key="x.mp">
+                              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 border-t text-[13px]" style="border-color: var(--grid)">
+                                <span class="w-24 text-muted" x-text="rkRound(x, k, r.report.playoffs)"></span>
+                                <span class="font-extrabold w-5" :class="x.result === 'W' ? 'up' : 'down'" x-text="x.result"></span>
+                                <span class="flex-1 min-w-[150px]" x-text="`${fmt.n(x.pts)}–${fmt.n(x.opp_pts)} vs ${x.opp || ''} (${fmt.signed((x.pts || 0) - (x.opp_pts || 0), 0)})`"></span>
+                                <span class="rounded-md px-1.5 py-[1px] text-[12px] font-bold" x-show="luckVerdict(x.luck)"
+                                      :style="luckVerdict(x.luck) ? `background: ${luckVerdict(x.luck).bg}; color: ${luckVerdict(x.luck).color}` : ''"
+                                      x-text="luckVerdict(x.luck) ? `${luckVerdict(x.luck).word} ${luckVerdict(x.luck).n}` : ''"></span>
+                                <span class="text-[12px] text-muted" x-text="`decisions ${fmt.signed(x.decisions, 0)}`"></span>
+                              </div>
+                            </template>
+                          </div>
+                          <button class="week-chip" @click.stop="rkOpen(r)">Open team page &rarr;</button>
+                        </div>
+                      </template>
+                    </td>
+                  </tr>
               </tbody>
+              </template>
             </table>
           </div>
         </div>
@@ -3068,12 +3127,12 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=fa72ac853e"></script>
-<script src="js/core.js?v=3eb99b01cf"></script>
+<script src="js/core.js?v=7db4ee3c23"></script>
 <script src="js/legacy.js?v=edcef3148f"></script>
 <script src="js/matchups.js?v=e2c07245f3"></script>
 <script src="js/teams.js?v=2d70216709"></script>
 <script src="js/league.js?v=6a0a3b75f0"></script>
-<script src="js/history.js?v=d92ed067ab"></script>
+<script src="js/history.js?v=e767ca282d"></script>
 <script src="js/odds.js?v=e59d209d77"></script>
 <script src="js/injuries.js?v=2adf4039ca"></script>
 <script src="js/waivers.js?v=d59837df2f"></script>

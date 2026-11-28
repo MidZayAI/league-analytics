@@ -54,7 +54,8 @@ const RANK_COLS = [
   { key: 'decisions', label: 'Decisions', raw: (r) => r.pickups + r.lineup2 + r.unused, info: 'Pickups + lineup & cap + unused games, per game.', strong: true },
 ];
 window.Ranks = {
-  ranksData: null, rkKind: 'seasons', rkMode: 'all', rkSort: 'luck', rkAsc: false, rkTeam: 'all', rkSeason: 'all', rankCols: RANK_COLS,
+  rkOpenKey: null,
+  ranksData: null, rkKind: 'seasons', rkMode: 'all', rkSort: 'luck', rkAsc: false, rkTeam: 'all', rkSeason: 'all', rankColsAll: RANK_COLS,
 
   async loadRanks() {
     if (!this.ranksData) this.ranksData = await fetch('data/ranks.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -90,6 +91,35 @@ window.Ranks = {
   },
   rkHref(r) {
     return this.rkKind === 'weeks' ? `#/matchup/${r.season}/${r.mp}/${r.matchup_id}` : `#/team/${encodeURIComponent(r.owner_id)}`;
+  },
+  // season rows also get talent / scoring / schedule up front
+  get rankCols() {
+    if (this.rkKind !== 'seasons') return RANK_COLS;
+    return [
+      { key: 'talent', label: 'Talent', text: (r) => `${fmt.signed(r.report?.talent_vs, 0)}/wk`, info: 'How good the roster was on paper: expected points per week with the cap filled, vs that season\'s league average.' },
+      { key: 'scoring', label: 'Scoring', text: (r) => (r.report?.allplay != null ? `${fmt.pct(r.report.allplay, 0)} all-play` : ''), info: 'All-play: the share of teams their weekly scores would have beaten.' },
+      { key: 'schedule', label: 'Schedule', text: (r) => (r.report?.sched != null ? `${fmt.signed(r.report.sched, 1)} wins` : ''), info: 'Wins vs what their scores earned in all-play. + = the schedule helped.' },
+      ...RANK_COLS,
+    ];
+  },
+  rkCellText(c, r) { return c.text ? c.text(r) : `${fmt.signed(c.raw(r), 0)} pts`; },
+  rkKey(r) { return `${r.season}-${r.mp || 0}-${r.team_id}`; },
+  rkToggle(r) {
+    if (this.rkKind !== 'seasons') return this.rkOpen(r);
+    this.rkOpenKey = this.rkOpenKey === this.rkKey(r) ? null : this.rkKey(r);
+  },
+  // league average -> talent -> luck -> decisions -> points per week, as bar widths
+  rkSplit(r) {
+    const s = r.report?.split;
+    if (!s) return [];
+    const top = Math.max(...[s.talent, s.luck, s.decisions].map(Math.abs), 1);
+    return [['Roster talent', s.talent], ['Luck', s.luck], ['Decisions', s.decisions]]
+      .map(([label, v]) => ({ label, v, w: `${Math.round(Math.abs(v) / top * 100)}%` }));
+  },
+  rkRound(x, i, run) {
+    const n = run.filter((y) => y.tier === x.tier).length, k = run.filter((y) => y.tier === x.tier).indexOf(x);
+    if (x.tier !== 'WINNERS_BRACKET') return 'Consolation';
+    return k === n - 1 ? (n > 1 ? 'Final' : 'Playoffs') : k === n - 2 ? 'Semifinal' : 'Quarterfinal';
   },
   async rkOpen(r) {
     if (this.rkKind === 'seasons' && r.season !== this.season) await this.selectSeason(r.season);
