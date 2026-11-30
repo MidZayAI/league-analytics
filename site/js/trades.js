@@ -1,11 +1,11 @@
 /* Roster projections (team pages) and the trade analyzer (#/trades). */
 
 window.Trades = {
-  rosters: null, tradesData: null, rsMode: 'week', trA: '', trB: '', trPickA: [], trPickB: [],
+  rosters: null, tradesData: null, thData: null, rsMode: 'week', trA: '', trB: '', trPickA: [], trPickB: [],
 
   async loadRosters() {
     const get = (f) => fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    [this.rosters, this.tradesData] = await Promise.all([get('rosters.json'), get('trades.json')]);
+    [this.rosters, this.tradesData, this.thData] = await Promise.all([get('rosters.json'), get('trades.json'), get('trade_history.json')]);
   },
   rosterOf(teamId) { return this.isLiveSeason ? this.rosters?.teams?.[teamId] || null : null; },
   // today: betting-line projections for this team's players with a game left today (today.json)
@@ -105,6 +105,59 @@ window.Trades = {
       xAxis: catAxis(lbl, { boundaryGap: false }),
       yAxis: axis({ type: 'value', min: 0, max: 1, axisLabel: { color: TOK('--muted'), fontSize: 11, formatter: (v) => Math.round(v * 100) + '%' } }),
       series,
+    } };
+  },
+  // ---------- every trade since 2021-22 (trade_history.json)
+  thSeason: 'all', thOwner: 'all', thSort: 'margin', thOpenKey: null, thOneSided: true,
+  TH_GRADES: [['total', 'Total'], ['overall', 'Reg. season'], ['playoffs', 'Playoffs'], ['at_time', 'On the day']],
+  thKey(tr) { return `${tr.date}-${tr.teams.map((s) => s.team_id).join('-')}`; },
+  get thSeasons() { return [...new Set((this.thData?.trades || []).map((t) => t.season))].sort((a, b) => b - a); },
+  get thList() {
+    let L = (this.thData?.trades || []).slice();
+    if (this.thSeason !== 'all') L = L.filter((t) => t.season === +this.thSeason);
+    if (this.thOwner !== 'all') L = L.filter((t) => t.teams.some((s) => s.owner_id === this.thOwner));
+    if (!this.thOneSided) L = L.filter((t) => !t.one_sided);
+    const po = (t) => Math.max(...t.teams.map((s) => Math.abs(s.net_po || 0)));
+    const by = { margin: (a, b) => b.margin - a.margin, date: (a, b) => (a.date < b.date ? 1 : -1), playoffs: (a, b) => po(b) - po(a) };
+    return L.sort(by[this.thSort]);
+  },
+  // the winner first (most counted points after the trade)
+  thSides(tr) { return tr.teams.slice().sort((a, b) => b.net_all - a.net_all); },
+  thGrade(s, k) { return s?.grades?.[k]?.grade || null; },
+  thG(g) { return g ? `color: ${this.drGradeColor(g)}` : 'color: var(--muted)'; },
+  thShort(n) { const p = (n || '').split(' '); return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(' ')}` : n; },
+  thToggle(tr) { const k = this.thKey(tr); this.thOpenKey = this.thOpenKey === k ? null : k; },
+  thIsOpen(tr) { return this.thOpenKey === this.thKey(tr); },
+  thOwnerName(id) { return this.thData?.leaders?.find((o) => o.owner_id === id)?.name || ''; },
+  thFilterOwner(id) {
+    this.thOwner = id; this.thSeason = 'all';
+    document.getElementById('trade-history')?.scrollIntoView({ behavior: 'smooth' });
+  },
+  // the same trade in the history file (for grade badges on this season's cards)
+  thMatch(tr, s) {
+    return (this.thData?.trades || []).find((x) => x.season === this.meta?.current_season
+      && x.teams.some((t) => t.team_id === s.team_id && t.in.some((p) => s.in.some((q) => q.id === p.id))))
+      ?.teams.find((t) => t.team_id === s.team_id) || null;
+  },
+  thOdds(s) {
+    const o = s.odds || {};
+    if (o.playoff_before == null) return '';
+    return `Playoff odds ${fmt.pct(o.playoff_before, 0)} → ${fmt.pct(o.playoff_after, 0)} · title ${fmt.pct(o.title_before, 0)} → ${fmt.pct(o.title_after, 0)} the week of the trade`;
+  },
+  thCumChart(tr) {
+    void this.themeTick;
+    const sides = tr.teams.filter((s) => s.cum?.length);
+    if (!sides.length) return null;
+    return { option: {
+      ...base(), grid: { ...base().grid, top: 36, right: 44 },
+      legend: { ...base().legend, data: sides.map((s) => s.name) },
+      tooltip: { ...base().tooltip, trigger: 'axis',
+        formatter: (ps) => `<b>${fmt.date(ps[0].value[0])}</b>` + ps.map((p) => tipRow(p.seriesName, fmt.n(p.value[1], 0))).join('') },
+      xAxis: axis({ type: 'time', splitLine: { show: false }, axisLabel: { color: TOK('--muted'), fontSize: 11, formatter: (v) => fmt.date(new Date(v).toISOString().slice(0, 10)) } }),
+      yAxis: axis({ type: 'value' }),
+      series: sides.map((s, i) => ({ type: 'line', name: s.name, data: s.cum.map((c) => [c.date, c.pts]), symbol: 'none',
+        lineStyle: { width: 2.5, color: this.tradeColor(i) }, itemStyle: { color: this.tradeColor(i) },
+        endLabel: { show: true, color: TOK('--ink2'), fontSize: 11, formatter: (p) => fmt.n(p.value[1], 0) } })),
     } };
   },
   // two clearly different series colors (franchise colors can be too close to tell apart)

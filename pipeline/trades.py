@@ -101,7 +101,7 @@ def forward(trade, ctx, players, exp, processed):
     return teams, out
 
 
-def so_far(trade, t, p_sp, sp_now):
+def so_far(trade, t, p_sp, sp_now, season=CURRENT):
     """How a processed trade has played out, per team, from the league's daily lineups."""
     daily, dates = t["daily"], dict(zip(t["calendar"].sp, t["calendar"].date))
     d = daily[daily.sp >= p_sp]
@@ -109,7 +109,7 @@ def so_far(trade, t, p_sp, sp_now):
     teams = sorted({m["from"] for m in moves} | {m["to"] for m in moves})
     traded = {m["pid"] for m in moves}
     max_sp = int(daily.sp.max())
-    logs = nba_logs.load(CURRENT)
+    logs = nba_logs.load(season)
     since_iso = dates[p_sp].isoformat()
 
     def counted(team, pids, sp_range=None):
@@ -287,3 +287,263 @@ def build(client, sp_now, ctx, players, exp, roster_rows, cap_avg, names, t):
             + (f", so far {s['so_far']['counted'] + s['so_far']['spot_counted']:.0f} counted" if s.get("so_far") else "")
             for s in a["teams"]))
     return out
+
+
+# ---------------------------------------------------------------------------------------------------
+# Every trade on record (all seasons): rebuilt from the daily rosters, played out, graded.
+
+HISTORY_OUT = ROOT / "site" / "data" / "trade_history.json"
+
+
+def detect_from_rosters(t):
+    """Trades seen in the daily rosters: players whose stint on one league team ends the day before a
+    stint on another starts. Moves between the same two teams within a day are one trade; one-way moves
+    on the same days that form a cycle (every team both sends and receives) are a multi-team trade.
+    A lone move with nothing going back is a drop followed by an instant pickup, not a trade."""
+    import draft
+    st = draft.stints(t["daily"])
+    mv = st[st.prev_team.notna() & (st.prev_last == st["first"] - 1) & (st.prev_team != st.team_id)]
+    pairs = []
+    for r in sorted(mv.itertuples(), key=lambda r: int(r.first)):
+        key = frozenset((int(r.prev_team), int(r.team_id)))
+        g = next((g for g in pairs if g["pair"] == key and abs(g["sp"] - int(r.first)) <= 1), None)
+        if g is None:
+            g = {"pair": key, "sp": int(r.first), "items": []}
+            pairs.append(g)
+        g["sp"] = min(g["sp"], int(r.first))
+        g["items"].append({"pid": int(r.player_id), "from": int(r.prev_team), "to": int(r.team_id)})
+    two = [g for g in pairs if len({i["to"] for i in g["items"]}) == 2]
+    one = [g for g in pairs if len({i["to"] for i in g["items"]}) < 2]
+    # one-way legs on the same days that link into a balanced cycle = one multi-team trade
+    comps = []
+    for g in one:
+        hit = [c for c in comps if abs(c["sp"] - g["sp"]) <= 1 and c["teams"] & set(g["pair"])]
+        c = hit[0] if hit else {"sp": g["sp"], "items": [], "teams": set()}
+        if not hit:
+            comps.append(c)
+        for other in hit[1:]:
+            c["items"] += other["items"]
+            c["teams"] |= other["teams"]
+            comps.remove(other)
+        c["items"] += g["items"]
+        c["teams"] |= set(g["pair"])
+        c["sp"] = min(c["sp"], g["sp"])
+    multi = [c for c in comps if len(c["teams"]) >= 3 and {i["from"] for i in c["items"]} == {i["to"] for i in c["items"]} == c["teams"]]
+    return [{"p_sp": g["sp"], "items": g["items"], "one_sided": False} for g in two + multi]
+
+
+def _proj_at(model, season, sp, pids, t, last_reg_sp):
+    """Each player's projection the morning of the trade x his NBA team's remaining regular-season games."""
+    raw = model.raw_state(season, sp)
+    est = model.finish(raw, pids)
+    pro = dict(zip(t["daily"].player_id, t["daily"].pro))
+    out = {}
+    for pid in pids:
+        g = sum(1 for d in range(sp, last_reg_sp + 1) if pro.get(pid) in t["pro_games"].get(d, ()))
+        e = est.loc[pid]
+        out[pid] = {"mu": round(float(e.mu), 1), "p": round(float(e.p), 2), "games": g, "value": float(e.mu * e.p * g)}
+    return out
+
+
+def season_trades(t, season):
+    """Every executed trade of a season from ESPN's transaction log (cached in data/raw/{season}/trades.json),
+    kept only when the daily rosters show the players actually moved. This season comes from the live
+    tracker (data/history/trades_{season}.json)."""
+    from normalize import RAW
+    if season == CURRENT:
+        raw = json.loads(HIST.read_text(encoding="utf-8")) if HIST.exists() else {}
+        found = [v["trade"] for v in raw.values()] if isinstance(raw, dict) else raw
+    else:
+        path = RAW / str(season) / "trades.json"
+        if path.exists():
+            found = json.loads(path.read_text(encoding="utf-8"))
+        else:
+            from espn_client import ESPNClient
+            client, found, seen = ESPNClient(), [], set()
+            for sp in sorted(int(x) for x in t["calendar"].sp):
+                d = client.league(season, ["mTransactions2"], scoring_period=sp) or {}
+                for tx in d.get("transactions") or []:
+                    items = [i for i in tx.get("items", []) if i.get("type") == "TRADE"]
+                    if "TRADE" not in (tx.get("type") or "") or len(items) < 1 or tx["id"] in seen:
+                        continue
+                    status, acts = tx.get("status"), tx.get("teamActions") or {}
+                    teams = {i["fromTeamId"] for i in items} | {i["toTeamId"] for i in items}
+                    all_in = len(acts) >= len(teams) and all(v == "ACCEPTED" for v in acts.values())
+                    if status in DEAD or not (all_in or status in ("EXECUTED", "PROCESSED")):
+                        continue
+                    seen.add(tx["id"])
+                    found.append({"id": tx["id"], "date": datetime.fromtimestamp(tx.get("proposedDate", 0) / 1000, timezone.utc).date().isoformat(),
+                                  "items": [{"pid": i["playerId"], "from": i["fromTeamId"], "to": i["toTeamId"]} for i in items]})
+            path.write_text(json.dumps(found, separators=(",", ":")), encoding="utf-8")
+    out = []
+    for tr in found:
+        items = [{"pid": int(i["pid"]), "from": int(i["from"]), "to": int(i["to"])} for i in tr["items"]]
+        p_sp = processed_sp({"items": items}, t["daily"])
+        if p_sp is None:
+            continue  # never went through (vetoed / still in review)
+        out.append({"p_sp": p_sp, "items": items, "one_sided": len({m["to"] for m in items}) < 2})
+    return out
+
+
+def history(built, model):
+    """site/data/trade_history.json"""
+    import draft
+    import numpy as np
+    odds_h = {}
+    oh_path = ROOT / "site" / "data" / "odds_history.json"
+    if oh_path.exists():
+        odds_h = json.loads(oh_path.read_text(encoding="utf-8"))
+    trades, sides = [], []
+    for season, b in built.items():
+        t, rows = b[0], b[2]
+        daily = t["daily"]
+        if daily.empty:
+            continue
+        names = dict(zip(rows.team_id, rows.name))
+        owners = dict(zip(rows.team_id, rows.owner_id))
+        champ = {int(r.team_id) for r in rows.itertuples() if bool(getattr(r, "champion", False))}
+        pnames = dict(zip(daily.player_id, daily.name))
+        cal = t["calendar"]
+        dates = dict(zip(cal.sp, cal.date))
+        mp_of = dict(zip(cal.sp, cal.mp))
+        m = t["matchups"]
+        po_mps = set(int(x) for x in m[m.playoff].mp)
+        reg_mps = sorted(set(int(x) for x in m[~m.playoff].mp))
+        caps = t["caps"].set_index("mp")
+        last_reg_sp = int(caps.loc[max(reg_mps)].sp_end) if reg_mps else int(daily.sp.max())
+        sp_end = int(daily.sp.max())
+        ppw = draft.points_per_win(m) or 600.0
+        # ESPN's trade log where it has the trade (exact items); roster swaps it missed fill the gaps
+        try:
+            found = season_trades(t, season)
+        except Exception as e:
+            print(f"  trades {season}: ESPN log unavailable ({e})")
+            found = []
+        seen = {i["pid"] for tr in found for i in tr["items"]}
+        found += [tr for tr in detect_from_rosters(t) if not ({i["pid"] for i in tr["items"]} & seen)]
+        for tr in found:
+            p_sp = tr["p_sp"]
+            trade = {"items": tr["items"]}
+            try:
+                sf = so_far(trade, t, p_sp, sp_end, season=season)
+            except Exception as e:
+                print(f"  trade {season} sp{p_sp} skipped ({e})")
+                continue
+            t_mp = int(mp_of.get(p_sp, 0))
+            weeks_left = max(len([x for x in reg_mps if x >= t_mp]), 1)
+            pids = [it["pid"] for it in tr["items"]]
+            try:
+                proj = _proj_at(model, season, p_sp, pids, t, last_reg_sp)
+            except Exception:
+                proj = {}
+            teams = sorted({it["from"] for it in tr["items"]} | {it["to"] for it in tr["items"]})
+            tside = []
+            for tid in teams:
+                x = sf[tid]
+                wk = x.get("weeks", [])
+                for w in wk:
+                    w["po"] = w["mp"] in po_mps
+                reg = [w for w in wk if w["mp"] not in po_mps]
+                po = [w for w in wk if w["mp"] in po_mps]
+                ins = [it["pid"] for it in tr["items"] if it["to"] == tid]
+                outs = [it["pid"] for it in tr["items"] if it["from"] == tid]
+                pv = lambda ids: sum(proj.get(p, {}).get("value", 0.0) for p in ids)
+                o = (odds_h.get(str(season)) or {}).get(str(tid)) or {}
+                after = o.get("after") or []
+
+                def at(week, key):
+                    return o[key][after.index(week)] if week in after and o.get(key) else None
+                side = {
+                    "season": season, "team_id": tid, "owner_id": owners.get(tid), "name": names.get(tid),
+                    "in": [{"id": p, "name": pnames.get(p), **proj.get(p, {}), **next((q for q in x["players"] if q["id"] == p), {})} for p in ins],
+                    "out": [{"id": p, "name": pnames.get(p), **proj.get(p, {}), **next((q for q in x["players"] if q["id"] == p), {})} for p in outs],
+                    "spot": x["spot"], "drops": x["drops"], "cum": x["cum"][::2] + ([x["cum"][-1]] if len(x["cum"]) % 2 == 0 and x["cum"] else []),
+                    "weeks": wk,
+                    "net_reg": round(sum(w["net"] for w in reg), 1), "net_po": round(sum(w["net"] for w in po), 1) if po else None,
+                    "weeks_left": weeks_left,
+                    "wins_reg": round(sum(w["net"] for w in reg) / ppw, 2), "wins_po": round(sum(w["net"] for w in po) / ppw, 2) if po else None,
+                    "swung_reg": sum(1 for w in reg if w["decided"]), "swung_po": sum(1 for w in po if w["decided"]),
+                    "proj_net_pw": round((pv(ins) - pv(outs)) / weeks_left, 1),
+                    "champion": tid in champ,
+                    "odds": {"playoff_before": at(t_mp - 1, "playoff"), "playoff_after": at(t_mp, "playoff"),
+                             "title_before": at(t_mp - 1, "title"), "title_after": at(t_mp, "title")},
+                }
+                # per completed regular-season week after the trade, so trades still playing out grade fairly
+                side["reg_weeks"] = len(reg)
+                side["net_all"] = round(side["net_reg"] + (side["net_po"] or 0), 1)
+                side["wins_all"] = round(side["wins_reg"] + (side["wins_po"] or 0), 2)
+                side["net_reg_pw"] = round(side["net_reg"] / len(reg), 1) if reg else None
+                tside.append(side)
+                sides.append(side)
+            trades.append({"season": season, "date": dates[p_sp].isoformat(), "mp": t_mp, "p_sp": p_sp,
+                           "one_sided": tr["one_sided"], "in_progress": not t["complete"], "teams": tside})
+
+    # grades: percentile among every trade side on record (draft-page letter scale)
+    import draft as d_
+    for key, field, ok in (("total", "net_all", lambda s: True), ("overall", "net_reg_pw", lambda s: s["net_reg_pw"] is not None), ("playoffs", "net_po", lambda s: s["net_po"] is not None),
+                           ("at_time", "proj_net_pw", lambda s: True)):
+        vals = sorted(s[field] for s in sides if ok(s))
+        for s in sides:
+            if not ok(s) or not vals:
+                s.setdefault("grades", {})[key] = None
+                continue
+            below = sum(v < s[field] for v in vals)
+            same = sum(v == s[field] for v in vals)
+            pct = (below + 0.5 * same) / len(vals)
+            s.setdefault("grades", {})[key] = {"pct": round(pct, 3), "grade": d_.letter(pct)}
+    for tr in trades:
+        tr["verdict"] = _verdict(tr)
+        tr["margin"] = round(max(abs(s["net_reg"] + (s["net_po"] or 0)) for s in tr["teams"]), 1)
+
+    # best traders, by owner (latest team name)
+    board = {}
+    for s in sides:
+        o = board.setdefault(s["owner_id"], {"owner_id": s["owner_id"], "name": s["name"], "team_id": s["team_id"], "season": s["season"],
+                                             "trades": 0, "net": 0.0, "wins": 0.0, "pcts": []})
+        if s["season"] >= o["season"]:
+            o["name"], o["team_id"], o["season"] = s["name"], s["team_id"], s["season"]
+        o["trades"] += 1
+        o.setdefault("all", []).append((s["net_all"], s["season"], s["name"], [x["name"] for x in s["in"]], [x["name"] for x in s["out"]]))
+        o["net"] += s["net_reg"] + (s["net_po"] or 0)
+        o["wins"] += s["wins_reg"] + (s["wins_po"] or 0)
+        if s["grades"]["total"]:
+            o["pcts"].append(s["grades"]["total"]["pct"])
+    leaders = []
+    for o in board.values():
+        avg = float(np.mean(o["pcts"])) if o["pcts"] else 0.5
+        best, worst = max(o["all"]), min(o["all"])
+        o["best"] = {"net": best[0], "season": best[1], "in": best[3], "out": best[4]}
+        o["worst"] = {"net": worst[0], "season": worst[1], "in": worst[3], "out": worst[4]} if o["trades"] > 1 else None
+        leaders.append({**{k: v for k, v in o.items() if k not in ("pcts", "all")}, "net": round(o["net"], 1), "wins": round(o["wins"], 2),
+                        "avg_pct": round(avg, 3), "avg_grade": d_.letter(avg)})
+    leaders.sort(key=lambda o: -o["wins"])
+    HISTORY_OUT.write_text(json.dumps({"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                       "trades": sorted(trades, key=lambda x: x["date"], reverse=True), "leaders": leaders},
+                                      default=float, separators=(",", ":")), encoding="utf-8")
+    print(f"trade history: {len(trades)} trades, {len(sides)} sides")
+    return trades
+
+
+def _verdict(tr):
+    a = tr["teams"]
+    if len(a) < 2:
+        return "One-sided move."
+    tot = lambda s: s["net_reg"] + (s["net_po"] or 0)
+    srt = sorted(a, key=lambda s: -tot(s))
+    w, l = srt[0], srt[-1]
+    g = lambda s, k: (s["grades"].get(k) or {}).get("grade", "–")
+    line = f"{w['name']} won it ({g(w, 'total')} vs {g(l, 'total')}, +{tot(w):.0f} counted pts)"
+    if w["net_po"] is not None and w["net_po"] > 0 and w["net_po"] >= 0.4 * tot(w):
+        line += f", much of it in the playoffs (+{w['net_po']:.0f})"
+    if w["champion"]:
+        line += " and won the title"
+    at_w, at_l = w["proj_net_pw"], l["proj_net_pw"]
+    if at_w < -5 and tot(w) > 0:
+        line += f"; it looked like a loss on the day ({at_w:+.0f}/wk projected)"
+    elif at_w > 5:
+        line += f"; it looked like a win on the day too ({at_w:+.0f}/wk projected)"
+    else:
+        line += "; it looked about even on the day"
+    if tr["in_progress"]:
+        line += " (so far)"
+    return line + "."

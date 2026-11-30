@@ -552,6 +552,13 @@ def main():
                  "x_w", "x_l", "flips_won", "flips_lost", "breakdown"]
 
     add_breakdown_percentiles(built)
+    try:  # every trade on record, played out and graded; never fails the refresh
+        import trades as trades_mod
+        trades_mod.history(built, model)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"trade history skipped: {e}")
     try:  # every player's games vs projection + the projection scorecard; never fails the refresh
         write_games_and_scorecard(built)
     except Exception as e:
