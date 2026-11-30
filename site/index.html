@@ -3162,6 +3162,11 @@
             <button :class="rkKind === 'weeks' && 'active'" @click="rkKind = 'weeks'">Weeks</button>
           </div>
           <div class="seg">
+            <button :class="rkPhase === 'reg' && 'active'" @click="setRkPhase('reg')">Regular season</button>
+            <button :class="rkPhase === 'with' && 'active'" @click="setRkPhase('with')">With playoffs</button>
+            <button :class="rkPhase === 'po' && 'active'" @click="setRkPhase('po')">Playoffs only</button>
+          </div>
+          <div class="seg">
             <button :class="rkMode === 'all' && 'active'" @click="rkMode = 'all'">All-time</button>
             <button :class="rkMode === 'adj' && 'active'" @click="rkMode = 'adj'">Adjusted for season</button>
           </div>
@@ -3170,6 +3175,7 @@
             <template x-for="t in rkTeams" :key="t.id"><option :value="t.id" x-text="t.name"></option></template>
           </select>
           <button class="week-chip" :class="rkShowInactive && 'active'" @click="rkShowInactive = !rkShowInactive" x-text="rkShowInactive ? 'Inactive teams shown' : 'Show inactive teams'"></button>
+          <button class="week-chip" x-show="rkPhase === 'po' && rkKind === 'seasons'" :class="rkShowSmall && 'active'" @click="rkShowSmall = !rkShowSmall" x-text="rkShowSmall ? 'One-week runs shown' : 'Show one-week runs'"></button>
           <select class="select !py-1.5" x-model="rkSeason" aria-label="Season">
             <option value="all">All seasons</option>
             <template x-for="s in rkSeasons" :key="s"><option :value="String(s)" x-text="fmt.seasonLabel(s)"></option></template>
@@ -3182,6 +3188,8 @@
           <button class="week-chip" :class="rkSort === 'decisions' && rkAsc && 'active'" @click="rkPreset('decisions', true)">Worst decisions</button>
         </div>
         <div class="text-[12.5px] text-ink2" x-show="rkKind === 'seasons'">Tap a team-season for its full report: roster talent, scoring, record, playoff run and a one-line story.</div>
+        <div class="text-[12.5px] rounded-lg px-3 py-2" style="background: var(--wash)" x-show="rkPhase !== 'reg'"
+             x-text="rkPhase === 'with' ? 'Regular season plus playoff weeks (title bracket, and consolation games only where the team still used 90%+ of the cap). Arrows = how far the playoffs moved each percentile vs the regular season alone. All-play in playoff weeks counts only teams still trying.' : 'Playoff weeks only, ranked against every other playoff run (about 30 since 2021-22, so a single week swings a lot). Arrows = vs the same team\u2019s regular season. One-week runs are hidden unless you show them.'"></div>
         <div class="text-[12.5px] text-ink2" x-text="(rkMode === 'all' ? `Compared with every team-${rkKind === 'weeks' ? 'week' : 'season'} since 2021-22.` : `Compared after removing each season's league average, so injury-heavy or hot-projection seasons don't count for or against anyone.`) + ' Percentiles per game played: 50 = typical, 90+ = top 10%. Tap a column to sort.'"></div>
 
         <div class="card !p-0 overflow-hidden">
@@ -3198,14 +3206,15 @@
               </tr></thead>
               <template x-for="(r, i) in rkShown" :key="r.season + '-' + (r.mp || 0) + '-' + r.team_id">
               <tbody>
-                  <tr class="cursor-pointer" @click="rkToggle(r)" :style="rkOpenKey === rkKey(r) ? 'background: var(--wash)' : ''">
+                  <tr class="cursor-pointer" @click="rkToggle(r)" :style="(rkOpenKey === rkKey(r) ? 'background: var(--wash);' : '') + (rkTiny(r) ? 'opacity: .55' : '')">
                     <td class="!pl-4">
                       <div class="flex items-center gap-1.5 md:gap-2.5 min-w-[118px] md:min-w-[170px]" :style="r.owner_id === myOwner ? 'box-shadow: inset 3px 0 0 var(--s1); margin-left: -16px; padding-left: 13px' : ''">
                         <span class="hidden md:inline w-6 text-right text-[12px] text-muted num" x-text="i + 1"></span>
                         <img class="logo w-6 h-6 md:w-7 md:h-7" :src="logoOf(r.team_id, r.season)" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id, r.season)">
                         <span class="min-w-0">
                           <span class="flex items-center gap-1.5"><span class="block font-semibold truncate max-w-[92px] md:max-w-[150px]" :class="r.inactive && 'text-muted'" x-text="r.name"></span><span class="you" x-show="r.owner_id === myOwner">YOU</span>
-                            <span class="tag !text-[11px] !py-0 down" x-show="r.inactive" x-text="`inactive ${r.inactive_weeks || ''} wks`"></span></span>
+                            <span class="tag !text-[11px] !py-0 down" x-show="r.inactive" x-text="`inactive ${r.inactive_weeks || ''} wks`"></span>
+                            <span class="tag !text-[11px] !py-0" x-show="rkPhase === 'with' && rkKind === 'seasons' && r.small" title="Only 1-2 playoff weeks: the playoff part is a small sample">small sample</span></span>
                           <span class="block text-[12px] text-muted" x-text="fmt.seasonLabel(r.season) + (r.lined ? ' · betting lines' : '')"></span>
                           <span class="block md:hidden text-[12px] text-ink2 truncate max-w-[92px]" x-text="rkFinish(r)"></span>
                         </span>
@@ -3216,6 +3225,8 @@
                       <td class="num" :style="rkCell(r[rkMode][c.key])">
                         <div class="font-bold" :class="c.strong ? 'text-[15px]' : 'text-[14px]'" x-text="r[rkMode][c.key] == null ? '–' : Math.round(r[rkMode][c.key] * 100)"></div>
                         <div class="text-[12px] text-muted whitespace-nowrap" x-text="rkCellText(c, r)"></div>
+                        <div class="text-[11.5px] font-bold whitespace-nowrap" x-show="rkDelta(r, c.key) != null" :class="rkDelta(r, c.key) > 0 ? 'up' : 'down'"
+                             :title="'Change vs regular season only'" x-text="rkDelta(r, c.key) > 0 ? `▲${rkDelta(r, c.key)}` : `▼${Math.abs(rkDelta(r, c.key))}`"></div>
                       </td>
                     </template>
                   </tr>
@@ -3258,6 +3269,22 @@
                             <div class="grid grid-cols-[150px_1fr_70px] gap-2 pt-1 text-[13px] font-bold border-t" style="border-color: var(--grid)">
                               <span>Total</span><span></span><span class="text-right" :class="r.report.pts_vs >= 0 ? 'up' : 'down'" x-text="fmt.signed(r.report.pts_vs, 0)"></span>
                             </div>
+                          </div>
+                          <div x-show="r.report.po_run" class="rounded-lg p-3 space-y-1.5" style="background: var(--surface)">
+                            <div class="flex flex-wrap items-baseline gap-2">
+                              <span class="label">Playoffs vs regular season</span>
+                              <span class="text-[12px] text-muted" x-text="r.report.po_run ? `${r.report.po_run.w}-${r.report.po_run.l} in ${r.report.po_run.weeks} playoff week${r.report.po_run.weeks > 1 ? 's' : ''} · luck ${fmt.signed(r.report.po_run.luck_w, 1)} wins` : ''"></span>
+                              <span class="tag !text-[11px] !py-0" x-show="r.report.po_run?.small">small sample</span>
+                            </div>
+                            <template x-for="q in rkPoLine(r.report.po_run)" :key="q.label">
+                              <div class="flex flex-wrap items-center gap-x-2 text-[13px]">
+                                <span class="w-20 text-ink2" x-text="q.label"></span>
+                                <span class="font-bold" x-text="`${fmt.ord(q.a)} → ${fmt.ord(q.b)}`"></span>
+                                <span class="text-[12px] font-bold" :class="q.d > 0 ? 'up' : q.d < 0 ? 'down' : ''" x-show="Math.abs(q.d) >= 5" x-text="q.d > 0 ? `▲${q.d}` : `▼${Math.abs(q.d)}`"></span>
+                                <span class="text-[12px] text-muted" x-text="q.text"></span>
+                              </div>
+                            </template>
+                            <div class="text-[12px] text-muted">Percentiles: regular season vs every team-season, playoffs vs every playoff run.</div>
                           </div>
                           <div x-show="r.report.playoffs.length">
                             <div class="label mb-1">Playoff run</div>
@@ -3437,12 +3464,12 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=fa72ac853e"></script>
-<script src="js/core.js?v=a20c30428e"></script>
+<script src="js/core.js?v=bdb90efbc7"></script>
 <script src="js/legacy.js?v=61769e2d27"></script>
 <script src="js/matchups.js?v=f12a7d817d"></script>
 <script src="js/teams.js?v=2d70216709"></script>
 <script src="js/league.js?v=6a0a3b75f0"></script>
-<script src="js/history.js?v=47c9a863d2"></script>
+<script src="js/history.js?v=83f150ecfe"></script>
 <script src="js/odds.js?v=e59d209d77"></script>
 <script src="js/injuries.js?v=2adf4039ca"></script>
 <script src="js/waivers.js?v=d59837df2f"></script>

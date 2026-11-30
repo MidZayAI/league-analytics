@@ -55,7 +55,7 @@ const RANK_COLS = [
 ];
 window.Ranks = {
   rkOpenKey: null, rkShowInactive: false, projData: null, pjSeason: null, pjOpen: false,
-  ranksData: null, rkKind: 'seasons', rkMode: 'all', rkSort: 'luck', rkAsc: false, rkTeam: 'all', rkSeason: 'all', rankColsAll: RANK_COLS,
+  ranksData: null, rkKind: 'seasons', rkPhase: 'reg', rkShowSmall: false, rkMode: 'all', rkSort: 'luck', rkAsc: false, rkTeam: 'all', rkSeason: 'all', rankColsAll: RANK_COLS,
 
   async loadRanks() {
     if (!this.projData) {
@@ -63,12 +63,29 @@ window.Ranks = {
       const ss = Object.keys(this.projData?.seasons || {});
       if (ss.length && !this.pjSeason) this.pjSeason = ss.sort().pop();
     }
-    if (!this.ranksData) this.ranksData = await fetch('data/ranks.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!this.ranksData) {
+      const d = await fetch('data/ranks.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (d) {  // the report card lives on the regular-season row; share it with the playoff views
+        const rep = Object.fromEntries((d.seasons || []).map((r) => [`${r.season}-${r.team_id}`, r]));
+        for (const k of ['seasons_with', 'seasons_po']) (d[k] || []).forEach((r) => { const x = rep[`${r.season}-${r.team_id}`]; if (x) { r.report = x.report; r.reg = x; } });
+      }
+      this.ranksData = d;
+      try { this.rkPhase = localStorage.getItem('rkPhase') || 'reg'; } catch (e) { /* private mode */ }
+    }
+  },
+  setRkPhase(p) { this.rkPhase = p; try { localStorage.setItem('rkPhase', p); } catch (e) { /* private mode */ } },
+  get rkDataKey() { return this.rkKind + ({ reg: '', with: '_with', po: '_po' }[this.rkPhase] || ''); },
+  // playoffs-only: a one-week run is too small to rank; dimmed and sorted last unless asked for
+  rkTiny(r) { return this.rkPhase === 'po' && this.rkKind === 'seasons' && r.weeks < 2; },
+  rkDelta(r, k) {
+    const d = this.rkPhase === 'reg' || this.rkKind !== 'seasons' ? null : r['d_' + this.rkMode]?.[k];
+    return d == null || Math.abs(d) < 3 ? null : d;
   },
   get rkRows() {
-    const R = (this.ranksData?.[this.rkKind] || []).filter((r) => (this.rkShowInactive || !r.inactive) && (this.rkTeam === 'all' || r.owner_id === this.rkTeam) && (this.rkSeason === 'all' || r.season === +this.rkSeason));
+    const R = (this.ranksData?.[this.rkDataKey] || []).filter((r) => (this.rkShowInactive || !r.inactive) && (this.rkTeam === 'all' || r.owner_id === this.rkTeam) && (this.rkSeason === 'all' || r.season === +this.rkSeason));
     const k = this.rkSort, m = this.rkMode;
-    return R.slice().sort((a, b) => (this.rkAsc ? 1 : -1) * ((a[m][k] ?? -1) - (b[m][k] ?? -1)));
+    return R.filter((r) => this.rkShowSmall || !this.rkTiny(r) || this.rkPhase !== 'po')
+      .sort((a, b) => (this.rkTiny(a) - this.rkTiny(b)) || (this.rkAsc ? 1 : -1) * ((a[m][k] ?? -1) - (b[m][k] ?? -1)));
   },
   get rkShown() { return this.rkRows.slice(0, this.rkKind === 'weeks' ? 100 : 200); },
   get rkSeasons() { return [...new Set((this.ranksData?.seasons || []).map((r) => r.season))].sort((a, b) => b - a); },
@@ -87,8 +104,9 @@ window.Ranks = {
     return strength ? `background: color-mix(in srgb, ${hex} ${strength}%, transparent)` : '';
   },
   rkFinish(r) {
-    if (this.rkKind === 'weeks') return `Wk ${r.mp} · ${r.result} ${fmt.n(r.pts)}–${fmt.n(r.opp_pts)} vs ${this.tname(r.opp_id, r.season) || ''}`;
-    const rec = `${r.w}-${r.l}${r.t ? '-' + r.t : ''}`;
+    if (this.rkKind === 'weeks') return `${r.po ? (r.tier === 'WINNERS_BRACKET' ? 'Playoffs wk' : 'Consolation wk') : 'Wk'} ${r.mp} · ${r.result} ${fmt.n(r.pts)}–${fmt.n(r.opp_pts)} vs ${this.tname(r.opp_id, r.season) || ''}`;
+    if (this.rkPhase === 'po') return `${r.po_w}-${r.po_l}${r.po_t ? '-' + r.po_t : ''} in the playoffs · ${r.weeks} wk${r.weeks > 1 ? 's' : ''}` + (r.champion ? ' · 🏆' : '');
+    const rec = `${r.w}-${r.l}${r.t ? '-' + r.t : ''}` + (this.rkPhase === 'with' && r.po_weeks ? ` · +${r.po_weeks} playoff wk${r.po_weeks > 1 ? 's' : ''} (${r.po_w}-${r.po_l})` : '');
     if (r.champion) return `${rec} · 🏆 Champion`;
     if (r.runner_up) return `${rec} · Runner-up`;
     if (r.rank_final) return `${rec} · Finished ${fmt.ord(r.rank_final)}`;
@@ -101,9 +119,9 @@ window.Ranks = {
   get rankCols() {
     if (this.rkKind !== 'seasons') return RANK_COLS;
     return [
-      { key: 'talent', label: 'Talent', text: (r) => `${fmt.signed(r.report?.talent_vs, 0)}/wk`, info: 'Proven roster strength: each week, the best possible lineup from players who actually played, valued at their full-season averages, vs that season\'s league average.' },
-      { key: 'scoring', label: 'Scoring', text: (r) => (r.report?.allplay != null ? `${fmt.pct(r.report.allplay, 0)} all-play` : ''), info: 'All-play: the share of teams their weekly scores would have beaten.' },
-      { key: 'schedule', label: 'Schedule', text: (r) => (r.report?.sched != null ? `${fmt.signed(r.report.sched, 1)} wins` : ''), info: 'Wins vs what their scores earned in all-play. + = the schedule helped.' },
+      { key: 'talent', label: 'Talent', text: (r) => (this.rkPhase === 'reg' ? `${fmt.signed(r.report?.talent_vs, 0)}/wk` : (r.x_tal != null ? `${fmt.n(r.x_tal, 1)}/game` : '')), info: 'Proven roster strength: each week, the best possible lineup from players who actually played, valued at their full-season averages, vs that season\'s league average.' },
+      { key: 'scoring', label: 'Scoring', text: (r) => (this.rkPhase === 'reg' ? (r.report?.allplay != null ? `${fmt.pct(r.report.allplay, 0)} all-play` : '') : (r.x_ap != null ? `${fmt.pct(r.x_ap, 0)} all-play` : '')), info: 'All-play: the share of teams their weekly scores would have beaten.' },
+      { key: 'schedule', label: 'Schedule', text: (r) => (this.rkPhase === 'reg' ? (r.report?.sched != null ? `${fmt.signed(r.report.sched, 1)} wins` : '') : (r.x_sch != null ? `${fmt.signed(r.x_sch, 1)} wins` : '')), info: 'Wins vs what their scores earned in all-play. + = the schedule helped.' },
       ...RANK_COLS,
     ];
   },
@@ -120,6 +138,15 @@ window.Ranks = {
     const top = Math.max(...[s.talent, s.luck, s.decisions, s.gap ?? 0].map(Math.abs), 1);
     return [['Roster talent', s.talent], ['Luck', s.luck], ['Decisions', s.decisions], ['Projections vs true level', s.gap ?? 0]]
       .map(([label, v]) => ({ label, v, w: `${Math.round(Math.abs(v) / top * 100)}%` }));
+  },
+  rkPoLine(q) {
+    if (!q) return [];
+    const rows = [['Luck', q.luck_reg, q.luck_po], ['Decisions', q.dec_reg, q.dec_po], ['Talent', q.talent_reg, q.talent_po]];
+    return rows.filter(([, a, b]) => a != null && b != null).map(([label, a, b]) => {
+      const d = Math.round(100 * (b - a));
+      const word = { Luck: d > 0 ? 'luckier' : 'unluckier', Decisions: d > 0 ? 'better decisions' : 'worse decisions', Talent: d > 0 ? 'stronger roster' : 'weaker roster' }[label];
+      return { label, a: Math.round(100 * a), b: Math.round(100 * b), d, text: Math.abs(d) < 5 ? 'about the same as the season' : `${word} in the playoffs` };
+    });
   },
   rkRound(x, i, run) {
     const n = run.filter((y) => y.tier === x.tier).length, k = run.filter((y) => y.tier === x.tier).indexOf(x);
