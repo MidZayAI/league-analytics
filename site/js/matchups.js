@@ -66,7 +66,7 @@ window.Matchups = {
   get weekGames() { return this.isLiveWeek || this.isNextWeek ? [] : this.gamesFor(this.weekSel); },
   get weekHeader() {
     const c = this.cap(this.weekSel);
-    return c ? { title: `Week ${c.mp}${c.playoff ? ' · Playoffs' : ''}`, dates: `${fmt.date(c.start)} – ${fmt.date(c.end)}`, cap: c.cap } : null;
+    return c ? { title: `Week ${c.mp}${c.playoff ? ' · Playoffs' : ''}`, dates: `${fmt.date(c.start)} – ${fmt.date(c.end)}`, cap: c.cap, note: c.cap_note || null, espn: c.espn_cap } : null;
   },
   matchupHref(id, mp = this.weekSel) { return `#/matchup/${this.season}/${mp}/${id}`; },
 

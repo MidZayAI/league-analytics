@@ -461,7 +461,7 @@ def main():
             live = s.get("cumulativeScoreLive") or s.get("cumulativeScore") or {}
             gp_used = ((live.get("statBySlot") or {}).get("15") or {}).get("value") or 0
             cur = s.get("totalPointsLive", s.get("totalPoints")) or 0.0
-            rem_cap = int(cap_row.cap - gp_used)
+            rem_cap = max(int(cap_row.cap - gp_used), 0)
             sims, start_p, games = simulate_team(team_out[tid]["cands"], rem_cap, SIMS, rng, P.get("team_sd", 0.0))
             # rest of games already under way: already counted against the cap, so just add their points
             for rem, rsd in team_out[tid]["in_progress"]:
@@ -493,7 +493,7 @@ def main():
                 so_far["open_games"] = rem_cap
                 live_games[str(tid)] = so_far.pop("games", {})
             sides.append({"team_id": tid, "name": names.get(tid), "pts": cur, "gp_used": gp_used,
-                          "cap": int(cap_row.cap), "rem_cap": rem_cap,
+                          "cap": int(cap_row.cap), "rem_cap": rem_cap, "over_cap": max(int(gp_used) - int(cap_row.cap), 0),
                           "avail_games": float(cands.p.sum()), "exp_games": float(games.mean()),
                           "proj": float(final.mean()), "p10": float(np.percentile(final, 10)),
                           "p90": float(np.percentile(final, 90)), "_final": final, "expected_so_far": so_far,
@@ -519,6 +519,7 @@ def main():
 
     out = {
         "active": True, "season": CURRENT, "mp": int(mp), "sp_now": sp_now, "cap": int(cap_row.cap),
+        "espn_cap": int(cap_row.espn_cap), "cap_note": cap_row.cap_note if isinstance(cap_row.cap_note, str) else None,
         "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "days": [{"sp": sp, "date": dates[sp].isoformat(), "game_day": sp in t["pro_games"]} for sp in week],
         "matchups": matchups, "params": P, "sims": SIMS,

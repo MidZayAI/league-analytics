@@ -247,8 +247,30 @@ def load_season(season, rebuild=False):
     if not rebuild and path.exists():
         tables = pd.read_pickle(path)
         if tables.get("version") == TIDY_VERSION:
-            return add_effort(tables)
-    return add_effort(build_season(season))
+            return add_effort(apply_cap_overrides(season, tables))
+    return add_effort(apply_cap_overrides(season, build_season(season)))
+
+
+CAP_OVERRIDES = ROOT / "config" / "cap_overrides.json"
+
+
+def apply_cap_overrides(season, t):
+    """League-agreed caps ESPN can't be set to (config/cap_overrides.json). Everything the site models
+    (projections, lineups, unused games, grades) uses the agreed cap; scores stay ESPN's, so daily
+    'counted' (ESPN's own cutoff) is left alone. caps.espn_cap keeps ESPN's number."""
+    caps = t["caps"]
+    caps["espn_cap"] = caps.cap
+    caps["cap_note"] = None
+    over = ((_read(CAP_OVERRIDES) or {}).get(str(season)) or {})
+    for mp, o in over.items():
+        if not str(mp).isdigit():
+            continue
+        hit = caps.mp == int(mp)
+        caps.loc[hit, "cap"] = int(o["cap"])
+        caps.loc[hit, "cap_note"] = o.get("note")
+        m = t["matchups"]
+        m.loc[m.mp == int(mp), "cap"] = int(o["cap"])
+    return t
 
 
 EFFORT = 0.90  # an eliminated team's week counts only if it used this share of the games cap

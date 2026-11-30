@@ -1,0 +1,6 @@
+{
+  "_about": "League-agreed games caps that ESPN can't be set to. Keyed by season (end year), then matchup week. Scores stay ESPN's; the site models, projects and grades with this cap.",
+  "2027": {
+    "7": {"cap": 33, "note": "League agreement: only 40 NBA games this week (NBA Cup knockouts), so everyone caps at 33. ESPN still shows 38."}
+  }
+}

@@ -5,6 +5,7 @@ const GLOSSARY = {
   winprob: 'Chance to win from 10,000 simulations of the rest of the week: each player\'s projected average, chance to play, and the games cap.',
   proj: 'Projected final score (average of the simulations) and the range most finishes land in (10th–90th percentile).',
   cap: 'Weekly games cap = 38 games per 7 NBA game days, rounded. Games past the cap don\'t count (league rule: never cross it).',
+  agreedCap: 'When ESPN\'s cap can\'t be changed, the league can agree on a lower one for a week; the site then projects and grades with the agreed cap and tags any team that goes over it.',
   start: 'How often this game makes the lineup in the simulations, given the remaining cap and better options that day.',
   upset: 'Upset: the winner had under a 35% chance before the week started.',
   badbeat: 'Bad beat: lost while scoring in the top half of the league that week.',
