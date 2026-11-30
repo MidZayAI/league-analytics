@@ -247,8 +247,38 @@ def load_season(season, rebuild=False):
     if not rebuild and path.exists():
         tables = pd.read_pickle(path)
         if tables.get("version") == TIDY_VERSION:
-            return tables
-    return build_season(season)
+            return add_effort(tables)
+    return add_effort(build_season(season))
+
+
+EFFORT = 0.90  # an eliminated team's week counts only if it used this share of the games cap
+
+
+def add_effort(t):
+    """Matchup flags for playoff weeks where eliminated teams stop setting lineups:
+    alive  = regular season, or still in the title bracket
+    use    = games that counted / the week's cap
+    counts = alive, or eliminated but still used >= 90% of the cap ("tried anyway")
+    fair   = both sides of the matchup count (head-to-head stats use only these)"""
+    m, d, caps = t["matchups"], t["daily"], t["caps"]
+    if m.empty:
+        return t
+    m = m.drop(columns=[c for c in ("alive", "use", "counts", "fair") if c in m.columns])
+    win = caps.set_index("mp")
+    used = {}
+    if not d.empty:
+        dc = d[d.counted.astype(bool)]
+        for mp, c in win.iterrows():
+            g = dc[(dc.sp >= c.sp_start) & (dc.sp <= c.sp_end)].groupby("team_id").gp.sum()
+            for tid, n in g.items():
+                used[(int(mp), int(tid))] = float(n) / max(float(c.cap), 1.0)
+    m["alive"] = (~m.playoff) | (m.tier == "WINNERS_BRACKET")
+    m["use"] = [round(used.get((int(r.mp), int(r.team_id)), 0.0), 3) for r in m.itertuples()]
+    m["counts"] = m.alive | (m.use >= EFFORT)
+    ok = dict(zip(zip(m.mp, m.team_id), m.counts))
+    m["fair"] = [bool(c and ok.get((mp, o), True)) for mp, o, c in zip(m.mp, m.opp_id, m.counts)]
+    t["matchups"] = m
+    return t
 
 
 def cached_seasons():

@@ -54,7 +54,7 @@ window.Legacy = {
           grid: { ...base().grid, top: 52, right: 16 },  // room for a two-row legend
           tooltip: { ...base().tooltip, trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: TOK('--axis') } },
             formatter: (ps) => { const w = W[ps[0].dataIndex];
-              return `<b>${this.wk(w.mp)}</b> <span style="color:${TOK('--muted')}">${this.wkDates(w.mp)}${w.playoff ? ' · Playoffs' : ''}</span>`
+              return `<b>${this.wk(w.mp)}</b> <span style="color:${TOK('--muted')}">${this.wkDates(w.mp)}${w.playoff ? (w.alive === false ? ' · Consolation' : ' · Playoffs') : ''}${w.counts === false ? ' · eliminated, gave up' : ''}</span>`
                 + tipRow(esc(name), fmt.n(w.pts)) + tipRow('vs ' + esc(this.tname(w.opp_id)), fmt.n(w.opp_pts))
                 + tipRow('Result', `${w.result} (${fmt.signed(w.margin, 0)})`) + tipRow('Weekly rank', `${w.rank} of ${w.n_others + 1}`)
                 + tipRow('League avg', fmt.n(w.week_avg)); } },

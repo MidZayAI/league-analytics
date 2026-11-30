@@ -91,20 +91,22 @@ def head_to_head(weekly_all):
         d[key] += 1
         d["pf"] += r.pts
         d["pa"] += r.opp_pts
-        if r.playoff and r.result in ("W", "L"):
+        if r.playoff and r.tier == "WINNERS_BRACKET" and r.result in ("W", "L"):  # consolation games aren't playoff games
             d["playoff_" + key] += 1
     return out
 
 
 def record_book(weekly_all, coach_all, n=5):
     """Single-week records (7-day-or-shorter matchups so long weeks don't dominate).
-    Weeks where either side scored 0 (an abandoned roster) are excluded."""
+    Weeks where either side scored 0 (an abandoned roster) are excluded, and so are consolation matchups where
+    either side gave up (an eliminated team using under 90% of the cap)."""
+    fair = weekly_all["fair"] if "fair" in weekly_all else True
     w = weekly_all[weekly_all.result.notna() & (weekly_all.days <= 7)
-                   & (weekly_all.pts > 0) & (weekly_all.opp_pts > 0)]
+                   & (weekly_all.pts > 0) & (weekly_all.opp_pts > 0) & fair]
     cols = ["season", "mp", "owner_id", "opp_owner_id", "pts", "opp_pts", "margin", "playoff"]
     c = coach_all[coach_all.final & (coach_all.actual_pts > 0)].merge(
-        weekly_all[["season", "mp", "team_id", "owner_id", "days"]], on=["season", "mp", "team_id"])
-    c = c[c.days <= 7]
+        weekly_all[["season", "mp", "team_id", "owner_id", "days", "counts"]], on=["season", "mp", "team_id"])
+    c = c[(c.days <= 7) & c.counts.astype(bool)]
     return {
         "highest_score": w.nlargest(n, "pts")[cols].to_dict("records"),
         "lowest_score": w.nsmallest(n, "pts")[cols].to_dict("records"),

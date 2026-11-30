@@ -469,7 +469,9 @@ def add_breakdown_percentiles(built):
         w = b[1]
         if "pickups" not in w:
             continue
-        w["pct"] = [(expected.step_percentiles(r, H) if all(_ok(r.get(k)) for k in RANK_FIELDS) and r["gp"] > 0 else None)
+        # no percentiles for an eliminated team's week where it gave up (under 90% of the cap): not a real week
+        w["pct"] = [(expected.step_percentiles(r, H) if all(_ok(r.get(k)) for k in RANK_FIELDS) and r["gp"] > 0
+                     and r.get("counts", True) is not False else None)
                     for r in w.to_dict("records")]
         reg = w[~w.playoff & w.result.notna() & w.pickups.notna()]
         for tid, g in reg.groupby("team_id"):
@@ -536,7 +538,7 @@ def main():
         p["logo"] = logos.localize(p["logo"])
 
     week_cols = ["mp", "matchup_id", "team_id", "opp_id", "owner_id", "opp_owner_id", "pts", "opp_pts", "result",
-                 "playoff", "tier", "rank", "opp_rank", "allplay_w", "beat", "n_others", "margin",
+                 "playoff", "tier", "alive", "use", "counts", "fair", "rank", "opp_rank", "allplay_w", "beat", "n_others", "margin",
                  "week_avg", "bad_beat", "lucky_win", "gp", "opp_gp", "cap", "cap_hit_sp", "opt_pts",
                  "opt_gp", "max_games", "efficiency", "bench_lost", "coaching_loss", "over_cap",
                  "missed_starts", "missed_games", "missed_pts", "missed_top", "cap_deficit", "days",

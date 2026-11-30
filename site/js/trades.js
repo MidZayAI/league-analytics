@@ -117,7 +117,7 @@ window.Trades = {
     if (this.thSeason !== 'all') L = L.filter((t) => t.season === +this.thSeason);
     if (this.thOwner !== 'all') L = L.filter((t) => t.teams.some((s) => s.owner_id === this.thOwner));
     if (!this.thOneSided) L = L.filter((t) => !t.one_sided);
-    const po = (t) => Math.max(...t.teams.map((s) => Math.abs(s.net_po || 0)));
+    const po = (t) => Math.max(...t.teams.map((s) => Math.abs(s.po_theory || 0)));
     const by = { margin: (a, b) => b.margin - a.margin, date: (a, b) => (a.date < b.date ? 1 : -1), playoffs: (a, b) => po(b) - po(a) };
     return L.sort(by[this.thSort]);
   },

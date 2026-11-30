@@ -413,6 +413,24 @@ def history(built, model):
         last_reg_sp = int(caps.loc[max(reg_mps)].sp_end) if reg_mps else int(daily.sp.max())
         sp_end = int(daily.sp.max())
         ppw = draft.points_per_win(m) or 600.0
+        # playoffs "as if on a contender": every incoming player's NBA games in the playoff weeks above
+        # replacement, minus the same for the outgoing ones (eliminated teams stop setting lineups, so their
+        # counted points say nothing about the trade)
+        from normalize import add_effort
+        alive = {(int(r.team_id), int(r.mp)): bool(r.alive) for r in add_effort(t)["matchups"].itertuples()}
+        logs = nba_logs.load(season)
+        last_day = dates[sp_end].isoformat()
+        rostered = len(rows) * int(daily.groupby(["team_id", "sp"]).size().median())
+        po_win = []
+        for mp_ in sorted(po_mps):
+            a_, b_ = dates[int(caps.loc[mp_].sp_start)].isoformat(), dates[int(caps.loc[mp_].sp_end)].isoformat()
+            if b_ <= last_day:  # finished playoff weeks only
+                po_win.append((a_, b_, draft.replacement(season, a_, b_, rostered) or 28.0))
+
+        def po_theory(pid):
+            g = [(fp, r_) for a_, b_, r_ in po_win
+                 for _, day, _, mins, fp in (logs.get(str(pid)) or {}).get("games", []) if a_ <= day <= b_ and mins]
+            return round(sum(fp - r_ for fp, r_ in g), 1), len(g), round(sum(fp for fp, _ in g), 1)
         # ESPN's trade log where it has the trade (exact items); roster swaps it missed fill the gaps
         try:
             found = season_trades(t, season)
@@ -443,8 +461,9 @@ def history(built, model):
                 wk = x.get("weeks", [])
                 for w in wk:
                     w["po"] = w["mp"] in po_mps
+                    w["alive"] = alive.get((tid, w["mp"]), True)
                 reg = [w for w in wk if w["mp"] not in po_mps]
-                po = [w for w in wk if w["mp"] in po_mps]
+                po = [w for w in wk if w["mp"] in po_mps and w["alive"]]  # counted playoff points: title-bracket weeks only
                 ins = [it["pid"] for it in tr["items"] if it["to"] == tid]
                 outs = [it["pid"] for it in tr["items"] if it["from"] == tid]
                 pv = lambda ids: sum(proj.get(p, {}).get("value", 0.0) for p in ids)
@@ -463,6 +482,8 @@ def history(built, model):
                     "weeks_left": weeks_left,
                     "wins_reg": round(sum(w["net"] for w in reg) / ppw, 2), "wins_po": round(sum(w["net"] for w in po) / ppw, 2) if po else None,
                     "swung_reg": sum(1 for w in reg if w["decided"]), "swung_po": sum(1 for w in po if w["decided"]),
+                    "po_theory": (round(sum(po_theory(p)[0] for p in ins) - sum(po_theory(p)[0] for p in outs), 1)
+                                  if po_win else None),
                     "proj_net_pw": round((pv(ins) - pv(outs)) / weeks_left, 1),
                     "champion": tid in champ,
                     "odds": {"playoff_before": at(t_mp - 1, "playoff"), "playoff_after": at(t_mp, "playoff"),
@@ -470,8 +491,13 @@ def history(built, model):
                 }
                 # per completed regular-season week after the trade, so trades still playing out grade fairly
                 side["reg_weeks"] = len(reg)
-                side["net_all"] = round(side["net_reg"] + (side["net_po"] or 0), 1)
-                side["wins_all"] = round(side["wins_reg"] + (side["wins_po"] or 0), 2)
+                for grp in (side["in"], side["out"]):
+                    for pl in grp:
+                        if po_win:
+                            pl["po_par"], pl["po_gp"], pl["po_fp"] = po_theory(pl["id"])
+                side["wins_po_theory"] = round(side["po_theory"] / ppw, 2) if side["po_theory"] is not None else None
+                side["net_all"] = round(side["net_reg"] + (side["po_theory"] or 0), 1)
+                side["wins_all"] = round(side["wins_reg"] + (side["wins_po_theory"] or 0), 2)
                 side["net_reg_pw"] = round(side["net_reg"] / len(reg), 1) if reg else None
                 tside.append(side)
                 sides.append(side)
@@ -480,7 +506,7 @@ def history(built, model):
 
     # grades: percentile among every trade side on record (draft-page letter scale)
     import draft as d_
-    for key, field, ok in (("total", "net_all", lambda s: True), ("overall", "net_reg_pw", lambda s: s["net_reg_pw"] is not None), ("playoffs", "net_po", lambda s: s["net_po"] is not None),
+    for key, field, ok in (("total", "net_all", lambda s: True), ("overall", "net_reg_pw", lambda s: s["net_reg_pw"] is not None), ("playoffs", "po_theory", lambda s: s["po_theory"] is not None),
                            ("at_time", "proj_net_pw", lambda s: True)):
         vals = sorted(s[field] for s in sides if ok(s))
         for s in sides:
@@ -493,7 +519,7 @@ def history(built, model):
             s.setdefault("grades", {})[key] = {"pct": round(pct, 3), "grade": d_.letter(pct)}
     for tr in trades:
         tr["verdict"] = _verdict(tr)
-        tr["margin"] = round(max(abs(s["net_reg"] + (s["net_po"] or 0)) for s in tr["teams"]), 1)
+        tr["margin"] = round(max(abs(s["net_all"]) for s in tr["teams"]), 1)
 
     # best traders, by owner (latest team name)
     board = {}
@@ -504,8 +530,8 @@ def history(built, model):
             o["name"], o["team_id"], o["season"] = s["name"], s["team_id"], s["season"]
         o["trades"] += 1
         o.setdefault("all", []).append((s["net_all"], s["season"], s["name"], [x["name"] for x in s["in"]], [x["name"] for x in s["out"]]))
-        o["net"] += s["net_reg"] + (s["net_po"] or 0)
-        o["wins"] += s["wins_reg"] + (s["wins_po"] or 0)
+        o["net"] += s["net_all"]
+        o["wins"] += s["wins_all"]
         if s["grades"]["total"]:
             o["pcts"].append(s["grades"]["total"]["pct"])
     leaders = []
@@ -528,13 +554,13 @@ def _verdict(tr):
     a = tr["teams"]
     if len(a) < 2:
         return "One-sided move."
-    tot = lambda s: s["net_reg"] + (s["net_po"] or 0)
+    tot = lambda s: s["net_all"]
     srt = sorted(a, key=lambda s: -tot(s))
     w, l = srt[0], srt[-1]
     g = lambda s, k: (s["grades"].get(k) or {}).get("grade", "–")
     line = f"{w['name']} won it ({g(w, 'total')} vs {g(l, 'total')}, +{tot(w):.0f} counted pts)"
-    if w["net_po"] is not None and w["net_po"] > 0 and w["net_po"] >= 0.4 * tot(w):
-        line += f", much of it in the playoffs (+{w['net_po']:.0f})"
+    if w["po_theory"] is not None and w["po_theory"] > 0 and w["po_theory"] >= 0.4 * tot(w):
+        line += f", much of it in the playoffs (+{w['po_theory']:.0f})"
     if w["champion"]:
         line += " and won the title"
     at_w, at_l = w["proj_net_pw"], l["proj_net_pw"]

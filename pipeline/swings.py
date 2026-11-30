@@ -166,7 +166,7 @@ def summarize(mu):
 
 def drama_pct(ms):
     """Drama 0-100: percentile of the raw drama score among every finished matchup on record."""
-    ref = sorted(m["_drama"] for m in ms if m["result"])
+    ref = sorted(m["_drama"] for m in ms if m["result"] and m.get("fair", True))
     n = len(ref) or 1
     for m in ms:
         v = m.pop("_drama")
@@ -180,7 +180,7 @@ def clutch_table(ms, owner_of):
     owner_of[(season, team_id)] -> owner; team ids get reused when a team changes hands."""
     rows = {}
     for m in ms:
-        if m["sun_p"] is None:
+        if m["sun_p"] is None or not m.get("fair", True):
             continue
         y = {"W": 1.0, "L": 0.0, "T": 0.5}[m["result"]]
         for tid, p, r in ((m["home"], m["sun_p"], y), (m["away"], 1 - m["sun_p"], 1 - y)):
@@ -275,6 +275,11 @@ def build(rebuild=False):
         print(f"  swings {s}: {len(ms)} matchups")
     attach_live([m for m in all_ms if m["season"] == current], current)
     all_ms = [summarize(m) for m in all_ms]
+    # consolation matchups where a side gave up (eliminated, under 90% of the cap) stay listed but are left
+    # out of drama references, clutch grades and superlatives
+    fair = {(s, int(r.mp), int(r.team_id)): bool(r.fair) for s, t in tables.items() for r in t["matchups"].itertuples()}
+    for m in all_ms:
+        m["fair"] = fair.get((m["season"], m["mp"], m["home"]), True)
     drama_pct(all_ms)
     names = {str(s): {str(k): v for k, v in zip(t["teams"].team_id, t["teams"]["name"])} for s, t in tables.items()}
     owner_of = {(s, int(k)): v for s, t in tables.items() for k, v in zip(t["teams"].team_id, t["teams"].owner_id)}

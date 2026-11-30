@@ -35,7 +35,7 @@ window.Swings = {
     const c = this.teamColor(tid, season);
     return c.startsWith('var(') ? TOK(c.slice(4, -1)) : c;
   },
-  swWeekLabel(m) { return `${fmt.seasonLabel(m.season)} · ${m.playoff ? 'Playoffs wk ' : 'Week '}${m.mp}`; },
+  swWeekLabel(m) { return `${fmt.seasonLabel(m.season)} · ${m.playoff ? (m.tier === 'WINNERS_BRACKET' ? 'Playoffs wk ' : 'Consolation wk ') : 'Week '}${m.mp}` + (m.fair === false ? ' · eliminated' : ''); },
 
   // ---------- week view
   get swWeeks() {
@@ -203,8 +203,10 @@ window.Swings = {
   },
   swIs(tid, m, owner = this.swTeam) { return this.swOwner(tid, m.season) === owner; },
   swHas(m) { return this.swTeam === 'all' || this.swIs(m.home, m) || this.swIs(m.away, m); },
+  // matchups fit for superlatives: not a consolation game where a side gave up
+  get swFairPool() { return this.swPool.filter((m) => m.fair !== false); },
   get swLists() {
-    const P = this.swPool, T = this.swTeam !== 'all';
+    const P = this.swFairPool, T = this.swTeam !== 'all';
     const won = P.filter((m) => m.winner);
     const row = (m, team, title, sub, val, cls) => ({ m, team, title, sub, val, cls, key: `${m.season}-${m.mp}-${m.matchup_id}-${team}` });
     const nm = (t, m) => this.swName(t, m.season);
@@ -237,7 +239,7 @@ window.Swings = {
   },
   // per franchise: signature win, most painful loss, Mr. Clutch (best final-day game in a Sunday comeback)
   get swAwards() {
-    const P = this.swPool.filter((m) => m.winner && m.winner_sun != null);
+    const P = this.swFairPool.filter((m) => m.winner && m.winner_sun != null);
     return this.swTeams.filter((t) => this.swTeam === 'all' || t.id === this.swTeam).map((t) => {
       const wins = P.filter((m) => this.swIs(m.winner, m, t.id)), losses = P.filter((m) => this.swIs(m.loser, m, t.id));
       if (!wins.length && !losses.length) return null;

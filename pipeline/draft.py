@@ -255,6 +255,9 @@ def analyze_season(season):
     mp_of = dict(zip(t["calendar"].sp, t["calendar"].mp))
     mm = t["matchups"][t["matchups"].result.isin(["W", "L", "T"])]
     margin_of = {(int(x.team_id), int(x.mp)): (x.result, float(x.pts - x.opp_pts)) for x in mm.itertuples()}
+    # eliminated teams that gave up in the playoffs: judge the pickup on all his games (as if on a contender)
+    from normalize import add_effort
+    counts_of = {(int(x.team_id), int(x.mp)): bool(x.counts) for x in add_effort(t)["matchups"].itertuples()}
     adds = []
     drafted = {(p["playerId"], p["teamId"]) for p in picks}
     drafted_any = {p["playerId"] for p in picks}
@@ -272,15 +275,16 @@ def analyze_season(season):
         x = played[(played.player_id == r.player_id) & (played.team_id == r.team_id) & (played.sp >= r.first) & (played.sp <= r.last)]
         weeks, par = [], 0.0
         for mp, g in x.groupby("mp"):
-            c = g[g.counted]
+            gave_up = not counts_of.get((int(r.team_id), int(mp)), True)
+            c = g if gave_up else g[g.counted]
             base = wrepl.get(int(mp), repl)
             wp = float(c.pts.sum()) - base * int(c.gp.sum())
             par += wp
             res = margin_of.get((int(r.team_id), int(mp)))
             weeks.append({"mp": int(mp), "counted_gp": int(c.gp.sum()), "fp": float(c.pts.sum()),
                           "bench_gp": int(g[~g.counted].gp.sum()), "bench_fp": float(g[~g.counted].pts.sum()),
-                          "base": round(base, 1), "par": round(wp, 1),
-                          "swung": ("won" if res and res[0] == "W" and 0 < res[1] < wp else
+                          "base": round(base, 1), "par": round(wp, 1), "eliminated": gave_up,
+                          "swung": None if gave_up else ("won" if res and res[0] == "W" and 0 < res[1] < wp else
                                     "lost" if res and res[0] == "L" and 0 < -res[1] < -wp else None),
                           "result": res[0] if res else None, "margin": res[1] if res else None})
         if not weeks:  # never played for them: judge against the level when he was added
