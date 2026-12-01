@@ -261,29 +261,58 @@ def analyze_season(season):
     adds = []
     drafted = {(p["playerId"], p["teamId"]) for p in picks}
     drafted_any = {p["playerId"] for p in picks}
-    for r in st.itertuples():
+
+    def source(r):
+        """How a stint started: own draft pick, trade (incl. opening-day players another team drafted), or pickup."""
         if r.first == sp0 and (r.player_id, r.team_id) in drafted:
-            continue
+            return "draft"
         from_trade = pd.notna(r.prev_team) and r.prev_last == r.first - 1 and r.prev_team != r.team_id
-        # on a roster from opening day without being drafted there: a pre-season pickup (or, if another
-        # team drafted him, a pre-season trade)
-        preseason = r.first == sp0
-        if from_trade or (preseason and r.player_id in drafted_any):
+        if from_trade or (r.first == sp0 and r.player_id in drafted_any):
+            return "trade"
+        return "pickup"
+
+    st["src"] = [source(r) for r in st.itertuples()]
+    span = {}
+    for r in st.itertuples():
+        span.setdefault((int(r.team_id), int(r.player_id)), []).append((int(r.first), int(r.last), r.src))
+
+    def src_at(tid, pid, sp):
+        return next((x for a, b, x in span.get((int(tid), int(pid)), ()) if a <= sp <= b), "pickup")
+
+    pl = played.assign(src=[src_at(a, b, c) for a, b, c in zip(played.team_id, played.player_id, played.sp)])
+    # cap games only pickups could fill: games counted beyond what the rest of the roster played (started or
+    # benched, IR aside). Ignores daily slot limits, so it understates the credit a little.
+    fill_need = {}
+    for (tid, mp), g in pl.groupby(["team_id", "mp"]):
+        if not counts_of.get((int(tid), int(mp)), True):
             continue
+        cnt = g[g.counted]
+        others = int(g[(g.src != "pickup") & (g.slot != 13)].gp.sum())
+        pk = int(cnt[cnt.src == "pickup"].gp.sum())
+        fill_need[(int(tid), int(mp))] = (min(pk, max(0, int(cnt.gp.sum()) - others)), pk)
+    for r in st.itertuples():
+        if r.src != "pickup":
+            continue
+        # on a roster from opening day without being drafted there: a pre-season pickup
+        preseason = r.first == sp0
         fp, gp = prod(r.player_id, r.team_id, int(r.first), int(r.last), counted_only=True)
         tot, tgp = prod(r.player_id, r.team_id, int(r.first), int(r.last))
         x = played[(played.player_id == r.player_id) & (played.team_id == r.team_id) & (played.sp >= r.first) & (played.sp <= r.last)]
-        weeks, par = [], 0.0
+        weeks, par, fill_gp, fill_cr = [], 0.0, 0.0, 0.0
         for mp, g in x.groupby("mp"):
             gave_up = not counts_of.get((int(r.team_id), int(mp)), True)
             c = g if gave_up else g[g.counted]
             base = wrepl.get(int(mp), repl)
             wp = float(c.pts.sum()) - base * int(c.gp.sum())
             par += wp
+            need, pk = fill_need.get((int(r.team_id), int(mp)), (0, 0))
+            fg = need * int(g[g.counted].gp.sum()) / pk if pk and not gave_up else 0.0
+            fill_gp += fg
+            fill_cr += fg * base
             res = margin_of.get((int(r.team_id), int(mp)))
             weeks.append({"mp": int(mp), "counted_gp": int(c.gp.sum()), "fp": float(c.pts.sum()),
                           "bench_gp": int(g[~g.counted].gp.sum()), "bench_fp": float(g[~g.counted].pts.sum()),
-                          "base": round(base, 1), "par": round(wp, 1), "eliminated": gave_up,
+                          "base": round(base, 1), "par": round(wp, 1), "eliminated": gave_up, "fill_gp": round(fg, 1),
                           "swung": None if gave_up else ("won" if res and res[0] == "W" and 0 < res[1] < wp else
                                     "lost" if res and res[0] == "L" and 0 < -res[1] < -wp else None),
                           "result": res[0] if res else None, "margin": res[1] if res else None})
@@ -294,6 +323,7 @@ def analyze_season(season):
         adds.append({"team_id": int(r.team_id), "player_id": int(r.player_id), "name": names.get(r.player_id),
                      "added": dates[int(r.first)].isoformat(), "dropped": dates[int(r.last) + 1].isoformat() if r.last < sp1 else None,
                      "counted_gp": gp, "counted_fp": round(fp, 1), "par": round(par, 1), "war": round(par / ppw, 2),
+                     "fill_gp": round(fill_gp, 1), "fill_credit": round(fill_cr, 1), "value": round(par + fill_cr, 1),
                      "base_fpg": round(base_fpg, 1), "counted_fpg": round(fp / gp, 1) if gp else None,
                      "bench_gp": tgp - gp, "bench_fp": round(tot - fp, 1), "verdict": verdict(par),
                      "weeks": weeks, "dropped_for": [], "_first": int(r.first), "_last": int(r.last),
@@ -328,6 +358,32 @@ def analyze_season(season):
         a.pop("_first", None)
         a.pop("_last", None)
     out["adds"] = sorted(adds, key=lambda a: -a["par"])
+    ok = pl[[counts_of.get((int(a), int(b)), True) for a, b in zip(pl.team_id, pl.mp)] & pl.counted.astype(bool).to_numpy()]
+    ok = ok.assign(par=ok.pts - ok.mp.map(lambda m: wrepl.get(int(m), repl)) * ok.gp)
+    # unused cap games in finished weeks cost a replacement player's points, so every cap game is measured the
+    # same way: above replacement if used, minus replacement if left empty
+    used = ok.groupby(["team_id", "mp"]).gp.sum()
+    unused = {}
+    for r in t["matchups"].itertuples():
+        if r.result in ("W", "L", "T") and counts_of.get((int(r.team_id), int(r.mp)), True) and pd.notna(r.cap):
+            u = max(int(r.cap) - int(used.get((r.team_id, r.mp), 0)), 0)
+            g0, p0 = unused.get(int(r.team_id), (0, 0.0))
+            unused[int(r.team_id)] = (g0 + u, p0 - u * wrepl.get(int(r.mp), repl))
+    build = []
+    for tid in sorted(daily.team_id.unique()):
+        x = ok[ok.team_id == tid]
+        by = {k: {"pts": round(float(y.pts.sum()), 1), "gp": int(y.gp.sum()), "par": round(float(y.par.sum()), 1)}
+              for k, y in ((k, x[x.src == k]) for k in ("draft", "pickup", "trade"))}
+        mine = [a for a in adds if a["team_id"] == tid]
+        fill = sum(a["fill_credit"] for a in mine)
+        ug, up = unused.get(int(tid), (0, 0.0))
+        by["unused"] = {"pts": 0.0, "gp": ug, "par": round(up, 1)}
+        value = sum(v["par"] for v in by.values())
+        weeks = max(int(x.mp.nunique()), 1)
+        build.append({"team_id": int(tid), "pts": round(float(x.pts.sum()), 1), "gp": int(x.gp.sum()), "weeks": weeks,
+                      "by": by, "fill_gp": round(sum(a["fill_gp"] for a in mine), 1), "fill_credit": round(fill, 1),
+                      "value": round(value, 1), "value_pw": round(value / weeks, 1)})
+    out["build"] = build
     out["weekly_replacement"] = {str(k): round(v, 1) for k, v in wrepl.items()}
 
     # running waiver value per team: cumulative points above same-dates replacement by date
@@ -431,10 +487,15 @@ def team_tables(s, fit):
                        "still": sum(p["status"] == "rostered" for p in mine), "picks": len(mine)})
     # team totals read best against the league that year (injuries and breakout free agents pull every
     # draft's raw total down)
-    avg = float(np.mean([g["spots"] for g in grades])) if grades else 0.0
+    # graded on points vs what each slot usually produces (already centred on the league that year), per week
+    # so partial seasons compare with full ones
+    weeks = max(s.get("weeks_done") or 1, 1)
+    by_par = sorted(grades, key=lambda g: -g["par"])
     for g in grades:
-        g["vs_avg"] = round(g["spots"] - avg)
-    grades.sort(key=lambda g: -g["spots"])
+        g["vs_avg"] = round(g["vs_slot"])
+        g["vs_slot_pw"] = round(g["vs_slot"] / weeks, 2)
+        g["par_rank"] = by_par.index(g) + 1
+    grades.sort(key=lambda g: -g["vs_slot"])
     for i, g in enumerate(grades):
         g["rank"] = i + 1
     s["grades"] = grades
@@ -447,12 +508,16 @@ def team_tables(s, fit):
                    "counted_fp": round(sum(a["counted_fp"] for a in mine), 1),
                    "hits": sum(a["par"] > 0 for a in mine), "used": sum(a["counted_gp"] > 0 for a in mine),
                    "par_per_week": round(sum(a["par"] for a in mine) / weeks, 1),
+                   "fill_gp": round(sum(a.get("fill_gp", 0) for a in mine), 1),
+                   "fill_credit": round(sum(a.get("fill_credit", 0) for a in mine), 1),
+                   "value": round(sum(a.get("value", a["par"]) for a in mine), 1),
+                   "value_per_week": round(sum(a.get("value", a["par"]) for a in mine) / weeks, 1),
                    "best": max(mine, key=lambda a: a["par"])["player_id"] if mine else None,
                    "worst": min((a for a in mine if a["counted_gp"] > 0), key=lambda a: a["par"], default={"player_id": None})["player_id"]})
-    avg = float(np.mean([w["par"] for w in wv])) if wv else 0.0
+    avg = float(np.mean([w["value"] for w in wv])) if wv else 0.0
     for w in wv:
-        w["vs_avg"] = round(w["par"] - avg)
-    wv.sort(key=lambda w: -w["par"])
+        w["vs_avg"] = round(w["value"] - avg)
+    wv.sort(key=lambda w: -w["value"])
     for i, w in enumerate(wv):
         w["rank"] = i + 1
     s["waivers"] = wv
@@ -468,32 +533,43 @@ def letter(pct):
 
 
 def letter_grades(seasons):
-    """Grade = percentile of spots gained per pick among every team-draft on record."""
-    allv = sorted(g["spots_per_pick"] for s in seasons for g in s["grades"])
-    wallv = sorted(w["par_per_week"] for s in seasons for w in s["waivers"])
+    """Grades = percentiles among every team-season on record: drafts on points vs slot per week, pickups on
+    value (above replacement + filled cap games) per week, roster build on total value per week."""
+    allv = sorted(g["vs_slot_pw"] for s in seasons for g in s["grades"])
+    wallv = sorted(w["value_per_week"] for s in seasons for w in s["waivers"])
+    ballv = sorted(b["value_pw"] for s in seasons for b in s.get("build", []))
     n = len(allv)
     for s in seasons:
+        for b in s.get("build", []):
+            b["pct"] = round((sum(v < b["value_pw"] for v in ballv) + 0.5 * sum(v == b["value_pw"] for v in ballv)) / len(ballv), 3)
+            b["grade"] = letter(b["pct"])
+        bs = s.get("build", [])
+        for key, rk in (("value", "value_rank"), ("pts", "pts_rank")):
+            for i, b in enumerate(sorted(bs, key=lambda b: -b[key])):
+                b[rk] = i + 1
+        bs.sort(key=lambda b: -b["value"])
         for g in s["grades"]:
-            below = sum(v < g["spots_per_pick"] for v in allv)
-            same = sum(v == g["spots_per_pick"] for v in allv)
+            below = sum(v < g["vs_slot_pw"] for v in allv)
+            same = sum(v == g["vs_slot_pw"] for v in allv)
             pct = (below + 0.5 * same) / n
             g["pct"] = round(pct, 3)
             g["grade"] = letter(pct)
         for w in s["waivers"]:
-            below = sum(v < w["par_per_week"] for v in wallv)
-            same = sum(v == w["par_per_week"] for v in wallv)
+            below = sum(v < w["value_per_week"] for v in wallv)
+            same = sum(v == w["value_per_week"] for v in wallv)
             w["pct"] = round((below + 0.5 * same) / len(wallv), 3)
             w["grade"] = letter(w["pct"])
         tw = s["waivers"][0]
         bw = next((a for a in s["adds"] if a["player_id"] == tw["best"] and a["team_id"] == tw["team_id"]), None)
         s["waiver_headline"] = {"team_id": tw["team_id"], "grade": tw["grade"], "par": tw["par"], "counted_fp": tw["counted_fp"],
+                                "fill_gp": tw["fill_gp"], "value": tw["value"],
                                 "hits": tw["hits"], "adds": tw["adds"], "best": bw["name"] if bw else None,
                                 "best_par": bw["par"] if bw else None, "best_rank": bw["pg_rank"] if bw else None,
                                 "best_gp": bw["counted_gp"] if bw else None}
         top = s["grades"][0]
-        best = next(p for p in s["picks"] if p["player_id"] == top["best_spots"] and p["team_id"] == top["team_id"])
+        best = next(p for p in s["picks"] if p["player_id"] == top["best"] and p["team_id"] == top["team_id"])
         s["headline"] = {"team_id": top["team_id"], "grade": top["grade"], "hits": top["hits"], "picks": top["picks"],
-                         "spots": top["spots"], "vs_avg": top["vs_avg"], "best": best["name"], "best_pick": best["overall"], "best_rank": best["rank"]}
+                         "spots": top["spots"], "vs_avg": top["vs_avg"], "vs_slot": top["vs_slot"], "best_vs_slot": best["vs_slot"], "best": best["name"], "best_pick": best["overall"], "best_rank": best["rank"]}
 
 
 def build():

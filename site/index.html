@@ -2205,6 +2205,7 @@
         <div class="flex gap-1.5">
           <button class="week-chip" :class="drTab === 'draft' && 'active'" @click="drTab = 'draft'">Draft</button>
           <button class="week-chip" :class="drTab === 'waivers' && 'active'" @click="drTab = 'waivers'">Pickup grades</button>
+          <button class="week-chip" :class="drTab === 'build' && 'active'" @click="drTab = 'build'" x-show="DR?.build?.length">Roster build</button>
         </div>
       </div>
       <div class="card text-sm text-ink2" x-show="draftData && !DR">No draft data for this season.</div>
@@ -2218,7 +2219,7 @@
               <img class="logo w-12 h-12" :src="logoOf(DR.headline.team_id)" alt="" @error="$el.src = silhouette">
               <div class="min-w-0">
                 <div class="text-xl font-extrabold tracking-tight" x-text="`${drName(DR.headline.team_id)} · ${DR.headline.grade}`"></div>
-                <div class="text-[13px] text-ink2" x-text="`${DR.headline.hits} of ${DR.headline.picks} picks ${DR.complete ? 'outperformed' : 'are outperforming'} their draft spot · best pick ${DR.headline.best}, taken #${DR.headline.best_pick}, ${DR.complete ? 'finished' : 'playing like'} #${DR.headline.best_rank}`"></div>
+                <div class="text-[13px] text-ink2" x-text="`Picks ${DR.complete ? 'gave' : 'are giving'} ${fmt.signed(DR.headline.vs_slot, 0)} points vs what those draft slots usually produce · best pick ${DR.headline.best}, taken #${DR.headline.best_pick} (${fmt.signed(DR.headline.best_vs_slot, 0)} pts)`"></div>
               </div>
             </div>
           </div>
@@ -2235,9 +2236,10 @@
               </div>
               <div class="grid grid-cols-2 gap-2 mt-3 text-center">
                 <div class="rounded-lg py-1.5" style="background: var(--wash)"><div class="label">Hits</div><div class="font-bold" x-text="`${g.hits} / ${g.picks}`"></div></div>
-                <div class="rounded-lg py-1.5" style="background: var(--wash)"><div class="label">vs league</div><div class="font-bold" :class="g.vs_avg > 0 ? 'up' : g.vs_avg < 0 ? 'down' : ''" x-text="`${fmt.signed(g.vs_avg, 0)} spots`"></div></div>
+                <div class="rounded-lg py-1.5" style="background: var(--wash)"><div class="label">vs slot</div><div class="font-bold" :class="g.vs_avg > 0 ? 'up' : g.vs_avg < 0 ? 'down' : ''" x-text="`${fmt.signed(g.vs_avg, 0)} pts`"></div></div>
               </div>
               <div class="text-[12px] mt-2.5 space-y-0.5">
+                <div class="truncate text-ink2" x-text="`Total from picks: ${fmt.n(g.par, 0)} above repl. (${fmt.ord(g.par_rank)}) · spots ${fmt.signed(g.spots, 0)}`"></div>
                 <div class="truncate" x-text="drPickLine('Best', g.best_spots, g.team_id)"></div>
                 <div class="truncate text-ink2" x-text="drPickLine('Miss', g.worst_spots, g.team_id)"></div>
               </div>
@@ -2249,7 +2251,8 @@
         <div class="grid md:grid-cols-2 gap-3">
           <template x-for="col in [['Biggest steals', drSteals, 'up'], ['Biggest busts', drBusts, 'down']]" :key="col[0]">
             <div class="card">
-              <h3 class="mb-2" x-text="col[0]"></h3>
+              <h3 class="mb-0.5" x-text="col[0]"></h3>
+              <div class="sub mb-2">By spots: where he ranks vs where he was taken.</div>
               <template x-for="p in col[1]" :key="p.player_id">
                 <div class="flex items-center gap-2.5 py-1.5 border-t" style="border-color: var(--grid)">
                   <img class="hs w-9 h-9" :src="headshot(p.player_id)" alt="" loading="lazy" @error="$el.src = silhouette">
@@ -2356,6 +2359,49 @@
         </div>
       </div>
 
+      <!-- roster build: where the points came from -->
+      <div x-show="DR && drTab === 'build'" class="space-y-4">
+        <div class="card">
+          <div class="label">Roster build</div>
+          <div class="text-[13px] text-ink2 mt-1">Where each team&rsquo;s counted points came from. Draft and Pickup grades judge moves against expectations; this is the total. Value = points above a replacement-level player in every counted game, minus a replacement player&rsquo;s points for each cap game left empty.</div>
+          <div class="flex flex-wrap gap-3 mt-2 text-[12px] text-ink2">
+            <template x-for="k in drSrcKeys" :key="k[0]"><span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" :style="`background: ${k[2]}`"></span><span x-text="k[1]"></span></span></template>
+          </div>
+        </div>
+        <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <template x-for="b in DR?.build || []" :key="b.team_id">
+            <div class="card !p-4">
+              <div class="flex items-center gap-2">
+                <img class="logo w-8 h-8" :src="logoOf(b.team_id)" alt="" @error="$el.src = silhouette">
+                <span class="font-bold truncate flex-1" x-text="drName(b.team_id)"></span>
+                <span class="text-2xl font-extrabold" :style="`color: ${drGradeColor(b.grade)}`" x-text="b.grade"></span>
+              </div>
+              <div class="grid grid-cols-2 gap-2 mt-3 text-center">
+                <div class="rounded-lg py-1.5" style="background: var(--wash)"><div class="label">Points</div><div class="font-bold" x-text="`${fmt.n(b.pts, 0)} (${fmt.ord(b.pts_rank)})`"></div></div>
+                <div class="rounded-lg py-1.5" style="background: var(--wash)"><div class="label">Value</div><div class="font-bold" x-text="`${fmt.signed(b.value, 0)} (${fmt.ord(b.value_rank)})`"></div></div>
+              </div>
+              <div class="flex h-2.5 rounded-full overflow-hidden mt-3" style="background: var(--wash)">
+                <template x-for="k in drSrcKeys" :key="k[0]">
+                  <div :style="`width: ${b.pts ? 100 * (b.by[k[0]]?.pts || 0) / b.pts : 0}%; background: ${k[2]}`" :title="`${k[1]}: ${fmt.n(b.by[k[0]]?.pts || 0, 0)} pts`"></div>
+                </template>
+              </div>
+              <div class="text-[12px] mt-2.5 space-y-0.5">
+                <template x-for="k in drSrcKeys" :key="k[0]">
+                  <div class="flex justify-between gap-2" x-show="b.by[k[0]]?.gp">
+                    <span class="truncate" x-text="`${k[1]}: ${fmt.n(b.by[k[0]].pts, 0)} pts` + (k[0] === 'pickup' && b.fill_gp ? ` · ${fmt.n(b.fill_gp, 0)} games filled` : '')"></span>
+                    <span class="font-semibold shrink-0" :class="b.by[k[0]].par >= 0 ? 'up' : 'down'" x-text="fmt.signed(b.by[k[0]].par, 0)"></span>
+                  </div>
+                </template>
+                <div class="flex justify-between gap-2 text-ink2" x-show="b.by.unused?.gp">
+                  <span x-text="`Unused cap games: ${b.by.unused?.gp}`"></span>
+                  <span class="font-semibold down" x-text="fmt.signed(b.by.unused?.par, 0)"></span>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
       <!-- waiver wire: at a glance -->
       <div x-show="DR && drTab === 'waivers'" class="space-y-4">
         <template x-if="DR?.waiver_headline">
@@ -2365,7 +2411,7 @@
               <img class="logo w-12 h-12" :src="logoOf(DR.waiver_headline.team_id)" alt="" @error="$el.src = silhouette">
               <div class="min-w-0">
                 <div class="text-xl font-extrabold tracking-tight" x-text="`${drName(DR.waiver_headline.team_id)} · ${DR.waiver_headline.grade}`"></div>
-                <div class="text-[13px] text-ink2" x-text="`${fmt.n(DR.waiver_headline.counted_fp, 0)} points that counted came from pickups (${fmt.signed(DR.waiver_headline.par, 0)} above replacement)` + (DR.waiver_headline.best ? ` · best find ${DR.waiver_headline.best}${DR.waiver_headline.best_rank ? ', played like the #' + DR.waiver_headline.best_rank + ' player per game' : ''}` : '')"></div>
+                <div class="text-[13px] text-ink2" x-text="`${fmt.n(DR.waiver_headline.counted_fp, 0)} points that counted came from pickups (${fmt.signed(DR.waiver_headline.par, 0)} above replacement, ${fmt.n(DR.waiver_headline.fill_gp || 0, 0)} cap games filled)` + (DR.waiver_headline.best ? ` · best find ${DR.waiver_headline.best}${DR.waiver_headline.best_rank ? ', played like the #' + DR.waiver_headline.best_rank + ' player per game' : ''}` : '')"></div>
               </div>
             </div>
           </div>
@@ -2386,6 +2432,7 @@
                 <div class="rounded-lg py-1.5" style="background: var(--wash)"><div class="label">vs league</div><div class="font-bold" :class="w.vs_avg > 0 ? 'up' : w.vs_avg < 0 ? 'down' : ''" x-text="`${fmt.signed(w.vs_avg, 0)} pts`"></div></div>
               </div>
               <div class="text-[12px] mt-2.5 space-y-0.5">
+                <div class="truncate text-ink2" x-text="`${fmt.n(w.counted_fp, 0)} pts counted · ${fmt.n(w.fill_gp || 0, 0)} cap games filled`"></div>
                 <div class="truncate" x-text="drAddLine('Best', w.best, w.team_id)"></div>
                 <div class="truncate text-ink2" x-text="drAddLine('Flop', w.worst, w.team_id)"></div>
               </div>
@@ -2412,7 +2459,7 @@
             </div>
             <div class="grid grid-cols-3 gap-2 text-center">
               <div class="rounded-lg py-2" style="background: var(--wash)"><div class="label">Net vs replacement</div><div class="font-bold" :class="drWRow.par >= 0 ? 'up' : 'down'" x-text="`${fmt.signed(drWRow.par, 0)} pts`"></div></div>
-              <div class="rounded-lg py-2" style="background: var(--wash)"><div class="label">Per week</div><div class="font-bold" x-text="fmt.signed(drWRow.par_per_week, 0)"></div></div>
+              <div class="rounded-lg py-2" style="background: var(--wash)"><div class="label">Cap games filled</div><div class="font-bold" x-text="`${fmt.n(drWRow.fill_gp || 0, 0)} (+${fmt.n(drWRow.fill_credit || 0, 0)})`"></div></div>
               <div class="rounded-lg py-2" style="background: var(--wash)"><div class="label">Paid off</div><div class="font-bold" x-text="`${drWRow.hits} / ${drWRow.adds}`"></div></div>
             </div>
             <div>

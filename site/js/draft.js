@@ -9,6 +9,7 @@ window.Draft = {
     }
   },
   get DR() { return this.draftData?.seasons?.[this.season] || null; },
+  get drSrcKeys() { return [['draft', 'Drafted', TOK('--s1')], ['pickup', 'Picked up', TOK('--s2')], ['trade', 'Traded for', TOK('--s3')]]; },
   drName(tid) { return this.DR?.team_names?.[tid] || ''; },
   drPick(pid, tid) { return (this.DR?.picks || []).find((p) => p.player_id === pid && (tid == null || p.team_id === tid)); },
   drPickLine(label, pid, tid) {
