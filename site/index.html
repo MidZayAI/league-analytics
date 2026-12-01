@@ -2459,7 +2459,7 @@
             </div>
             <div class="grid grid-cols-3 gap-2 text-center">
               <div class="rounded-lg py-2" style="background: var(--wash)"><div class="label">Net vs replacement</div><div class="font-bold" :class="drWRow.par >= 0 ? 'up' : 'down'" x-text="`${fmt.signed(drWRow.par, 0)} pts`"></div></div>
-              <div class="rounded-lg py-2" style="background: var(--wash)"><div class="label">Cap games filled</div><div class="font-bold" x-text="`${fmt.n(drWRow.fill_gp || 0, 0)} (+${fmt.n(drWRow.fill_credit || 0, 0)})`"></div></div>
+              <div class="rounded-lg py-2" style="background: var(--wash)"><div class="label">Cap games filled</div><div class="font-bold" x-text="fmt.n(drWRow.fill_gp || 0, 0)"></div></div>
               <div class="rounded-lg py-2" style="background: var(--wash)"><div class="label">Paid off</div><div class="font-bold" x-text="`${drWRow.hits} / ${drWRow.adds}`"></div></div>
             </div>
             <div>

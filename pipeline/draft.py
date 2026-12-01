@@ -323,7 +323,7 @@ def analyze_season(season):
         adds.append({"team_id": int(r.team_id), "player_id": int(r.player_id), "name": names.get(r.player_id),
                      "added": dates[int(r.first)].isoformat(), "dropped": dates[int(r.last) + 1].isoformat() if r.last < sp1 else None,
                      "counted_gp": gp, "counted_fp": round(fp, 1), "par": round(par, 1), "war": round(par / ppw, 2),
-                     "fill_gp": round(fill_gp, 1), "fill_credit": round(fill_cr, 1), "value": round(par + fill_cr, 1),
+                     "fill_gp": round(fill_gp, 1), "fill_credit": round(fill_cr, 1), "value": round(par, 1),
                      "base_fpg": round(base_fpg, 1), "counted_fpg": round(fp / gp, 1) if gp else None,
                      "bench_gp": tgp - gp, "bench_fp": round(tot - fp, 1), "verdict": verdict(par),
                      "weeks": weeks, "dropped_for": [], "_first": int(r.first), "_last": int(r.last),
