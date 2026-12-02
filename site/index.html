@@ -58,6 +58,8 @@
   .label { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 600; }
   .chart { width: 100%; }
   .scroll-x { overflow-x: auto; }
+  /* never let a stray marker widen the page (clip keeps sticky headers working, unlike hidden) */
+  html, body { overflow-x: clip; }
   .league-tbl td, .league-tbl th { padding-top: 10px; padding-bottom: 10px; }
   .league-tbl th:first-child, .league-tbl td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
   .rk-tbl th, .rk-tbl td { padding-left: 7px; padding-right: 7px; }
@@ -3787,7 +3789,7 @@
 <script src="js/core.js?v=f5010b559c"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=9fd7a1b1b2"></script>
-<script src="js/teams.js?v=02ad993315"></script>
+<script src="js/teams.js?v=1d57f1bfed"></script>
 <script src="js/league.js?v=dfc013e53c"></script>
 <script src="js/history.js?v=1760296ac0"></script>
 <script src="js/odds.js?v=e59d209d77"></script>

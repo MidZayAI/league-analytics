@@ -140,8 +140,9 @@ window.Teams = {
       const word = g ? (p >= 0.6 ? 'Quick to cover' : p < 0.35 ? 'Slow to cover' : 'Typical') : p == null || !w ? '' : p >= 0.75 ? w[0] : p <= 0.25 ? w[1] : 'Typical';
       return { k, label, v, txt: v == null ? '–' : f(v), lg: lg?.[k] == null ? '–' : f(lg[k]), rank, of: vals.length, p, g, word,
         ptxt: p == null ? '' : k === 'react_days' ? `faster than ${Math.round((1 - p) * 100)}%` : `more than ${Math.round(p * 100)}%`,
-        pos: vals.length > 1 && v != null ? (v - Math.min(...vals)) / ((Math.max(...vals) - Math.min(...vals)) || 1) : null,
-        lgpos: vals.length > 1 && lg?.[k] != null ? (lg[k] - Math.min(...vals)) / ((Math.max(...vals) - Math.min(...vals)) || 1) : null };
+        // clamp to the bar: the league average can sit outside this season's owner range (e.g. everyone at 0 trades)
+        pos: vals.length > 1 && v != null ? Math.min(1, Math.max(0, (v - Math.min(...vals)) / ((Math.max(...vals) - Math.min(...vals)) || 1))) : null,
+        lgpos: vals.length > 1 && lg?.[k] != null ? Math.min(1, Math.max(0, (lg[k] - Math.min(...vals)) / ((Math.max(...vals) - Math.min(...vals)) || 1))) : null };
     });
     const R = Object.fromEntries(rows.map((r) => [r.k, r]));
     const top = (k) => R[k]?.rank != null && R[k].of >= 4 && R[k].rank <= Math.max(1, Math.round(R[k].of / 4));
