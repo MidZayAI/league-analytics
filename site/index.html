@@ -3211,11 +3211,25 @@
         <div class="flex items-start justify-between gap-3 mb-2">
           <div><h3 class="flex items-center gap-2">Process vs results
             <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How process is measured">i</button><span class="pop" x-show="o" x-text="glossary.process"></span></span></h3>
-            <div class="sub">Across: lineup calls judged on the projections you had at the time. Up: the Coaching Rating (hindsight). Good process doesn&rsquo;t always pay off in a given season.</div></div>
+            <div class="sub">Across: lineup calls judged on the projections you had at the time. Up: the Coaching Rating (hindsight). Dashed lines = a typical team-season since 2021-22; letters grade against all of them. Good process doesn&rsquo;t always pay off in a given season.</div></div>
           <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
         </div>
+        <div class="text-[13px] text-ink2 mb-2" x-text="processHeadline"></div>
         <div x-show="!tv" class="chart h-80" x-chart="processChart()"></div>
         <div x-show="tv" x-html="processRows.length > 1 ? tableHtml(processChart()) : ''"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 mt-3">
+          <template x-for="r in processRows" :key="r.team_id">
+            <div class="rounded-lg p-2.5 flex items-center gap-2.5 min-w-0" style="background: var(--wash)">
+              <img class="logo w-7 h-7" :src="logoOf(r.team_id)" alt="" @error="$el.src = silhouette">
+              <div class="min-w-0 flex-1">
+                <div class="text-[12.5px] font-semibold truncate" x-text="r.name"></div>
+                <div class="text-[11.5px] font-medium truncate" :style="`color: ${quadColor(r.quad)}`" x-text="r.quad"></div>
+              </div>
+              <div class="text-center shrink-0 w-9"><div class="text-[17px] font-extrabold leading-none" :style="`color: ${grade.color(r.pg)}`" x-text="r.pg || '–'"></div><div class="text-[10px] text-muted mt-0.5">process</div></div>
+              <div class="text-center shrink-0 w-9"><div class="text-[17px] font-extrabold leading-none" :style="`color: ${grade.color(r.rg)}`" x-text="r.rg || '–'"></div><div class="text-[10px] text-muted mt-0.5">results</div></div>
+            </div>
+          </template>
+        </div>
       </div>
       <div class="card" x-data="{ tv: false }">
         <div class="flex items-start justify-between gap-3 mb-2">
@@ -3738,7 +3752,7 @@
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=041f11f11f"></script>
 <script src="js/core.js?v=f5010b559c"></script>
-<script src="js/legacy.js?v=c74ee52834"></script>
+<script src="js/legacy.js?v=7cf94faa88"></script>
 <script src="js/matchups.js?v=9fd7a1b1b2"></script>
 <script src="js/teams.js?v=0e7028fd7e"></script>
 <script src="js/league.js?v=dfc013e53c"></script>
