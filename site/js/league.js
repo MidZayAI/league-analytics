@@ -65,7 +65,8 @@ window.League = {
   leagueSort: null, leagueAsc: false, leagueCharts: false, deepView: 'luck',
 
   get leagueKey() { return this.page === 'deep' ? this.deepView : 'standings'; },
-  get leagueSpec() { return LEAGUE_COLUMNS[this.leagueKey]; },
+  // pills without a table (Variance & depth) get an empty spec, so the shared table hides instead of erroring
+  get leagueSpec() { return LEAGUE_COLUMNS[this.leagueKey] || { sort: null, asc: false, cols: [] }; },
   get leagueTitle() { return this.page === 'deep' ? 'Deep stats' : 'Standings'; },
   // teams with this season's playoff odds attached (Standings shows them as columns)
   get leagueTeams() {
@@ -84,6 +85,7 @@ window.League = {
     const asc = this.leagueSort === key ? this.leagueAsc : spec.asc;
     const c = spec.cols.find((x) => x.key === key);
     const rows = this.leagueTeams;
+    if (!c) return rows;
     return [...rows].sort((a, b) => {
       const va = c.get(a), vb = c.get(b);
       if (va == null) return 1;

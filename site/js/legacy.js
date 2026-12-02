@@ -231,7 +231,32 @@ window.Legacy = {
       const V = this.S?.variance;
       if (!V) return [];
       const name = Object.fromEntries((this.S.teams || []).map((t) => [t.team_id, t.name]));
-      return V.teams.filter((t) => t.boom != null).map((t) => ({ ...t, name: name[t.team_id] || '' }));
+      const P = this.history?.pools || {};
+      return V.teams.filter((t) => t.boom != null).map((t) => {
+        const st = this.statRow(t.team_id);
+        const lp = grade.pct(P.vs_odds, st?.vs_odds), sp = grade.pct(P.boom, t.boom);
+        const lv = this.luckVerdict(lp);
+        return { ...t, name: name[t.team_id] || '', luck_p: lp, luck_word: lv?.word || '–', luck_color: lv?.color || 'var(--muted)',
+          swing_p: sp, swing_word: this.styleWord(sp, 'Boom-or-bust', 'Steady') };
+      }).sort((a, b) => b.vs_odds - a.vs_odds);
+    },
+    // this season's report-card row for a team (history.json team_stats)
+    statRow(teamId) { return (this.history?.team_stats || []).find((r) => r.season === this.season && r.team_id === teamId) || null; },
+    styleWord(p, hi, lo) { return p == null ? '–' : p >= 0.75 ? hi : p <= 0.25 ? lo : 'Typical'; },
+    pctTxt(p) { return p == null ? '' : fmt.ord(Math.min(99, Math.max(1, Math.round(p * 100)))) + ' pct'; },
+    get varHeadline() {
+      const V = this.varRows, D = this.depthRows.filter((d) => d.g);
+      if (!V.length) return [];
+      const top = (xs, k, dir = 1) => xs.slice().sort((a, b) => dir * (b[k] - a[k]))[0];
+      const out = [];
+      const lk = top(V, 'luck_p'), uk = top(V, 'luck_p', -1);
+      out.push({ label: 'Luckiest vs the odds', t: lk, big: lk.luck_word, color: lk.luck_color, sub: `${fmt.signed(lk.vs_odds, 1)} wins vs pregame odds` });
+      out.push({ label: 'Unluckiest vs the odds', t: uk, big: uk.luck_word, color: uk.luck_color, sub: `${fmt.signed(uk.vs_odds, 1)} wins vs pregame odds` });
+      const sw = top(V, 'boom');
+      out.push({ label: 'Swingiest', t: sw, big: sw.swing_word, color: 'var(--ink)', sub: `${sw.boom.toFixed(2)}× a typical team’s swings` });
+      if (D.length) { const dd = top(D, 'drop_p');
+        out.push({ label: 'Best depth', t: dd, big: dd.g, color: grade.color(dd.g), sub: `${fmt.signed(Math.round(dd.drop * 100) || 0, 0)}% per cap game when short-handed` }); }
+      return out;
     },
     get depthRows() {
       const D = this.S?.depth;
@@ -242,7 +267,14 @@ window.Legacy = {
         rows.forEach((r) => { r[k + '_rank'] = r[k] == null ? null : 1 + v.filter((x) => dir * (x - r[k]) > 1e-9).length; r[k + '_of'] = v.length; }); };
       rank('top2_share', 1);
       rank('drop', -1);
-      return rows;
+      const P = this.history?.pools || {};
+      rows.forEach((r) => {
+        r.drop_p = grade.pct(P.depth_drop, r.drop);
+        r.g = grade.of(r.drop_p);
+        r.top2_p = grade.pct(P.top2, r.top2_share);
+        r.top2_word = this.styleWord(r.top2_p, 'Star-heavy', 'Balanced');
+      });
+      return rows.sort((a, b) => (b.drop_p ?? -1) - (a.drop_p ?? -1));
     },
     depthFor(teamId) { return this.depthRows.find((t) => t.team_id === teamId) || null; },
     depthLine(d) {
