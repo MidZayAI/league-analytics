@@ -3100,6 +3100,16 @@
           <div x-show="tv" x-html="tableHtml(benchChart())"></div>
         </div>
       </div>
+      <div class="card" x-data="{ tv: false }" x-show="processRows.length > 1">
+        <div class="flex items-start justify-between gap-3 mb-2">
+          <div><h3 class="flex items-center gap-2">Process vs results
+            <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How process is measured">i</button><span class="pop" x-show="o" x-text="glossary.process"></span></span></h3>
+            <div class="sub">Across: lineup calls judged on the projections you had at the time. Up: the Coaching Rating (hindsight). Good process doesn&rsquo;t always pay off in a given season.</div></div>
+          <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+        </div>
+        <div x-show="!tv" class="chart h-80" x-chart="processChart()"></div>
+        <div x-show="tv" x-html="processRows.length > 1 ? tableHtml(processChart()) : ''"></div>
+      </div>
       <div class="card" x-data="{ tv: false }">
         <div class="flex items-start justify-between gap-3 mb-2">
           <div><h3>Week-by-week lineup efficiency</h3><div class="sub">Percent of the best possible score captured. Hover a cell to see the biggest missed starts.</div></div>

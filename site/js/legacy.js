@@ -240,6 +240,47 @@ window.Legacy = {
                  rows: T.map((t) => [t.name, t.boom.toFixed(2) + '×', `${t.dog_w}/${t.dog_n} (${t.dog_x.toFixed(1)})`, `${t.fav_w}/${t.fav_n} (${t.fav_x.toFixed(1)})`, fmt.signed(t.vs_odds, 1)]) },
       };
     },
+    get processRows() {
+      const W = (this.S?.weeks || []).filter((w) => !w.playoff && w.result && w.lineup2 != null && w.gp);
+      const eff = Object.fromEntries((this.S?.teams || []).map((t) => [t.team_id, t]));
+      const by = {};
+      W.forEach((w) => { const b = (by[w.team_id] = by[w.team_id] || { l: 0, g: 0, n: 0 }); b.l += w.lineup2; b.g += w.gp; b.n += 1; });
+      return Object.entries(by).map(([id, b]) => ({ team_id: +id, name: eff[id]?.name || '', weeks: b.n,
+        process: b.l / b.g, process_pw: b.l / b.n, results: eff[id]?.efficiency })).filter((r) => r.results != null);
+    },
+    processQuad(r, R) {
+      const mx = R.reduce((s, x) => s + x.process, 0) / R.length, my = R.reduce((s, x) => s + x.results, 0) / R.length;
+      return r.process >= mx ? (r.results >= my ? 'Good calls, paid off' : 'Good calls, bad breaks') : (r.results >= my ? 'Lucky breaks' : 'Rough');
+    },
+    processChart() {
+      void this.themeTick;
+      const R = this.processRows;
+      if (R.length < 2) return null;
+      const mx = R.reduce((s, x) => s + x.process, 0) / R.length, my = R.reduce((s, x) => s + x.results, 0) / R.length;
+      const xs = R.map((r) => r.process), ys = R.map((r) => r.results);
+      const xpad = Math.max(0.3, (Math.max(...xs) - Math.min(...xs)) * 0.15), ypad = Math.max(0.005, (Math.max(...ys) - Math.min(...ys)) * 0.15);
+      const xlo = Math.min(...xs) - xpad, xhi = Math.max(...xs) + xpad, ylo = Math.min(...ys) - ypad, yhi = Math.min(1, Math.max(...ys) + ypad);
+      const corner = (x, y, text, align) => ({ coord: [x, y], symbol: 'none', label: { show: true, formatter: text, color: TOK('--muted'), fontSize: 10.5, align, position: 'inside' }, value: text });
+      return {
+        option: {
+          ...base(), grid: { ...base().grid, top: 16, right: 20, bottom: 30, left: 8 },
+          tooltip: { ...base().tooltip, trigger: 'item', formatter: (p) => { const r = R[p.dataIndex];
+            if (!r) return '';
+            return `<b>${esc(r.name)}</b>` + tipRow('Process', `${fmt.signed(r.process, 2)} pts/game (${fmt.signed(r.process_pw, 0)}/wk)`)
+              + tipRow('Results', fmt.pct(r.results)) + tipRow('', this.processQuad(r, R)); } },
+          xAxis: axis({ type: 'value', min: xlo, max: xhi, name: 'Process: calls vs projections (pts/game)', nameLocation: 'middle', nameGap: 22,
+            nameTextStyle: { color: TOK('--muted'), fontSize: 11 }, axisLabel: { color: TOK('--muted'), fontSize: 11, formatter: (v) => fmt.signed(v, 1) } }),
+          yAxis: axis({ type: 'value', min: ylo, max: yhi, name: 'Results', nameTextStyle: { color: TOK('--muted'), fontSize: 11 },
+            axisLabel: { color: TOK('--muted'), fontSize: 11, formatter: (v) => Math.round(v * 100) + '%' } }),
+          series: [{ type: 'scatter', symbolSize: 28, data: R.map((r) => ({ value: [r.process, r.results], symbol: `image://${this.logoOf(r.team_id)}` })),
+            markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: TOK('--axis'), type: 'dashed' }, data: [{ xAxis: mx }, { yAxis: my }] },
+            markPoint: { silent: true, symbolSize: 0, data: [corner(xhi, yhi, 'Paid off', 'right'), corner(xhi, ylo, 'Bad breaks', 'right'),
+              corner(xlo, yhi, 'Lucky', 'left'), corner(xlo, ylo, 'Rough', 'left')] } }],
+        },
+        table: { cols: [{ label: 'Team' }, { label: 'Process (pts/game)', num: 1 }, { label: 'Results', num: 1 }, { label: '' }],
+                 rows: [...R].sort((a, b) => b.process - a.process).map((r) => [r.name, fmt.signed(r.process, 2), fmt.pct(r.results), this.processQuad(r, R)]) },
+      };
+    },
     effChart() {
       void this.themeTick;
       const T = [...(this.S?.teams || [])].filter((t) => t.efficiency != null).sort((a, b) => a.efficiency - b.efficiency);
