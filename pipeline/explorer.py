@@ -91,6 +91,47 @@ def _elo_end(H):
     return out
 
 
+def _rms(a, b):
+    """Root-mean-square gap between two percentile vectors, skipping dims either side lacks."""
+    d = [(x - y) ** 2 for x, y in zip(a, b) if x is not None and y is not None]
+    return (sum(d) / len(d)) ** 0.5 if d else None
+
+
+def _dist(x, y, mode):
+    s = _rms(x["sv"], y["sv"])
+    if mode == "style" or s is None:
+        return s
+    k = _rms(x["kv"], y["kv"])
+    return s if k is None else ((s * s + k * k) / 2) ** 0.5  # style and skill count half each
+
+
+def _similarity(rows, pool, td):
+    """Comps: per row a style vector (sv) and a skill vector (kv) of all-time percentiles.
+    Trades are pro-rated to a full season first, so a team 6 weeks in isn't read as 'never trades'.
+    Score in the browser: 1 - d / (2 * median pairwise d), so a typical pair is ~50%."""
+    full = max([(td.get(str(x["season"])) or {}).get(x["owner_id"], {}).get("weeks") or 0 for x in pool] or [0])
+    for x in rows:
+        wk = ((td.get(str(x["season"])) or {}).get(x["owner_id"]) or {}).get("weeks") or 0
+        t = x["v"].get("trades")
+        x["_tr"] = None if t is None else (t if x["complete"] or not wk or not full else t * full / wk)
+    tr_pool = sorted(x["_tr"] for x in pool if x["_tr"] is not None)
+    for x in rows:
+        x["sv"] = [round(_pct(tr_pool, x["_tr"], 0), 3) if k == "trades" and x["_tr"] is not None else x["p"].get(k)
+                   for k in SIM_STYLE]
+        x["kv"] = [x["p"].get(k) for k in SIM_SKILL]
+        x["wk"] = ((td.get(str(x["season"])) or {}).get(x["owner_id"]) or {}).get("weeks")
+        del x["_tr"]
+    med = {}
+    for mode in ("style", "skill"):
+        ds = sorted(d for i, a in enumerate(pool) for b in pool[i + 1:] if (d := _dist(a, b, mode)) is not None)
+        med[mode] = round(ds[len(ds) // 2], 4) if ds else None
+    return {"style": SIM_STYLE, "skill": SIM_SKILL, "median": med}
+
+
+SIM_STYLE = ["boom", "top2", "adds_pw", "kept", "trades", "cut", "draft_share", "cap_use"]
+SIM_SKILL = ["talent", "decisions", "pickups", "lineup", "unused", "process"]
+
+
 def build():
     H, R, D, T = _read("history.json"), _read("ranks.json"), _read("draft.json"), _read("tendencies.json")
     if not H.get("seasons"):
@@ -172,9 +213,10 @@ def build():
                 cand.append((1 - p, lo))
         x["tags"] = [w for _, w in sorted(cand, reverse=True)[:2]]
 
+    sim = _similarity(rows, pool, td)
     out = {"stats": [{"key": k, "label": l, "group": g, "kind": kd, "dir": d, "fmt": f, "info": i, "unit": "/wk" if k in PER_WEEK else ""}
                      for k, l, g, kd, d, f, i in STATS],
-           "rows": rows, "pool": len(pool)}
+           "rows": rows, "pool": len(pool), "sim": sim}
     (SITE_DATA / "explorer.json").write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
     print(f"explorer: {len(rows)} team-seasons, {len(STATS)} stats, pool {len(pool)}")
 

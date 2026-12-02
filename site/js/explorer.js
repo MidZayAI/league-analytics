@@ -177,6 +177,61 @@ window.Explorer = {
       return { g, stats, wins, edge };
     });
   },
+  // ---- comps: the most similar finished team-seasons (vectors from explorer.py, see sim block) ----
+  exSimMode: 'style',
+  _exRms(a, b) {
+    let s = 0, n = 0;
+    for (let i = 0; i < a.length; i++) if (a[i] != null && b[i] != null) { s += (a[i] - b[i]) ** 2; n++; }
+    return n ? Math.sqrt(s / n) : null;
+  },
+  exDist(x, y, mode) {
+    const s = this._exRms(x.sv || [], y.sv || []);
+    if (mode === 'style' || s == null) return s;
+    const k = this._exRms(x.kv || [], y.kv || []);
+    return k == null ? s : Math.sqrt((s * s + k * k) / 2);
+  },
+  // 1 - d / (2 x median pairwise distance): a typical pair of team-seasons ~50%, the same approach ~100%
+  exComps(row, mode = this.exSimMode, n = 5) {
+    const S = this.exData?.sim, med = S?.median?.[mode];
+    if (!row || !med || !row.sv) return [];
+    const id = this.exId(row);
+    return (this.exData.rows || []).filter((r) => r.complete && this.exId(r) !== id)
+      .map((r) => { const d = this.exDist(row, r, mode); return d == null ? null : { row: r, sim: Math.max(0, 1 - d / (2 * med)) }; })
+      .filter(Boolean).sort((a, b) => b.sim - a.sim).slice(0, n)
+      .map((c) => ({ ...c, ...this.exWhy(row, c.row, mode) }));
+  },
+  exSimWord(s) { return s >= 0.75 ? 'Very similar' : s >= 0.65 ? 'Similar' : s >= 0.55 ? 'Somewhat similar' : 'Loosely similar'; },
+  // why they match: the shared extreme traits, and the biggest difference
+  exWhy(a, b, mode) {
+    const S = this.exData.sim, dims = [...S.style.map((k, i) => [k, a.sv[i], b.sv[i]]),
+      ...(mode === 'skill' ? S.skill.map((k, i) => [k, a.kv?.[i], b.kv?.[i]]) : [])].filter((x) => x[1] != null && x[2] != null);
+    const alike = dims.filter(([, x, y]) => Math.abs(x - y) <= 0.2 && Math.abs((x + y) / 2 - 0.5) >= 0.22)
+      .sort((p, q) => Math.abs((q[1] + q[2]) / 2 - 0.5) - Math.abs((p[1] + p[2]) / 2 - 0.5)).slice(0, 2)
+      .map(([k, x, y]) => this.exTrait(k, (x + y) / 2));
+    const g = dims.sort((p, q) => Math.abs(q[1] - q[2]) - Math.abs(p[1] - p[2]))[0];
+    const gap = g && Math.abs(g[1] - g[2]) >= 0.35 ? `${this.exStat(g[0]).label}: ${this.exPctTxt(g[1])} vs ${this.exPctTxt(g[2])} pct` : '';
+    return { alike, gap };
+  },
+  exTrait(k, p) {
+    const W = { boom: ['Boom-or-bust', 'Steady'], top2: ['Star-heavy', 'Balanced'], adds_pw: ['Heavy streamer', 'Sets and forgets'],
+      kept: ['Patient with adds', 'Quick hook'], trades: ['Deal-maker', 'Rarely trades'], cut: ['Cuts picks early', 'Sticks with picks'],
+      draft_share: ['Rides the draft', 'Rebuilds in-season'], cap_use: ['Maxes the cap', 'Leaves games unused'] };
+    if (W[k]) return W[k][p >= 0.5 ? 0 : 1];
+    return `${p >= 0.5 ? 'Strong' : 'Weak'} ${this.exStat(k).label.toLowerCase()}`;
+  },
+  // how teams that played like this turned out
+  exCompSummary(list) {
+    const R = list.map((c) => c.row), f = R.map((r) => r.v.finish).filter((x) => x != null);
+    if (!R.length) return '';
+    const fin = R.filter((r) => r.v.finish != null && r.v.finish <= 2).length, ch = R.filter((r) => r.champion).length;
+    const po = R.filter((r) => r.playoffs).length;
+    return [`These ${R.length} averaged a ${f.length ? (f.reduce((a, b) => a + b, 0) / f.length).toFixed(1) : '–'} finish`,
+      `${po} made the playoffs`, `${fin} reached the final`, ch ? `${ch} won it all` : 'none won it all'].join(' · ');
+  },
+  // team page: the selected team's row this season
+  get exTeamRow() { return (this.exData?.rows || []).find((r) => r.season === this.season && r.owner_id === this.teamOwner) || null; },
+  get exTeamComps() { void this.exSimMode; return this.exComps(this.exTeamRow); },
+
   // desktop: Results + Skill | Luck + Style; empty groups dropped
   get exCmpHalves() {
     const G = this.exCmpGroups.filter((x) => x.stats.length);

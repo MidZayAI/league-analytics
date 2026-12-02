@@ -1887,6 +1887,39 @@
             </div>
           </div>
         </div>
+        <!-- Comps: most similar finished team-seasons -->
+        <div class="card" x-show="exTeamComps.length">
+          <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+            <div class="min-w-0">
+              <h3 class="flex items-center gap-2">Plays most like
+                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How comps work">i</button><span class="pop" x-show="o" x-text="glossary.comps"></span></span></h3>
+              <div class="sub" x-text="`The finished team-seasons closest to ${fmt.seasonLabel(season)} ${exTeamRow?.name || ''}${exSimMode === 'style' ? ' in how they play' : ' in how they play and manage'}.`"></div>
+              <div class="text-[12px] mt-1" style="color: var(--warn)" x-show="exTeamRow && !exTeamRow.complete && (exTeamRow.wk || 0) < 4">Early in the season: styles are still settling.</div>
+            </div>
+            <div class="seg shrink-0">
+              <button :class="exSimMode === 'style' && 'active'" @click="exSimMode = 'style'">Style</button>
+              <button :class="exSimMode === 'skill' && 'active'" @click="exSimMode = 'skill'">Style + skill</button>
+            </div>
+          </div>
+          <div class="space-y-1.5">
+            <template x-for="(c, i) in exTeamComps" :key="exId(c.row)">
+              <a :href="`#/stats?cmp=${exId(exTeamRow)},${exId(c.row)}`" class="flex items-center gap-3 rounded-xl p-2.5 min-w-0 hover:brightness-110" style="background: var(--wash)" :title="'Compare side by side'">
+                <span class="text-[12px] text-muted w-4 text-right shrink-0" x-text="i + 1"></span>
+                <img class="logo w-9 h-9 shrink-0" :src="c.row.logo || silhouette" alt="" loading="lazy" @error="$el.src = silhouette">
+                <span class="min-w-0 flex-1">
+                  <span class="block font-semibold text-[13.5px] truncate" x-text="c.row.name + (c.row.owner_id === teamOwner ? ' (same owner)' : '')"></span>
+                  <span class="block text-[12px] text-ink2 truncate" x-text="fmt.seasonLabel(c.row.season) + ' · ' + exRecord(c.row) + ' · ' + c.row.finish"></span>
+                  <span class="block text-[11.5px] leading-snug mt-0.5" style="color: var(--s7)" x-text="(c.alike.length ? 'Both: ' + c.alike.join(', ') : '') + (c.gap ? (c.alike.length ? ' · ' : '') + 'Biggest gap: ' + c.gap : '')"></span>
+                </span>
+                <span class="text-right shrink-0">
+                  <span class="cmp-pill text-[15px]" x-text="Math.round(c.sim * 100) + '%'"></span>
+                  <span class="block text-[10.5px] text-muted mt-1" x-text="exSimWord(c.sim)"></span>
+                </span>
+              </a>
+            </template>
+          </div>
+          <div class="text-[12.5px] text-ink2 mt-3 pt-2 border-t" style="border-color: var(--grid)" x-text="exCompSummary(exTeamComps)"></div>
+        </div>
 
         <!-- Manager tendencies -->
         <div class="card" x-show="tend">
@@ -4007,7 +4040,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=041f11f11f"></script>
-<script src="js/core.js?v=bcda57f5dd"></script>
+<script src="js/core.js?v=ff92234045"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=9fd7a1b1b2"></script>
 <script src="js/teams.js?v=1d57f1bfed"></script>
@@ -4019,7 +4052,7 @@
 <script src="js/trades.js?v=132e71c8a2"></script>
 <script src="js/draft.js?v=388b2440a5"></script>
 <script src="js/swings.js?v=aacc78b8f1"></script>
-<script src="js/explorer.js?v=6e9dcc4998"></script>
+<script src="js/explorer.js?v=cac803e806"></script>
 <script src="js/power.js?v=f25b32cce9"></script>
 <script src="js/app.js?v=0821f93762"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
