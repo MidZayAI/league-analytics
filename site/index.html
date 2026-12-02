@@ -3370,7 +3370,7 @@
 
     <!-- ============ LUCK & SKILL RANKS ============ -->
     <!-- ============ STATS (explorer) ============ -->
-    <section x-show="page === 'stats'" class="space-y-4">
+    <section x-show="page === 'stats'" class="space-y-4" x-effect="exSync()">
       <div>
         <div class="label">Every team-season since 2021-22</div>
         <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Stats
@@ -3384,6 +3384,12 @@
             <button class="week-chip" :class="exPreset === p.id && 'active'" @click="exSetPreset(p.id)" x-text="p.label"></button>
           </template>
           <a class="week-chip" href="#/history/ranks">Weekly &amp; playoff ranks &rarr;</a>
+          <span class="flex gap-2 ml-auto">
+            <button class="week-chip" @click="exReset()" title="Back to the Overview preset with no filters">Reset</button>
+            <button class="week-chip" :class="exCopied && 'active'" @click="exCopyLink()" title="Copy a link to exactly this view: columns, sort, filters and compare">
+              <svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>
+              <span x-text="exCopied ? 'Copied!' : 'Copy link'"></span></button>
+          </span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <input type="search" class="select !py-1.5 !w-52" placeholder="Filter team or owner…" x-model="exQ" aria-label="Filter team or owner">
@@ -3526,6 +3532,11 @@
               </template>
             </tbody>
           </table>
+          <div class="p-8 text-center space-y-2" x-show="!exRows.length">
+            <div class="font-semibold">No team-seasons match these filters</div>
+            <div class="text-[13px] text-muted" x-text="exChamps && exSeason !== 'all' ? 'That season may not have a champion yet.' : 'Try a wider search or fewer filters.'"></div>
+            <button class="week-chip" @click="exClearFilters()">Clear filters</button>
+          </div>
         </div>
       </div>
       </template>
@@ -3537,6 +3548,10 @@
         <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Luck &amp; skill ranks
           <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How these ranks work">i</button><span class="pop" x-show="o" x-text="glossary.ranks"></span></span></h1>
       </div>
+      <a href="#/stats?p=classic" class="card !py-3 flex items-center gap-3 hover:brightness-110" style="border-left: 4px solid var(--s7)">
+        <span class="text-[13.5px] text-ink2 flex-1"><b class="text-ink">Season ranks now live in the Stats tab</b> with every other stat: sort, pick columns, compare teams, share a view. This page keeps the weekly and playoff ranks.</span>
+        <span class="week-chip shrink-0">Open Stats &rarr;</span>
+      </a>
       <div class="card text-sm text-ink2" x-show="!ranksData">Loading…</div>
       <template x-if="ranksData">
       <div class="space-y-3">
@@ -3959,7 +3974,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=041f11f11f"></script>
-<script src="js/core.js?v=35626f5e26"></script>
+<script src="js/core.js?v=bcda57f5dd"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=9fd7a1b1b2"></script>
 <script src="js/teams.js?v=1d57f1bfed"></script>
@@ -3971,7 +3986,7 @@
 <script src="js/trades.js?v=132e71c8a2"></script>
 <script src="js/draft.js?v=388b2440a5"></script>
 <script src="js/swings.js?v=aacc78b8f1"></script>
-<script src="js/explorer.js?v=41ed895c25"></script>
+<script src="js/explorer.js?v=f402f49127"></script>
 <script src="js/power.js?v=f25b32cce9"></script>
 <script src="js/app.js?v=0821f93762"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>

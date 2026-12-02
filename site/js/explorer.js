@@ -77,6 +77,64 @@ window.Explorer = {
   },
   exRecord(r) { return `${r.w}-${r.l}${r.t ? '-' + r.t : ''}`; },
 
+  // ---- share + remember: the whole view lives in the hash (#/stats?c=..&s=-process&f=2026&cmp=..) ----
+  exCopied: false,
+  exQuery() {
+    const P = new URLSearchParams(), pre = EX_PRESETS.find((x) => x.id === this.exPreset);
+    if (pre && pre.cols.join() === this.exCols.join()) { if (pre.id !== 'overview') P.set('p', pre.id); }
+    else P.set('c', this.exCols.join(','));
+    if (this.exSort && this.exCols.includes(this.exSort)) P.set('s', (this.exAsc ? '+' : '-') + this.exSort);
+    else if (this.exAsc) P.set('s', '+');
+    if (this.exQ.trim()) P.set('q', this.exQ.trim());
+    if (this.exSeason !== 'all') P.set('f', this.exSeason);
+    if (this.exOwner !== 'all') P.set('o', this.exOwner);
+    const fl = [['done', this.exComplete], ['po', this.exPlayoffs], ['champ', this.exChamps], ['inact', this.exInactive]].filter((x) => x[1]).map((x) => x[0]);
+    if (fl.length) P.set('fl', fl.join(','));
+    if (this.exPctMode === 'season') P.set('pct', 'season');
+    if (this.exCmp.length) P.set('cmp', this.exCmp.join(','));
+    return P.toString().replace(/%2C/g, ',');
+  },
+  exApplyQuery(qs) {
+    const P = new URLSearchParams(qs || ''), valid = (k) => !this.exData || this.exStatMap[k];
+    const pre = EX_PRESETS.find((x) => x.id === (P.get('p') || 'overview'));
+    const cols = P.get('c') ? P.get('c').split(',').filter((k) => k && valid(k)) : null;
+    if (cols?.length) { this.exCols = [...new Set(cols)]; this.exPreset = EX_PRESETS.find((x) => x.cols.join() === this.exCols.join())?.id || null; }
+    else { this.exPreset = pre.id; this.exCols = pre.cols.slice(); }
+    const s = P.get('s') || '';
+    this.exAsc = s.startsWith('+'); this.exSort = s.replace(/^[+-]/, '') || null;
+    this.exQ = P.get('q') || '';
+    this.exSeason = P.get('f') || 'all';
+    this.exOwner = P.get('o') || 'all';
+    const fl = (P.get('fl') || '').split(',');
+    this.exComplete = fl.includes('done'); this.exPlayoffs = fl.includes('po'); this.exChamps = fl.includes('champ'); this.exInactive = fl.includes('inact');
+    this.exPctMode = P.get('pct') === 'season' ? 'season' : 'all';
+    this.exCmp = (P.get('cmp') || '').split(',').filter((x) => /^\d{4}-\d+$/.test(x)).slice(0, 3);
+  },
+  // route(): a link with a view wins; a bare #/stats brings back your last view on this device
+  exRoute() {
+    let qs = location.hash.split('?')[1];
+    if (qs == null) { try { qs = localStorage.getItem('statsView') || ''; } catch (e) { qs = ''; } }
+    this.exApplyQuery(qs);
+    this._exReady = true;
+  },
+  // x-effect on the Stats section: keep the address bar and the remembered view in step with the table
+  exSync() {
+    const qs = this.exQuery();
+    if (!this._exReady || this.page !== 'stats') return;
+    const url = '#/stats' + (qs ? '?' + qs : '');
+    if (location.hash !== url) history.replaceState(null, '', url);
+    try { localStorage.setItem('statsView', qs); } catch (e) { /* storage blocked */ }
+  },
+  async exCopyLink() {
+    const url = location.href;
+    try { await navigator.clipboard.writeText(url); }
+    catch (e) { const t = document.createElement('textarea'); t.value = url; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (_) { /* give up */ } t.remove(); }
+    this.exCopied = true; setTimeout(() => { this.exCopied = false; }, 1800);
+  },
+  exReset() { this.exApplyQuery(''); },
+  get exFiltered() { return this.exQ.trim() || this.exSeason !== 'all' || this.exOwner !== 'all' || this.exComplete || this.exPlayoffs || this.exChamps; },
+  exClearFilters() { Object.assign(this, { exQ: '', exSeason: 'all', exOwner: 'all', exComplete: false, exPlayoffs: false, exChamps: false }); },
+
   // ---- compare: tick up to 3 team-seasons, see every stat side by side ----
   exCmp: [],
   exId(r) { return r.season + '-' + r.team_id; },
