@@ -92,7 +92,7 @@ window.Explorer = {
     if (fl.length) P.set('fl', fl.join(','));
     if (this.exPctMode === 'season') P.set('pct', 'season');
     if (this.exCmp.length) P.set('cmp', this.exCmp.join(','));
-    if (this.exSimMode === 'skill') P.set('sim', 'skill');
+    if (this.exSimMode !== 'style') P.set('sim', this.exSimMode);
     return P.toString().replace(/%2C/g, ',');
   },
   exApplyQuery(qs) {
@@ -110,7 +110,7 @@ window.Explorer = {
     this.exComplete = fl.includes('done'); this.exPlayoffs = fl.includes('po'); this.exChamps = fl.includes('champ'); this.exInactive = fl.includes('inact');
     this.exPctMode = P.get('pct') === 'season' ? 'season' : 'all';
     this.exCmp = (P.get('cmp') || '').split(',').filter((x) => /^\d{4}-\d+$/.test(x)).slice(0, 3);
-    this.exSimMode = P.get('sim') === 'skill' ? 'skill' : 'style';
+    this.exSimMode = ['both', 'skill'].includes(P.get('sim')) ? P.get('sim') : 'style';
   },
   // route(): a link with a view wins; a bare #/stats brings back your last view on this device
   exRoute() {
@@ -187,10 +187,11 @@ window.Explorer = {
     return n ? Math.sqrt(s / n) : null;
   },
   exDist(x, y, mode) {
-    const s = this._exRms(x.sv || [], y.sv || []);
-    if (mode === 'style' || s == null) return s;
-    const k = this._exRms(x.kv || [], y.kv || []);
-    return k == null ? s : Math.sqrt((s * s + k * k) / 2);
+    const s = this._exRms(x.sv || [], y.sv || []), k = this._exRms(x.kv || [], y.kv || []);
+    if (mode === 'style') return s;
+    if (mode === 'skill') return k;
+    if (s == null || k == null) return s ?? k;
+    return Math.sqrt((s * s + k * k) / 2);
   },
   // 1 - d / (2 x median pairwise distance): a typical pair of team-seasons ~50%, the same approach ~100%
   exComps(row, mode = this.exSimMode, n = 5) {
@@ -205,8 +206,8 @@ window.Explorer = {
   exSimWord(s) { return s >= 0.75 ? 'Very similar' : s >= 0.65 ? 'Similar' : s >= 0.55 ? 'Somewhat similar' : 'Loosely similar'; },
   // why they match: the shared extreme traits, and the biggest difference
   exWhy(a, b, mode) {
-    const S = this.exData.sim, dims = [...S.style.map((k, i) => [k, a.sv[i], b.sv[i]]),
-      ...(mode === 'skill' ? S.skill.map((k, i) => [k, a.kv?.[i], b.kv?.[i]]) : [])].filter((x) => x[1] != null && x[2] != null);
+    const S = this.exData.sim, dims = [...(mode !== 'skill' ? S.style.map((k, i) => [k, a.sv[i], b.sv[i]]) : []),
+      ...(mode !== 'style' ? S.skill.map((k, i) => [k, a.kv?.[i], b.kv?.[i]]) : [])].filter((x) => x[1] != null && x[2] != null);
     const alike = dims.filter(([, x, y]) => Math.abs(x - y) <= 0.2 && Math.abs((x + y) / 2 - 0.5) >= 0.22)
       .sort((p, q) => Math.abs((q[1] + q[2]) / 2 - 0.5) - Math.abs((p[1] + p[2]) / 2 - 0.5)).slice(0, 2)
       .map(([k, x, y]) => this.exTrait(k, (x + y) / 2));
@@ -217,7 +218,9 @@ window.Explorer = {
   exTrait(k, p) {
     const W = { boom: ['Boom-or-bust', 'Steady'], top2: ['Star-heavy', 'Balanced'], adds_pw: ['Heavy streamer', 'Sets and forgets'],
       kept: ['Patient with adds', 'Quick hook'], trades: ['Deal-maker', 'Rarely trades'], cut: ['Cuts picks early', 'Sticks with picks'],
-      draft_share: ['Rides the draft', 'Rebuilds in-season'], cap_use: ['Maxes the cap', 'Leaves games unused'] };
+      draft_share: ['Rides the draft', 'Rebuilds in-season'], cap_use: ['Maxes the cap', 'Leaves games unused'],
+      talent: ['Loaded roster', 'Thin roster'], decisions: ['Sharp decisions', 'Costly decisions'], pickups: ['Good pickups', 'Weak pickups'],
+      lineup: ['Good lineup calls', 'Poor lineup calls'], unused: ['Uses every game', 'Wastes games'], process: ['Sound process', 'Shaky process'] };
     if (W[k]) return W[k][p >= 0.5 ? 0 : 1];
     return `${p >= 0.5 ? 'Strong' : 'Weak'} ${this.exStat(k).label.toLowerCase()}`;
   },

@@ -98,11 +98,14 @@ def _rms(a, b):
 
 
 def _dist(x, y, mode):
-    s = _rms(x["sv"], y["sv"])
-    if mode == "style" or s is None:
+    s, k = _rms(x["sv"], y["sv"]), _rms(x["kv"], y["kv"])
+    if mode == "style":
         return s
-    k = _rms(x["kv"], y["kv"])
-    return s if k is None else ((s * s + k * k) / 2) ** 0.5  # style and skill count half each
+    if mode == "skill":
+        return k
+    if s is None or k is None:
+        return s if k is None else k
+    return ((s * s + k * k) / 2) ** 0.5  # "both": style and skill count half each
 
 
 def _similarity(rows, pool, td):
@@ -122,7 +125,7 @@ def _similarity(rows, pool, td):
         x["wk"] = ((td.get(str(x["season"])) or {}).get(x["owner_id"]) or {}).get("weeks")
         del x["_tr"]
     med = {}
-    for mode in ("style", "skill"):
+    for mode in ("style", "both", "skill"):
         ds = sorted(d for i, a in enumerate(pool) for b in pool[i + 1:] if (d := _dist(a, b, mode)) is not None)
         med[mode] = round(ds[len(ds) // 2], 4) if ds else None
     return {"style": SIM_STYLE, "skill": SIM_SKILL, "median": med}

@@ -1893,12 +1893,13 @@
             <div class="min-w-0">
               <h3 class="flex items-center gap-2">Plays most like
                 <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How comps work">i</button><span class="pop" x-show="o" x-text="glossary.comps"></span></span></h3>
-              <div class="sub" x-text="`The finished team-seasons closest to ${fmt.seasonLabel(season)} ${exTeamRow?.name || ''}${exSimMode === 'style' ? ' in how they play' : ' in how they play and manage'}.`"></div>
+              <div class="sub" x-text="`The finished team-seasons closest to ${fmt.seasonLabel(season)} ${exTeamRow?.name || ''}${{ style: ' in how they play', both: ' in how they play and manage', skill: ' in how well they manage' }[exSimMode]}.`"></div>
               <div class="text-[12px] mt-1" style="color: var(--warn)" x-show="exTeamRow && !exTeamRow.complete && (exTeamRow.wk || 0) < 4">Early in the season: styles are still settling.</div>
             </div>
             <div class="seg shrink-0">
               <button :class="exSimMode === 'style' && 'active'" @click="exSimMode = 'style'">Style</button>
-              <button :class="exSimMode === 'skill' && 'active'" @click="exSimMode = 'skill'">Style + skill</button>
+              <button :class="exSimMode === 'both' && 'active'" @click="exSimMode = 'both'">Style + skill</button>
+              <button :class="exSimMode === 'skill' && 'active'" @click="exSimMode = 'skill'">Skill</button>
             </div>
           </div>
           <div class="space-y-1.5">
@@ -3475,7 +3476,8 @@
             </div>
             <div class="seg shrink-0">
               <button :class="exSimMode === 'style' && 'active'" @click="exSimMode = 'style'">Style</button>
-              <button :class="exSimMode === 'skill' && 'active'" @click="exSimMode = 'skill'">Style + skill</button>
+              <button :class="exSimMode === 'both' && 'active'" @click="exSimMode = 'both'">Style + skill</button>
+              <button :class="exSimMode === 'skill' && 'active'" @click="exSimMode = 'skill'">Skill</button>
             </div>
           </div>
           <div class="grid gap-1.5 md:grid-cols-2 xl:grid-cols-3">
@@ -3652,7 +3654,8 @@
         <div class="flex flex-wrap items-center gap-3">
           <div class="seg">
             <button :class="exSimMode === 'style' && 'active'" @click="exSimMode = 'style'">Style</button>
-            <button :class="exSimMode === 'skill' && 'active'" @click="exSimMode = 'skill'">Style + skill</button>
+            <button :class="exSimMode === 'both' && 'active'" @click="exSimMode = 'both'">Style + skill</button>
+              <button :class="exSimMode === 'skill' && 'active'" @click="exSimMode = 'skill'">Skill</button>
           </div>
           <div class="text-[12.5px] text-muted" x-show="exCompsSeason !== season" x-text="`No results for ${fmt.seasonLabel(season)} yet, showing ${fmt.seasonLabel(exCompsSeason)}.`"></div>
         </div>
@@ -3674,7 +3677,7 @@
               </a>
               <div class="space-y-1">
                 <template x-for="c in T.comps" :key="exId(c.row)">
-                  <a :href="`#/stats?cmp=${exId(T.row)},${exId(c.row)}${exSimMode === 'skill' ? '&sim=skill' : ''}`" class="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 min-w-0 hover:brightness-110" style="background: var(--wash)" title="Compare side by side">
+                  <a :href="`#/stats?cmp=${exId(T.row)},${exId(c.row)}${exSimMode !== 'style' ? '&sim=' + exSimMode : ''}`" class="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 min-w-0 hover:brightness-110" style="background: var(--wash)" title="Compare side by side">
                     <span class="text-[12.5px] text-muted shrink-0">≈</span>
                     <img class="logo w-6 h-6 shrink-0" :src="c.row.logo || silhouette" alt="" loading="lazy" @error="$el.src = silhouette">
                     <span class="min-w-0 flex-1">
@@ -4125,7 +4128,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=041f11f11f"></script>
-<script src="js/core.js?v=72c1d71bef"></script>
+<script src="js/core.js?v=68b62d0a01"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=9fd7a1b1b2"></script>
 <script src="js/teams.js?v=1d57f1bfed"></script>
@@ -4137,7 +4140,7 @@
 <script src="js/trades.js?v=132e71c8a2"></script>
 <script src="js/draft.js?v=388b2440a5"></script>
 <script src="js/swings.js?v=aacc78b8f1"></script>
-<script src="js/explorer.js?v=9e6559ae88"></script>
+<script src="js/explorer.js?v=b51e1800bf"></script>
 <script src="js/power.js?v=f25b32cce9"></script>
 <script src="js/app.js?v=0821f93762"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
