@@ -198,10 +198,20 @@ window.Ranks = {
     if (!S) return [];
     const L = { win: 'Win %', talent: 'Talent', scoring: 'Scoring (all-play)', schedule: 'Schedule luck', who: 'Who played', pickups: 'Pickups',
       lineup: 'Lineup & cap', unused: 'Unused games', perf: 'vs projection', luck: 'Luck', decisions: 'Decisions' };
-    const verdict = (x) => (x.lo > 0.3 || (x.r >= 0.5 && x.lo > 0) ? ['Sticky', '--good'] : x.lo > 0 ? ['Some carryover', '--ink2']
-      : x.hi < 0 ? ['Flips', '--warn'] : ['Mostly noise', '--muted']);
-    return S.stats.filter((x) => x.r != null).map((x) => ({ ...x, label: L[x.key] || x.key, verdict: verdict(x)[0], vcol: verdict(x)[1] }))
+    const verdict = (x) => (x.lo > 0.3 || (x.r >= 0.5 && x.lo > 0) ? ['Skill', '--good', '✔', 'skill']
+      : x.lo > 0 ? ['Partly skill', '--ink2', '~', 'partly'] : x.hi < 0 ? ['Flips', '--warn', '↕', 'luck'] : ['Luck', '--muted', '✖', 'luck']);
+    return S.stats.filter((x) => x.r != null).map((x) => { const v = verdict(x);
+      return { ...x, label: L[x.key] || x.key, verdict: v[0], vcol: v[1], icon: v[2], bucket: v[3] }; })
       .sort((a, b) => b.r - a.r);
+  },
+  stickyBucket(b) { return this.stickyRows.filter((x) => x.bucket === b); },
+  get stickyHeadline() {
+    const R = this.stickyRows;
+    if (!R.length) return '';
+    const list = (xs) => { const n = xs.map((x) => x.label); return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`; };
+    const sk = this.stickyBucket('skill'), lk = this.stickyBucket('luck');
+    return (sk.length ? `${list(sk)} repeat${sk.length === 1 ? 's' : ''} year to year: that’s skill or habit.` : 'Nothing clearly repeats year to year yet.')
+      + (lk.length ? ` ${list(lk.slice(0, 5))} reset${lk.length === 1 ? 's' : ''} each season: mostly luck.` : '');
   },
   stickyChart() {
     void this.themeTick;
@@ -227,7 +237,7 @@ window.Ranks = {
         ],
       },
       table: { cols: [{ label: 'Stat' }, { label: 'r', num: 1 }, { label: '90% range', num: 1 }, { label: 'Pairs', num: 1 }, { label: '' }],
-               rows: this.stickyRows.map((x) => [x.label, fmt.signed(x.r, 2), `${fmt.signed(x.lo, 2)} to ${fmt.signed(x.hi, 2)}`, x.n, x.verdict]) },
+               rows: this.stickyRows.map((x) => [x.label, fmt.signed(x.r, 2), `${fmt.signed(x.lo, 2)} to ${fmt.signed(x.hi, 2)}`, x.n, `${x.icon} ${x.verdict}`]) },
     };
   },
   rkCellText(c, r) { return c.text ? c.text(r) : `${fmt.signed(c.raw(r), 0)} pts`; },

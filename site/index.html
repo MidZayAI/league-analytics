@@ -3583,13 +3583,23 @@
             <div class="sub" x-text="`Does the same owner rank the same way the next season? Higher = it carries over (skill or habit); near 0 = it resets (luck). ${ranksData?.stickiness?.stats?.[0]?.n || ''} back-to-back season pairs; whiskers = 90% range.`"></div></div>
           <button class="btn-ghost shrink-0" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
         </div>
-        <div x-show="!tv" class="chart h-80" x-chart="stickyChart()"></div>
-        <div x-show="tv" x-html="stickyRows.length ? tableHtml(stickyChart()) : ''"></div>
-        <div class="flex flex-wrap gap-1.5 mt-2">
-          <template x-for="x in stickyRows" :key="x.key">
-            <span class="chip" :style="`color: var(${x.vcol})`" x-text="`${x.label}: ${x.verdict}`"></span>
+        <div class="text-[13.5px] font-medium text-ink mb-3" x-text="stickyHeadline"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
+          <template x-for="b in [['skill', 'Skill: repeats', '--good', '✔'], ['partly', 'Partly skill', '--ink2', '~'], ['luck', 'Luck: resets', '--muted', '✖']]" :key="b[0]">
+            <div class="rounded-lg p-2.5" style="background: var(--wash)">
+              <div class="text-[12px] font-bold mb-1" :style="`color: var(${b[2]})`" x-text="`${b[3]} ${b[1]}`"></div>
+              <template x-for="x in stickyBucket(b[0])" :key="x.key">
+                <div class="flex items-center justify-between text-[12.5px] py-0.5">
+                  <span class="text-ink2" x-text="x.label + (x.verdict === 'Flips' ? ' (flips)' : '')"></span>
+                  <span class="tabular-nums text-muted" x-text="`r ${fmt.signed(x.r, 2)}`"></span>
+                </div>
+              </template>
+              <div class="text-[12px] text-muted" x-show="!stickyBucket(b[0]).length">None yet</div>
+            </div>
           </template>
         </div>
+        <div x-show="!tv" class="chart h-80" x-chart="stickyChart()"></div>
+        <div x-show="tv" x-html="stickyRows.length ? tableHtml(stickyChart()) : ''"></div>
       </div>
     </section>
 
@@ -3779,7 +3789,7 @@
 <script src="js/matchups.js?v=9fd7a1b1b2"></script>
 <script src="js/teams.js?v=02ad993315"></script>
 <script src="js/league.js?v=dfc013e53c"></script>
-<script src="js/history.js?v=0a90cfb540"></script>
+<script src="js/history.js?v=1760296ac0"></script>
 <script src="js/odds.js?v=e59d209d77"></script>
 <script src="js/injuries.js?v=2adf4039ca"></script>
 <script src="js/waivers.js?v=d59837df2f"></script>
