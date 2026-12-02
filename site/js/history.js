@@ -44,9 +44,22 @@ window.History = {
     const E = this.history?.elo;
     if (!E) return [];
     const active = new Set(Object.keys(this.history.profiles || {}).filter((o) => this.profile(o).color_slot));
-    return Object.entries(E.current).map(([o, v]) => ({ owner_id: o, name: this.profile(o).name || this.history.owners?.[o] || 'Former owner',
-      now: v, peak: E.peak[o], low: E.low[o], games: (E.series[o] || []).length - 1, active: active.has(o) }))
-      .filter((r) => r.active || this.eloShowAll).sort((a, b) => b.now - a.now);
+    const pool = this.eloPool.pool;
+    return Object.entries(E.current).map(([o, v]) => {
+      const p = grade.pct(pool, v), pp = grade.pct(pool, E.peak[o]?.[0]);
+      return { owner_id: o, name: this.profile(o).name || this.history.owners?.[o] || 'Former owner',
+        now: v, peak: E.peak[o], low: E.low[o], games: (E.series[o] || []).length - 1, active: active.has(o),
+        p, g: grade.of(p), peak_g: grade.of(pp), tier: this.eloTier(v) };
+    }).filter((r) => r.active || this.eloShowAll).sort((a, b) => b.now - a.now);
+  },
+  eloTier(v) { return v >= 1600 ? 'Elite' : v >= 1550 ? 'Strong' : v > 1450 ? 'Average' : v > 1400 ? 'Weak' : 'Bottom'; },
+  eloTierColor(t) { return { Elite: 'var(--good)', Strong: 'var(--ink)', Average: 'var(--ink2)', Weak: 'var(--warn)', Bottom: 'var(--bad)' }[t] || 'var(--muted)'; },
+  get eloHeadline() {
+    const R = this.eloRows.filter((r) => r.active);
+    if (R.length < 2) return '';
+    const top = R[0], bot = R[R.length - 1];
+    const hi = R.slice().sort((a, b) => b.peak[0] - a.peak[0])[0];
+    return `Top franchise now: ${top.name} (${Math.round(top.now)}, ${top.tier}, ${top.g}). Bottom: ${bot.name} (${Math.round(bot.now)}, ${bot.tier}). Highest peak among current owners: ${hi.name}, ${Math.round(hi.peak[0])} in ${hi.peak[1]}.`;
   },
   // break the line where an owner sat out a season (no straight line across the gap)
   eloGaps(pts, steps) {
@@ -89,8 +102,9 @@ window.History = {
             label: { position: 'end', formatter: (p) => fmt.seasonLabel(p.data.season), color: TOK('--muted'), fontSize: 10 },
             data: [...starts.map(([i, s]) => ({ xAxis: i - 0.5, season: s })), { yAxis: 1500, season: null, label: { show: false }, lineStyle: { type: 'dashed', color: TOK('--axis') } }] } : undefined })),
       },
-      table: { cols: [{ label: 'Franchise' }, { label: 'Now', num: 1 }, { label: 'Peak', num: 1 }, { label: 'Low', num: 1 }],
-               rows: R.map((r) => [r.name, Math.round(r.now), `${Math.round(r.peak[0])} (${r.peak[1]})`, `${Math.round(r.low[0])} (${r.low[1]})`]) },
+      table: { cols: [{ label: 'Franchise' }, { label: 'Grade', num: 1 }, { label: 'Tier' }, { label: 'Now', num: 1 }, { label: 'Peak', num: 1 }, { label: 'Low', num: 1 }],
+               rows: R.map((r) => [r.name, r.g || '–', r.tier, Math.round(r.now), `${Math.round(r.peak[0])} (${r.peak[1]}, ${r.peak_g || '–'})`, `${Math.round(r.low[0])} (${r.low[1]})`]) },
+
     };
   },
   // record-book entries carry owner ids (franchises), so identity comes from the owner profile
