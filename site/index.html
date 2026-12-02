@@ -3470,6 +3470,35 @@
         </template>
       </div>
 
+      <!-- Elo ratings -->
+      <div class="card" x-data="{ tv: false }" x-show="history?.elo">
+        <div class="flex items-start justify-between gap-3 mb-2">
+          <div><h3 class="flex items-center gap-2">Elo ratings
+            <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How Elo works">i</button><span class="pop" x-show="o" x-text="glossary.elo"></span></span></h3>
+            <div class="sub">Every franchise&rsquo;s rating after each game since 2021-22. Dashed line = 1500 (average).</div></div>
+          <div class="flex gap-1.5 shrink-0">
+            <button class="btn-ghost" @click="eloShowAll = !eloShowAll" x-text="eloShowAll ? 'Current owners' : 'All owners'"></button>
+            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+          </div>
+        </div>
+        <div x-show="!tv" class="chart h-80" x-chart="eloChart()"></div>
+        <div x-show="tv" x-html="history?.elo ? tableHtml(eloChart()) : ''"></div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3">
+          <template x-for="(r, i) in eloRows" :key="r.owner_id">
+            <a :href="teamHref(r.owner_id)" class="rounded-lg p-2.5 flex items-center gap-2 min-w-0" style="background: var(--wash)">
+              <span class="text-[12px] text-muted w-4 shrink-0" x-text="i + 1"></span>
+              <img class="logo w-7 h-7" :src="eloLogo(r.owner_id)" :style="`--ring: ${colorOf(r.owner_id)}`" alt="" loading="lazy" @error="$el.src = silhouette">
+              <div class="min-w-0">
+                <div class="text-[12.5px] font-semibold truncate" x-text="r.name"></div>
+                <div class="text-[12px] text-muted truncate" x-text="`${Math.round(r.now)} · peak ${Math.round(r.peak[0])}`"></div>
+              </div>
+            </a>
+          </template>
+        </div>
+        <div class="text-[12px] text-muted mt-2" x-show="history?.elo?.accuracy"
+             x-text="history?.elo?.accuracy ? `Who picks winners better? Since 2022-23, the favourite by Elo won ${fmt.pct(history.elo.accuracy.elo_hit, 0)} of ${history.elo.accuracy.n} games; the site's pregame model's favourite won ${fmt.pct(history.elo.accuracy.model_hit, 0)}. The model's probabilities are ${history.elo.accuracy.model_brier < history.elo.accuracy.elo_brier ? 'better calibrated' : 'less well calibrated'} (Brier ${history.elo.accuracy.model_brier.toFixed(3)} vs ${history.elo.accuracy.elo_brier.toFixed(3)}).` : ''"></div>
+      </div>
+
       <!-- all-time table -->
       <div class="space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -3594,12 +3623,12 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=fa72ac853e"></script>
-<script src="js/core.js?v=0e2cb7774f"></script>
+<script src="js/core.js?v=ebd9c0e815"></script>
 <script src="js/legacy.js?v=3f6dece7c6"></script>
 <script src="js/matchups.js?v=9fd7a1b1b2"></script>
 <script src="js/teams.js?v=2d70216709"></script>
 <script src="js/league.js?v=6a0a3b75f0"></script>
-<script src="js/history.js?v=83f150ecfe"></script>
+<script src="js/history.js?v=9fdaa1f0ac"></script>
 <script src="js/odds.js?v=e59d209d77"></script>
 <script src="js/injuries.js?v=2adf4039ca"></script>
 <script src="js/waivers.js?v=d59837df2f"></script>

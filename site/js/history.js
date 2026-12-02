@@ -39,6 +39,60 @@ window.History = {
   },
   histBg(c, a) { return this.shade(c, a, this.allTime); },
   ownerLogo(ownerId) { return this.profile(ownerId).logo || SILHOUETTE; },
+  eloShowAll: false,
+  get eloRows() {
+    const E = this.history?.elo;
+    if (!E) return [];
+    const active = new Set(Object.keys(this.history.profiles || {}).filter((o) => this.profile(o).color_slot));
+    return Object.entries(E.current).map(([o, v]) => ({ owner_id: o, name: this.profile(o).name || this.history.owners?.[o] || 'Former owner',
+      now: v, peak: E.peak[o], low: E.low[o], games: (E.series[o] || []).length - 1, active: active.has(o) }))
+      .filter((r) => r.active || this.eloShowAll).sort((a, b) => b.now - a.now);
+  },
+  // break the line where an owner sat out a season (no straight line across the gap)
+  eloGaps(pts, steps) {
+    const out = [];
+    pts.forEach((p, i) => {
+      const prev = pts[i - 1];
+      if (prev) {
+        const s0 = steps[Math.max(0, Math.round(prev[0]))]?.[0], s1 = steps[Math.max(0, Math.round(p[0]))]?.[0];
+        if (s0 != null && s1 != null && s1 - s0 > 1) out.push([(prev[0] + p[0]) / 2, null]);
+      }
+      out.push(p);
+    });
+    return out;
+  },
+  eloLogo(o) {
+    const rows = (this.history?.seasons || []).filter((r) => r.owner_id === o).sort((a, b) => b.season - a.season);
+    return rows[0]?.logo || this.ownerLogo(o);
+  },
+  eloChart() {
+    void this.themeTick;
+    const E = this.history?.elo;
+    if (!E) return null;
+    const R = this.eloRows;
+    const starts = E.steps.map((st, i) => (i === 0 || E.steps[i - 1][0] !== st[0] ? [i, st[0]] : null)).filter(Boolean);
+    const lab = (i) => { const st = E.steps[Math.max(0, Math.min(E.steps.length - 1, Math.round(i)))]; return st ? `${fmt.seasonLabel(st[0])} wk ${st[1]}` : ''; };
+    const col = (o) => { const s = this.profile(o).color_slot; return s ? TOK(`--s${s}`) : TOK('--muted'); };
+    return {
+      option: {
+        ...base(), grid: { ...base().grid, top: 22, right: 16, bottom: 56, left: 8 },
+        legend: { bottom: 0, left: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: TOK('--ink2'), fontSize: 11 } },
+        tooltip: { ...base().tooltip, trigger: 'axis', formatter: (ps) => {
+          const rows = ps.filter((p) => p.value && p.value[1] != null).sort((a, b) => b.value[1] - a.value[1]);
+          return `<b>${lab(ps[0]?.value?.[0])}</b>` + rows.map((p) => tipRow(esc(p.seriesName), Math.round(p.value[1]))).join(''); } },
+        xAxis: axis({ type: 'value', min: -1, max: E.steps.length - 1, axisLabel: { show: false }, splitLine: { show: false } }),
+        yAxis: axis({ type: 'value', scale: true, axisLabel: { color: TOK('--muted'), fontSize: 11 } }),
+        series: R.map((r, k) => ({ type: 'line', name: r.name, showSymbol: false, smooth: 0.2, connectNulls: false, data: this.eloGaps(E.series[r.owner_id] || [], E.steps),
+          lineStyle: { width: r.active ? 2 : 1, color: col(r.owner_id), opacity: r.active ? 1 : 0.5 }, itemStyle: { color: col(r.owner_id) },
+          endLabel: { show: r.active, formatter: () => '', },
+          markLine: k === 0 ? { silent: true, symbol: 'none', lineStyle: { color: TOK('--grid'), type: 'solid' },
+            label: { position: 'end', formatter: (p) => fmt.seasonLabel(p.data.season), color: TOK('--muted'), fontSize: 10 },
+            data: [...starts.map(([i, s]) => ({ xAxis: i - 0.5, season: s })), { yAxis: 1500, season: null, label: { show: false }, lineStyle: { type: 'dashed', color: TOK('--axis') } }] } : undefined })),
+      },
+      table: { cols: [{ label: 'Franchise' }, { label: 'Now', num: 1 }, { label: 'Peak', num: 1 }, { label: 'Low', num: 1 }],
+               rows: R.map((r) => [r.name, Math.round(r.now), `${Math.round(r.peak[0])} (${r.peak[1]})`, `${Math.round(r.low[0])} (${r.low[1]})`]) },
+    };
+  },
   // record-book entries carry owner ids (franchises), so identity comes from the owner profile
   recordRows(key) { return (this.history?.records?.[key] || []).slice(0, 5); },
 };

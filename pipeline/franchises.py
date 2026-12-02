@@ -116,3 +116,66 @@ def record_book(weekly_all, coach_all, n=5):
         "most_bench_points": c.nlargest(n, "bench_lost")[
             ["season", "mp", "owner_id", "actual_pts", "opt_pts", "bench_lost"]].to_dict("records"),
     }
+
+
+ELO_START, ELO_K, ELO_KEEP = 1500.0, 24.0, 2 / 3  # a third of the way back to 1500 each new season
+
+
+def elo(weekly_all, pregame=None):
+    """All-time Elo by franchise (owner), game by game since the first season: regular season plus playoff games
+    where both teams were still trying (title bracket, or consolation games both sides played out).
+    Win margin scales the update (in units of that season's typical margin); favourites gain less for expected wins.
+    pregame: {(season, mp, team_id): p} from the projection model, to compare who picked winners better."""
+    import math
+    w = weekly_all[weekly_all.result.isin(["W", "L", "T"]) & weekly_all.opp_owner_id.notna()]
+    if "fair" in w:
+        w = w[w.fair.fillna(True).astype(bool)]
+    w = w[w.team_id < w.opp_id]  # one row per game
+    sd = {s: float((g.pts - g.opp_pts).abs().mean()) or 1.0 for s, g in w[~w.playoff].groupby("season")}
+    steps = sorted({(int(s), int(m)) for s, m in zip(w.season, w.mp)})
+    step_of = {k: i for i, k in enumerate(steps)}
+    rating, series, last_season = {}, {}, None
+    peak, low, picks = {}, {}, []
+    for (s, m), g in w.groupby(["season", "mp"], sort=True):
+        s, m = int(s), int(m)
+        if s != last_season:
+            for o in rating:
+                rating[o] = ELO_START + ELO_KEEP * (rating[o] - ELO_START)
+            last_season = s
+        i = step_of[(s, m)]
+        for r in g.itertuples():
+            a, b = r.owner_id, r.opp_owner_id
+            for o in (a, b):
+                if o not in rating:
+                    rating[o] = ELO_START
+                    series.setdefault(o, []).append([i - 0.5, ELO_START])
+            ra, rb = rating[a], rating[b]
+            pa = 1 / (1 + 10 ** ((rb - ra) / 400))
+            res = {"W": 1.0, "T": 0.5, "L": 0.0}[r.result]
+            z = abs(float(r.pts - r.opp_pts)) / sd.get(s, 1.0)
+            mult = math.log(1 + 2 * z) / math.log(3)
+            diff = (ra - rb) if res == 1.0 else (rb - ra) if res == 0.0 else 0.0
+            mult *= 2.2 / (max(diff, -400) * 0.001 + 2.2)  # don't over-reward favourites for expected wins
+            delta = ELO_K * mult * (res - pa)
+            rating[a], rating[b] = ra + delta, rb - delta
+            if res != 0.5:
+                mp_ = (pregame or {}).get((s, m, int(r.team_id)))
+                picks.append((pa, res, mp_))
+        for o in {x for r in g.itertuples() for x in (r.owner_id, r.opp_owner_id)}:
+            v = round(rating[o], 1)
+            series[o].append([i, v])
+            lab = f"{s - 1}-{str(s)[2:]} wk {m}"
+            if o not in peak or v > peak[o][0]:
+                peak[o] = [v, lab]
+            if o not in low or v < low[o][0]:
+                low[o] = [v, lab]
+    both = [(pe, res, pm) for pe, res, pm in picks if pm is not None]
+    acc = None
+    if both:
+        acc = {"n": len(both),
+               "elo_hit": round(sum((pe > 0.5) == (res == 1.0) for pe, res, _ in both) / len(both), 3),
+               "model_hit": round(sum((pm > 0.5) == (res == 1.0) for _, res, pm in both) / len(both), 3),
+               "elo_brier": round(sum((pe - res) ** 2 for pe, res, _ in both) / len(both), 4),
+               "model_brier": round(sum((pm - res) ** 2 for _, res, pm in both) / len(both), 4)}
+    return {"steps": [[s, m] for s, m in steps], "series": series, "current": {o: round(v, 1) for o, v in rating.items()},
+            "peak": peak, "low": low, "accuracy": acc, "k": ELO_K, "keep": round(ELO_KEEP, 3)}

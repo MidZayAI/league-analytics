@@ -341,6 +341,14 @@ def season_depth(s, w, t):
     return {"teams": sorted(out, key=lambda r: -r["top2_share"])}
 
 
+def _pregame_probs():
+    bt = SITE_DATA / "backtest.json"
+    if not bt.exists():
+        return {}
+    return {(int(r["season"]), int(r["mp"]), int(r["team_id"])): float(r["p"])
+            for r in json.loads(bt.read_text(encoding="utf-8")).get("pregame_probs", [])}
+
+
 def season_variance(s, w, t):
     """League > Deep stats > Variance: how boom-or-bust each team is and whether it won more or less than the
     pregame odds said. Regular-season weeks with a result."""
@@ -828,6 +836,7 @@ def main():
         "all_time_complete": franchises.all_time(done).to_dict("records"),
         "h2h": franchises.head_to_head(weekly_all),
         "records": franchises.record_book(weekly_all, coach_all),
+        "elo": _safe(franchises.elo, weekly_all, _pregame_probs()),
     })
 
     cur = built.get(CURRENT, built[max(built)])[0]
