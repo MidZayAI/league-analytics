@@ -305,6 +305,42 @@ def _safe(f, *a):
         return None
 
 
+def season_depth(s, w, t):
+    """League > Deep stats > Variance & depth: how much of each team's scoring came from its two best players,
+    and how it scored (per cap game) in weeks one of its top three missed 2+ games while rostered. Regular
+    season, finished weeks."""
+    reg = w[(~w.playoff) & w.result.isin(["W", "L", "T"]) & w.cap.notna() & (w.cap > 0)]
+    d = t["daily"]
+    if reg.empty or d.empty:
+        return None
+    mp_ok = set(zip(reg.team_id.astype(int), reg.mp.astype(int)))
+    d = d[[(int(a), int(b)) in mp_ok for a, b in zip(d.team_id, d.mp)]]
+    pg = t["pro_games"]
+    d = d.assign(missed=[(int(pro) in pg.get(int(sp), ())) and gp == 0 for pro, sp, gp in zip(d.pro, d.sp, d.gp)])
+    names = dict(zip(d.player_id, d.name))
+    out = []
+    for tid, g in d.groupby("team_id"):
+        cnt = g[g.counted.astype(bool)]
+        tot = float(cnt.pts.sum())
+        if tot <= 0:
+            continue
+        by = cnt.groupby("player_id").pts.sum().sort_values(ascending=False)
+        top3 = [int(x) for x in by.index[:3]]
+        miss = g[g.player_id.isin(top3)].groupby(["mp", "player_id"]).missed.sum()
+        out_mps = {int(mp) for (mp, _), n in miss.items() if n >= 2}
+        wk = reg[reg.team_id == tid]
+        o, f = wk[wk.mp.isin(out_mps)], wk[~wk.mp.isin(out_mps)]
+        ppc = lambda x: float(x.pts.sum() / x.cap.sum()) if len(x) and x.cap.sum() else None
+        po, pf_ = ppc(o), ppc(f)
+        out.append({"team_id": int(tid), "top2_share": round(float(by.iloc[:2].sum()) / tot, 3),
+                    "top": [{"id": int(i), "name": names.get(i), "pts": round(float(by[i]), 1), "share": round(float(by[i]) / tot, 3)} for i in by.index[:3]],
+                    "out_weeks": len(o), "full_weeks": len(f),
+                    "out_ppc": round(po, 2) if po is not None else None, "full_ppc": round(pf_, 2) if pf_ is not None else None,
+                    "drop": round(po / pf_ - 1, 3) if po is not None and pf_ else None,
+                    "missed": {names.get(int(p)) or str(p): int(n) for p, n in g[g.player_id.isin(top3)].groupby("player_id").missed.sum().items()}})
+    return {"teams": sorted(out, key=lambda r: -r["top2_share"])}
+
+
 def season_variance(s, w, t):
     """League > Deep stats > Variance: how boom-or-bust each team is and whether it won more or less than the
     pregame odds said. Regular-season weeks with a result."""
@@ -775,6 +811,7 @@ def main():
             "schedule_swap": swap,
             "players_expected": players.to_dict("records") if len(players) else [],
             "variance": _safe(season_variance, s, w, t),
+            "depth": _safe(season_depth, s, w, t),
         })
 
     season_df = pd.concat([b[2] for b in built.values()])

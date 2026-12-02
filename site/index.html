@@ -1812,6 +1812,9 @@
         <a class="card !py-2.5 flex items-center justify-between gap-2 text-[13px] text-ink2 hover:text-ink" href="#/league/deep/variance" x-show="T && varFor(T.team_id)">
           <span class="min-w-0" x-text="T ? varLine(varFor(T.team_id)) : ''"></span><span class="shrink-0 text-muted">Variance ›</span>
         </a>
+        <a class="card !py-2.5 flex items-center justify-between gap-2 text-[13px] text-ink2 hover:text-ink" href="#/league/deep/variance" x-show="T && depthFor(T.team_id)">
+          <span class="min-w-0" x-text="T ? depthLine(depthFor(T.team_id)) : ''"></span><span class="shrink-0 text-muted">Depth ›</span>
+        </a>
 
         <template x-if="season === odds?.season && oddsFor(T.team_id)">
         <div class="grid grid-cols-3 gap-3">
@@ -3050,6 +3053,28 @@
           </table>
         </div>
       </div>
+      <div class="card !p-0 overflow-x-auto" x-show="depthRows.length">
+        <div class="p-4 pb-2">
+          <h3 class="flex items-center gap-2">Star dependence &amp; depth
+            <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How depth is measured">i</button><span class="pop" x-show="o" x-text="glossary.depth"></span></span></h3>
+          <div class="sub">How much each team leans on its two best players, and how it scored in weeks a top-3 player missed 2+ games. Regular season.</div>
+        </div>
+        <table class="tbl w-full">
+          <thead><tr><th>Team</th><th>Top 2</th><th class="num">Share</th><th class="num">Short-handed wks</th><th class="num">Per cap game: full / short</th><th class="num">Drop</th></tr></thead>
+          <tbody>
+            <template x-for="t in depthRows" :key="t.team_id">
+              <tr>
+                <td><div class="flex items-center gap-2 min-w-0"><img class="logo w-6 h-6" :src="logoOf(t.team_id)" alt="" @error="$el.src = silhouette"><span class="truncate font-medium" x-text="t.name"></span></div></td>
+                <td class="text-[12px] text-ink2 whitespace-nowrap" x-text="t.top.slice(0, 2).map((p) => p.name).join(', ')"></td>
+                <td class="num font-bold" x-text="fmt.pct(t.top2_share, 0)"></td>
+                <td class="num" x-text="`${t.out_weeks} of ${t.out_weeks + t.full_weeks}`"></td>
+                <td class="num text-ink2" x-text="t.out_ppc == null ? fmt.n(t.full_ppc, 1) + ' / –' : `${fmt.n(t.full_ppc, 1)} / ${fmt.n(t.out_ppc, 1)}`"></td>
+                <td class="num font-semibold" :class="t.drop == null ? 'text-muted' : t.drop <= -0.05 ? 'down' : t.drop >= 0 ? 'up' : ''" x-text="t.drop == null ? '–' : fmt.signed(t.drop * 100, 0) + '%'"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <section x-show="page === 'deep' && deepView === 'coach' && hasData" class="space-y-5">
@@ -3549,8 +3574,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=fa72ac853e"></script>
-<script src="js/core.js?v=9aec626b38"></script>
-<script src="js/legacy.js?v=0c14ab9320"></script>
+<script src="js/core.js?v=82a901856b"></script>
+<script src="js/legacy.js?v=a4b705065b"></script>
 <script src="js/matchups.js?v=9fd7a1b1b2"></script>
 <script src="js/teams.js?v=2d70216709"></script>
 <script src="js/league.js?v=6a0a3b75f0"></script>

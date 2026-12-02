@@ -190,6 +190,25 @@ window.Legacy = {
       const name = Object.fromEntries((this.S.teams || []).map((t) => [t.team_id, t.name]));
       return V.teams.filter((t) => t.boom != null).map((t) => ({ ...t, name: name[t.team_id] || '' }));
     },
+    get depthRows() {
+      const D = this.S?.depth;
+      if (!D) return [];
+      const name = Object.fromEntries((this.S.teams || []).map((t) => [t.team_id, t.name]));
+      const rows = D.teams.map((t) => ({ ...t, name: name[t.team_id] || '' }));
+      const rank = (k, dir) => { const v = rows.filter((r) => r[k] != null).map((r) => r[k]);
+        rows.forEach((r) => { r[k + '_rank'] = r[k] == null ? null : 1 + v.filter((x) => dir * (x - r[k]) > 1e-9).length; r[k + '_of'] = v.length; }); };
+      rank('top2_share', 1);
+      rank('drop', -1);
+      return rows;
+    },
+    depthFor(teamId) { return this.depthRows.find((t) => t.team_id === teamId) || null; },
+    depthLine(d) {
+      if (!d) return '';
+      const stars = d.top.slice(0, 2).map((p) => (p.name || '').split(' ').slice(-1)[0]).join(' + ');
+      const a = `${stars}: ${fmt.pct(d.top2_share, 0)} of points (${fmt.ord(d.top2_share_rank)} most)`;
+      const b = d.drop == null ? 'no short-handed weeks yet' : `${d.out_weeks} short-handed wk${d.out_weeks === 1 ? '' : 's'}, ${fmt.signed(d.drop * 100, 0)}% per cap game`;
+      return `${a} · ${b}`;
+    },
     varFor(teamId) { return this.varRows.find((t) => t.team_id === teamId) || null; },
     varLine(v) {
       if (!v) return '';
