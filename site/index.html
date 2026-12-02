@@ -1888,13 +1888,17 @@
                   <div class="absolute -top-[2px] w-2.5 h-2.5 rounded-full" :style="`left: calc(${(r.pos ?? 0) * 100}% - 5px); background: ${colorOf(teamOwner)}`"></div>
                 </div>
               </div>
-              <div class="text-right shrink-0 w-[124px]">
-                <div class="text-[15px] font-bold tabular-nums" x-text="r.txt"></div>
-                <div class="text-[11.5px] text-muted" x-text="`league ${r.lg}` + (r.rank ? ` · ${fmt.ord(r.rank)} most` : '')"></div>
+              <div class="text-right shrink-0 w-[150px]">
+                <div class="flex items-baseline justify-end gap-2">
+                  <span class="text-[12px] font-semibold" :class="r.word === 'Typical' ? 'text-muted' : 'text-ink2'" x-show="r.word && !r.g" x-text="r.word"></span>
+                  <span class="text-[15px] font-bold tabular-nums" x-text="r.txt"></span>
+                  <span class="text-[18px] font-extrabold leading-none" x-show="r.g" :style="`color: ${grade.color(r.g)}`" x-text="r.g"></span>
+                </div>
+                <div class="text-[11px] text-muted" x-text="r.ptxt || `league ${r.lg}`"></div>
               </div>
             </div>
           </template>
-          <div class="text-[12px] text-muted mt-2" x-text="tend ? `Bar: this owner (dot) vs the league average (tick), from fewest to most among owners. Reaction is based on ${tend.events} time${tend.events === 1 ? '' : 's'} a top-8 scorer missed 2+ straight games.` : ''"></div>
+          <div class="text-[12px] text-muted mt-2" x-text="tend ? `Percentiles compare with every owner-season on record (every owner in All seasons; trades only with this season); only covering injuries is a skill, so only it gets a letter. Bar: this owner (dot) vs the league average (tick), fewest to most. Reaction is based on ${tend.events} time${tend.events === 1 ? '' : 's'} a top-8 scorer missed 2+ straight games.` : ''"></div>
         </div>
 
         <template x-if="season === odds?.season && oddsFor(T.team_id)">
@@ -3773,7 +3777,7 @@
 <script src="js/core.js?v=f5010b559c"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=9fd7a1b1b2"></script>
-<script src="js/teams.js?v=0e7028fd7e"></script>
+<script src="js/teams.js?v=02ad993315"></script>
 <script src="js/league.js?v=dfc013e53c"></script>
 <script src="js/history.js?v=0a90cfb540"></script>
 <script src="js/odds.js?v=e59d209d77"></script>
