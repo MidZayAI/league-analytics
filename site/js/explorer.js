@@ -92,6 +92,7 @@ window.Explorer = {
     if (fl.length) P.set('fl', fl.join(','));
     if (this.exPctMode === 'season') P.set('pct', 'season');
     if (this.exCmp.length) P.set('cmp', this.exCmp.join(','));
+    if (this.exSimMode === 'skill') P.set('sim', 'skill');
     return P.toString().replace(/%2C/g, ',');
   },
   exApplyQuery(qs) {
@@ -109,6 +110,7 @@ window.Explorer = {
     this.exComplete = fl.includes('done'); this.exPlayoffs = fl.includes('po'); this.exChamps = fl.includes('champ'); this.exInactive = fl.includes('inact');
     this.exPctMode = P.get('pct') === 'season' ? 'season' : 'all';
     this.exCmp = (P.get('cmp') || '').split(',').filter((x) => /^\d{4}-\d+$/.test(x)).slice(0, 3);
+    this.exSimMode = P.get('sim') === 'skill' ? 'skill' : 'style';
   },
   // route(): a link with a view wins; a bare #/stats brings back your last view on this device
   exRoute() {
@@ -230,6 +232,9 @@ window.Explorer = {
   },
   // team page: the selected team's row this season
   get exTeamRow() { return (this.exData?.rows || []).find((r) => r.season === this.season && r.owner_id === this.teamOwner) || null; },
+  // Stats tab: with one team ticked, its closest comps (any of them one tap from compare)
+  get exPickComps() { void this.exSimMode; return this.exCmpRows.length === 1 ? this.exComps(this.exCmpRows[0], this.exSimMode, 5) : []; },
+  exAddCmp(r) { const id = this.exId(r); if (!this.exCmp.includes(id) && this.exCmp.length < 3) this.exCmp = [...this.exCmp, id]; },
   get exTeamComps() { void this.exSimMode; return this.exComps(this.exTeamRow); },
 
   // desktop: Results + Skill | Luck + Style; empty groups dropped

@@ -3462,9 +3462,39 @@
               <span x-text="r.name + ' ' + fmt.seasonLabel(r.season)"></span><span class="text-muted">×</span>
             </button>
           </template>
-          <span class="text-[12px] text-muted" x-show="exCmp.length < 2">Tick one more team to compare</span>
+          <span class="text-[12px] text-muted" x-show="exCmp.length < 2">Tick one more team, or add a similar one below</span>
           <span class="text-[12px] text-muted" x-show="exCmp.length === 2">You can add one more</span>
           <button class="text-[12.5px] text-muted hover:text-ink ml-auto" @click="exCmp = []">Clear</button>
+        </div>
+        <div class="card" x-show="exPickComps.length">
+          <div class="flex flex-wrap items-start justify-between gap-3 mb-2.5">
+            <div class="min-w-0">
+              <h3 class="flex items-center gap-2"><span x-text="exCmpRows[0] ? 'Most similar to ' + exCmpRows[0].name + ' ' + fmt.seasonLabel(exCmpRows[0].season) : ''"></span>
+                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How comps work">i</button><span class="pop" x-show="o" x-text="glossary.comps"></span></span></h3>
+              <div class="sub">Finished team-seasons with the closest numbers. Tap + to compare side by side.</div>
+            </div>
+            <div class="seg shrink-0">
+              <button :class="exSimMode === 'style' && 'active'" @click="exSimMode = 'style'">Style</button>
+              <button :class="exSimMode === 'skill' && 'active'" @click="exSimMode = 'skill'">Style + skill</button>
+            </div>
+          </div>
+          <div class="grid gap-1.5 md:grid-cols-2 xl:grid-cols-3">
+            <template x-for="(c, i) in exPickComps" :key="exId(c.row)">
+              <div class="flex items-center gap-2.5 rounded-xl p-2.5 min-w-0" style="background: var(--wash)">
+                <img class="logo w-9 h-9 shrink-0" :src="c.row.logo || silhouette" alt="" loading="lazy" @error="$el.src = silhouette">
+                <span class="min-w-0 flex-1">
+                  <span class="block font-semibold text-[13.5px] truncate" x-text="c.row.name + (c.row.owner_id === exCmpRows[0]?.owner_id ? ' (same owner)' : '')"></span>
+                  <span class="block text-[12px] text-ink2 truncate" x-text="fmt.seasonLabel(c.row.season) + ' · ' + exRecord(c.row) + ' · ' + c.row.finish"></span>
+                  <span class="block text-[11.5px] leading-snug mt-0.5" style="color: var(--s7)" x-text="c.alike.length ? 'Both: ' + c.alike.join(', ') : (c.gap ? 'Biggest gap: ' + c.gap : '')"></span>
+                </span>
+                <span class="text-right shrink-0 flex flex-col items-end gap-1">
+                  <span class="cmp-pill text-[14px]" x-text="Math.round(c.sim * 100) + '%'"></span>
+                  <button class="week-chip !py-0.5 !px-2.5 !text-[12px]" @click="exAddCmp(c.row)" :aria-label="'Compare with ' + c.row.name + ' ' + fmt.seasonLabel(c.row.season)">+ Compare</button>
+                </span>
+              </div>
+            </template>
+          </div>
+          <div class="text-[12.5px] text-ink2 mt-2.5" x-text="exCompSummary(exPickComps)"></div>
         </div>
         <div class="card space-y-4" x-show="exCmpRows.length >= 2" x-transition.opacity>
           <div class="grid gap-3" :class="exCmpRows.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
@@ -4052,7 +4082,7 @@
 <script src="js/trades.js?v=132e71c8a2"></script>
 <script src="js/draft.js?v=388b2440a5"></script>
 <script src="js/swings.js?v=aacc78b8f1"></script>
-<script src="js/explorer.js?v=cac803e806"></script>
+<script src="js/explorer.js?v=e6a573d7bc"></script>
 <script src="js/power.js?v=f25b32cce9"></script>
 <script src="js/app.js?v=0821f93762"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
