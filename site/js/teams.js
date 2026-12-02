@@ -43,6 +43,44 @@ window.Teams = {
   teamHref(ownerId) { return `#/team/${encodeURIComponent(ownerId)}`; },
 
   get T() { return this.S?.teams.find((t) => t.owner_id === this.teamOwner); },
+  tendData: null, tendAll: false,
+  async loadTend() {
+    if (!this.tendData) this.tendData = await fetch('data/tendencies.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  },
+  // [key, label, format, higher-is-"more"] for the Manager tendencies card
+  get tendKeys() {
+    const p = (v) => fmt.pct(v, 0);
+    return [['adds_pw', 'Adds per week', (v) => fmt.n(v, 1)], ['kept', 'Adds kept 2+ weeks', p],
+      this.tendAll ? ['trades_ps', 'Trades per season', (v) => fmt.n(v, 1)] : ['trades', 'Trades this season', (v) => fmt.n(v, 0)], ['react_days', 'Days to react (median)', (v) => fmt.n(v, 1)],
+      ['react_fast', 'Reacted within 3 days', p], ['cut', 'Own picks cut in first month', p], ['draft_share', 'Points from own picks', p]];
+  },
+  get tend() {
+    const D = this.tendData, o = this.teamOwner;
+    if (!D || !o) return null;
+    const pool = this.tendAll ? D.career : D.seasons?.[this.season];
+    const me = pool?.[o];
+    if (!me) return null;
+    const lg = this.tendAll ? D.league?.all : D.league?.[this.season];
+    const peers = Object.values(pool).filter((x) => x.weeks >= 4);
+    const rows = this.tendKeys.map(([k, label, f]) => {
+      const v = me[k], vals = peers.map((x) => x[k]).filter((x) => x != null);
+      const rank = v == null ? null : 1 + vals.filter((x) => x > v + 1e-9).length;
+      return { k, label, v, txt: v == null ? '–' : f(v), lg: lg?.[k] == null ? '–' : f(lg[k]), rank, of: vals.length,
+        pos: vals.length > 1 && v != null ? (v - Math.min(...vals)) / ((Math.max(...vals) - Math.min(...vals)) || 1) : null,
+        lgpos: vals.length > 1 && lg?.[k] != null ? (lg[k] - Math.min(...vals)) / ((Math.max(...vals) - Math.min(...vals)) || 1) : null };
+    });
+    const R = Object.fromEntries(rows.map((r) => [r.k, r]));
+    const top = (k) => R[k]?.rank != null && R[k].of >= 4 && R[k].rank <= Math.max(1, Math.round(R[k].of / 4));
+    const bot = (k) => R[k]?.rank != null && R[k].of >= 4 && R[k].rank > R[k].of - Math.max(1, Math.round(R[k].of / 4));
+    const tags = [];
+    if (top('adds_pw')) tags.push('Heavy streamer'); else if (bot('adds_pw')) tags.push('Sets and forgets');
+    if (top('kept') && !top('adds_pw')) tags.push('Patient with pickups');
+    if ((top('trades_ps') || top('trades')) && me.trades > 0) tags.push('Deal-maker'); else if (this.tendAll && me.trades === 0) tags.push('Never traded');
+    if (top('react_fast')) tags.push('Quick to cover injuries'); else if (bot('react_fast')) tags.push('Slow to cover injuries');
+    if (top('draft_share')) tags.push('Rides the draft'); else if (bot('draft_share')) tags.push('Rebuilds in-season');
+    return { me, rows, tags, scope: this.tendAll ? `${me.seasons} season${me.seasons === 1 ? '' : 's'}, ${me.weeks} weeks` : `${fmt.seasonLabel(this.season)}, ${me.weeks} week${me.weeks === 1 ? '' : 's'}`,
+      events: me.react_n };
+  },
   get teamRanks() {
     const T = this.S?.teams || [], me = this.T;
     if (!me) return [];

@@ -851,6 +851,11 @@ def main():
         draft.build()
     except Exception as e:
         print(f"draft step skipped: {e}")
+    try:  # manager tendencies (needs draft.json); never fails the refresh
+        import tendencies
+        tendencies.build()
+    except Exception as e:
+        print(f"tendencies step skipped: {e}")
     stamp_assets()
     print(f"wrote {len(seasons) + 2} files to {SITE_DATA}")
 
