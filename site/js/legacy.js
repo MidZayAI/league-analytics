@@ -119,8 +119,24 @@ window.Legacy = {
         b.n += 1; b.tot += tot; b.str += str;
       });
       const name = Object.fromEntries((this.S?.teams || []).map((t) => [t.team_id, t.name]));
-      return Object.entries(by).map(([id, b]) => ({ team_id: +id, name: name[id] || '', weeks: b.n,
-        total: b.tot / b.n, strength: b.str / b.n, luck: (b.tot - b.str) / b.n }));
+      const P = this.history?.pools || {};
+      return Object.entries(by).map(([id, b]) => {
+        const r = { team_id: +id, name: name[id] || '', weeks: b.n, total: b.tot / b.n, strength: b.str / b.n, luck: (b.tot - b.str) / b.n };
+        // from your side: opponents running cold = lucky for you; tough = opponents' rosters stronger than average
+        r.luck_p = grade.pct(P.opp_luck, -r.luck);
+        const lv = this.luckVerdict(r.luck_p);
+        r.luck_word = lv?.word || '–'; r.luck_color = lv?.color || 'var(--muted)';
+        r.str_p = grade.pct(P.opp_str, r.strength);
+        r.str_word = r.str_p == null ? '–' : r.str_p >= 0.75 ? 'Tough rosters' : r.str_p <= 0.25 ? 'Soft rosters' : 'Typical rosters';
+        return r;
+      });
+    },
+    get oppSplitHeadline() {
+      const R = this.oppSplitRows;
+      if (R.length < 2) return '';
+      const by = (k, d = 1) => R.slice().sort((a, b) => d * (b[k] - a[k]))[0];
+      const t = by('strength'), lk = by('luck', -1), ul = by('luck');
+      return `Toughest rosters faced: ${t.name} (${fmt.signed(t.strength, 0)} pts/wk). Luckiest: ${lk.name}, opponents ran ${fmt.n(Math.abs(lk.luck))} pts/wk ${lk.luck <= 0 ? 'cold' : 'hot'}. Unluckiest: ${ul.name}, opponents ran ${fmt.n(Math.abs(ul.luck))} pts/wk ${ul.luck >= 0 ? 'hot' : 'cold'}.`;
     },
     oppSplitChart() {
       void this.themeTick;
@@ -141,8 +157,8 @@ window.Legacy = {
           series: [bar('strength', TOK('--s1')), bar('luck', TOK('--s2')),
             { type: 'scatter', name: 'Total', symbol: 'diamond', symbolSize: 10, data: D.map((t, i) => [t.total, i]), itemStyle: { color: TOK('--ink') }, z: 5 }],
         },
-        table: { cols: [{ label: 'Team' }, { label: 'Opponents vs avg, per week', num: 1 }, { label: 'Roster strength', num: 1 }, { label: 'Their luck', num: 1 }],
-                 rows: [...D].reverse().map((t) => [t.name, fmt.signed(t.total, 0), fmt.signed(t.strength, 0), fmt.signed(t.luck, 0)]) },
+        table: { cols: [{ label: 'Team' }, { label: 'Opponents vs avg, per week', num: 1 }, { label: 'Roster strength', num: 1 }, { label: '' }, { label: 'Their luck', num: 1 }, { label: 'For you' }],
+                 rows: [...D].reverse().map((t) => [t.name, fmt.signed(t.total, 0), fmt.signed(t.strength, 0), t.str_word, fmt.signed(t.luck, 0), `${t.luck_word} (${this.pctTxt(t.luck_p)})`]) },
       };
     },
     paChart() {
