@@ -58,6 +58,15 @@
   .label { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 600; }
   .chart { width: 100%; }
   .scroll-x { overflow-x: auto; }
+  /* Stats tab table: sticky header row and first column inside its own scroll box */
+  .ex-tbl thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); }
+  .ex-tbl .ex-sticky { position: sticky; left: 0; z-index: 1; background: var(--surface); min-width: 210px; max-width: 260px; }
+  .ex-tbl thead .ex-sticky { z-index: 3; }
+  .ex-tbl td.num { min-width: 92px; }
+  @media (max-width: 640px) { .ex-tbl .ex-sticky { min-width: 150px; max-width: 160px; } .ex-tbl .ex-sticky img { width: 24px; height: 24px; } .ex-tbl td.num { min-width: 78px; } }
+  .ex-pick { font-size: 11px; color: var(--muted); background: var(--wash); border-radius: 6px; padding: 1px 4px; max-width: 120px; }
+  .ex-x { font-size: 13px; line-height: 1; color: var(--muted); padding: 0 3px; }
+  .ex-x:hover { color: var(--bad); }
   /* never let a stray marker widen the page (clip keeps sticky headers working, unlike hidden) */
   html, body { overflow-x: clip; }
   .league-tbl td, .league-tbl th { padding-top: 10px; padding-bottom: 10px; }
@@ -77,7 +86,7 @@
   .nav-item:hover { background: var(--wash); color: var(--ink); }
   .nav-item.active { background: var(--accent-wash); color: var(--ink); }
   .nav-item.active svg { color: var(--s1); }
-  .bottom-nav { position: fixed; inset: auto 0 0 0; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr);
+  .bottom-nav { position: fixed; inset: auto 0 0 0; z-index: 30; display: grid; grid-template-columns: repeat(6, 1fr);
                 padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--page) 92%, transparent);
                 backdrop-filter: blur(12px); border-top: 1px solid var(--border); }
   .bottom-nav a { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; font-size: 12px; font-weight: 600; color: var(--muted); }
@@ -202,7 +211,7 @@
 </nav>
 
 <main class="md:pl-[236px]">
-<div class="mx-auto px-4 pt-4 md:pt-7 pb-28 md:pb-10 space-y-5" :class="page === 'ranks' ? 'max-w-[1600px]' : 'max-w-6xl'">
+<div class="mx-auto px-4 pt-4 md:pt-7 pb-28 md:pb-10 space-y-5" :class="page === 'ranks' || page === 'stats' ? 'max-w-[1600px]' : 'max-w-6xl'">
   <div x-show="loading" class="space-y-4" aria-busy="true" aria-label="Loading">
     <div class="skel h-9 w-64"></div>
     <div class="skel h-6 w-40"></div>
@@ -3358,6 +3367,108 @@
     </div>
 
     <!-- ============ LUCK & SKILL RANKS ============ -->
+    <!-- ============ STATS (explorer) ============ -->
+    <section x-show="page === 'stats'" class="space-y-4">
+      <div>
+        <div class="label">Every team-season since 2021-22</div>
+        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Stats
+          <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the stats table works">i</button><span class="pop" x-show="o" x-text="glossary.explorer"></span></span></h1>
+      </div>
+      <div class="card text-sm text-ink2" x-show="!exData">Loading…</div>
+      <template x-if="exData">
+      <div class="space-y-3">
+        <div class="flex flex-wrap gap-2">
+          <template x-for="p in exPresets" :key="p.id">
+            <button class="week-chip" :class="exPreset === p.id && 'active'" @click="exSetPreset(p.id)" x-text="p.label"></button>
+          </template>
+          <a class="week-chip" href="#/history/ranks">Weekly &amp; playoff ranks &rarr;</a>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="search" class="select !py-1.5 !w-52" placeholder="Filter team or owner…" x-model="exQ" aria-label="Filter team or owner">
+          <select class="select !py-1.5" x-model="exSeason" aria-label="Season">
+            <option value="all">All seasons</option>
+            <template x-for="s in exSeasons" :key="s"><option :value="s" x-text="fmt.seasonLabel(s)"></option></template>
+          </select>
+          <select class="select !py-1.5" x-model="exOwner" aria-label="Owner">
+            <option value="all">All owners</option>
+            <template x-for="o in exOwners" :key="o.id"><option :value="o.id" x-text="o.name"></option></template>
+          </select>
+          <button class="week-chip" :class="exComplete && 'active'" @click="exComplete = !exComplete">Finished seasons</button>
+          <button class="week-chip" :class="exPlayoffs && 'active'" @click="exPlayoffs = !exPlayoffs">Playoff teams</button>
+          <button class="week-chip" :class="exChamps && 'active'" @click="exChamps = !exChamps">Champions</button>
+          <button class="week-chip" :class="exInactive && 'active'" @click="exInactive = !exInactive">Show inactive</button>
+          <div class="seg">
+            <button :class="exPctMode === 'all' && 'active'" @click="exPctMode = 'all'">All-time pct</button>
+            <button :class="exPctMode === 'season' && 'active'" @click="exPctMode = 'season'">Within season</button>
+          </div>
+        </div>
+        <div class="text-[12.5px] text-muted" x-text="`${exRows.length} team-seasons · big number = value, small = percentile (${exPctMode === 'all' ? 'vs every finished team-season' : 'within that season'}). Blue good / red bad; violet = style. Tap a column name to sort; ▾ to swap it.`"></div>
+        <div class="card !p-0 overflow-auto max-h-[78vh]">
+          <table class="tbl ex-tbl w-full">
+            <thead>
+              <tr>
+                <th class="ex-sticky !pl-3">#&nbsp;&nbsp;Team</th>
+                <th class="hidden sm:table-cell">Record</th>
+                <template x-for="(k, i) in exCols" :key="k + i">
+                  <th class="num !align-bottom">
+                    <div class="flex items-center justify-end gap-1 mb-1">
+                      <select class="ex-pick" :value="k" @change="exSwap(i, $event.target.value)" :aria-label="`Change column ${i + 1}`">
+                        <template x-for="g in exGroups" :key="g">
+                          <optgroup :label="g">
+                            <template x-for="s in exStatsIn(g)" :key="s.key"><option :value="s.key" :selected="s.key === k" x-text="s.label"></option></template>
+                          </optgroup>
+                        </template>
+                      </select>
+                      <button class="ex-x" @click="exRemove(i)" :aria-label="`Remove ${exStat(k).label}`" x-show="exCols.length > 1">×</button>
+                    </div>
+                    <button class="font-bold uppercase tracking-wide text-[11.5px] whitespace-nowrap" :title="exStat(k).info" @click="exSortBy(k)"
+                            x-text="exStat(k).label + (exSortKey === k ? (exAsc ? ' ▲' : ' ▼') : '')"></button>
+                  </th>
+                </template>
+                <th class="!align-bottom">
+                  <select class="ex-pick" @change="exAdd($event.target.value); $event.target.value = ''" aria-label="Add a column">
+                    <option value="">+ column</option>
+                    <template x-for="g in exGroups" :key="g">
+                      <optgroup :label="g">
+                        <template x-for="s in exStatsIn(g).filter((s) => !exCols.includes(s.key))" :key="s.key"><option :value="s.key" x-text="s.label"></option></template>
+                      </optgroup>
+                    </template>
+                  </select>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="(r, i) in exRows" :key="r.season + '-' + r.team_id">
+                <tr :class="r.inactive && 'opacity-60'">
+                  <td class="ex-sticky !pl-3">
+                    <a :href="teamHref(r.owner_id)" class="flex items-center gap-2.5 min-w-0">
+                      <span class="text-[12px] text-muted w-5 shrink-0 text-right" x-text="i + 1"></span>
+                      <img class="logo w-8 h-8 shrink-0" :src="r.logo || silhouette" alt="" loading="lazy" @error="$el.src = silhouette">
+                      <span class="min-w-0">
+                        <span class="block font-semibold text-[13.5px] truncate" x-text="r.name"></span>
+                        <span class="block text-[11.5px] text-muted truncate" x-text="fmt.seasonLabel(r.season) + (profile(r.owner_id).name && profile(r.owner_id).name !== r.name ? ' · now ' + profile(r.owner_id).name : '')"></span>
+                        <span class="block text-[11.5px] text-ink2 truncate sm:hidden" x-text="exRecord(r) + ' · ' + r.finish"></span>
+                        <span class="block text-[11px] truncate" style="color: var(--s7)" x-text="r.tags.join(' · ')"></span>
+                      </span>
+                    </a>
+                  </td>
+                  <td class="whitespace-nowrap text-[13px] hidden sm:table-cell"><div x-text="exRecord(r)"></div><div class="text-[11.5px] text-muted" x-text="r.finish + (r.complete ? '' : ' · in progress')"></div></td>
+                  <template x-for="(k, j) in exCols" :key="k + j">
+                    <td class="num" :style="exCell(r, k)">
+                      <div class="font-bold text-[14px] tabular-nums" x-text="exFmt(k, r.v[k])"></div>
+                      <div class="text-[11px] text-muted tabular-nums" x-text="exPctTxt(exP(r, k))"></div>
+                    </td>
+                  </template>
+                  <td></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      </template>
+    </section>
+
     <section x-show="page === 'ranks'" class="space-y-4">
       <div>
         <div class="label">Every team since 2021-22</div>
@@ -3786,7 +3897,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=041f11f11f"></script>
-<script src="js/core.js?v=f5010b559c"></script>
+<script src="js/core.js?v=35626f5e26"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=9fd7a1b1b2"></script>
 <script src="js/teams.js?v=1d57f1bfed"></script>
@@ -3798,8 +3909,9 @@
 <script src="js/trades.js?v=132e71c8a2"></script>
 <script src="js/draft.js?v=388b2440a5"></script>
 <script src="js/swings.js?v=aacc78b8f1"></script>
+<script src="js/explorer.js?v=b91861ccc7"></script>
 <script src="js/power.js?v=f25b32cce9"></script>
-<script src="js/app.js?v=4954830ef9"></script>
+<script src="js/app.js?v=0821f93762"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>

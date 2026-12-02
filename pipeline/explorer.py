@@ -1,0 +1,183 @@
+"""Stats tab: every team-season with every sortable stat, value + percentile (site/data/explorer.json).
+
+Built from files the refresh already wrote (history.json, ranks.json, draft.json, tendencies.json), so it
+adds no new modelling: it lines everything up per team-season and ranks it two ways:
+  p  = percentile vs every complete, still-managed team-season since 2021-22 (same pool as report-card grades)
+  ps = percentile within that season
+Direction-adjusted: for skill/result/luck stats higher p is always better (or luckier); style stats aren't
+good or bad, so p just means "more".
+"""
+from __future__ import annotations
+
+import json
+
+from espn_client import ROOT
+
+SITE_DATA = ROOT / "site" / "data"
+
+# key, label, group, kind, dir (+1 higher better, -1 lower better, 0 style), format, info
+STATS = [
+    ("win", "Win %", "Results", "result", 1, "pct", "Regular-season win share (ties count half)."),
+    ("pf_pw", "Points / wk", "Results", "result", 1, "n0", "Points scored per regular-season week."),
+    ("pa_pw", "Points against / wk", "Results", "luck", -1, "n0", "Points opponents scored per week (lower = luckier)."),
+    ("allplay", "All-play %", "Results", "result", 1, "pct", "Share of teams your weekly scores would have beaten."),
+    ("exp_w", "Expected wins", "Results", "result", 1, "n1", "Wins your weekly scores earned in all-play."),
+    ("finish", "Final finish", "Results", "result", -1, "ord", "Final league placement (1 = champion)."),
+    ("elo", "Elo (season end)", "Results", "result", 1, "n0", "Franchise Elo rating at the end of the season (or now)."),
+    ("talent", "Talent", "Skill", "skill", 1, "s0", "Proven roster strength per week vs the season's league average."),
+    ("decisions", "Decisions", "Skill", "skill", 1, "s0", "Pickups + lineup & cap + unused games, points vs a typical manager."),
+    ("pickups", "Pickups", "Skill", "skill", 1, "s0", "Pickups' counted points vs a replacement-level free agent."),
+    ("lineup", "Lineup & cap", "Skill", "skill", 1, "s0", "Which games counted vs what the roster was expected to give."),
+    ("unused", "Unused games", "Skill", "skill", 1, "s0", "Cap games left empty, valued at a replacement free agent (0 is best)."),
+    ("process", "Process", "Skill", "skill", 1, "s2", "Lineup and cap calls judged on the projections you had, pts per game."),
+    ("coaching", "Coaching rating", "Skill", "skill", 1, "pct", "Points scored / the hindsight-best lineup under the cap."),
+    ("bench_pw", "Bench lost / wk", "Skill", "skill", -1, "n0", "Best possible minus actual, per week."),
+    ("depth", "Depth", "Skill", "skill", 1, "spct", "Points per cap game in short-handed weeks vs full-strength weeks."),
+    ("draft", "Draft vs slot / wk", "Skill", "skill", 1, "s0", "Draft picks' points vs what their draft slots usually return, per week."),
+    ("pickup_val", "Pickup value / wk", "Skill", "skill", 1, "s0", "Waiver adds' points above replacement, per week."),
+    ("build", "Roster build / wk", "Skill", "skill", 1, "s0", "All roster sources above replacement, minus unused games, per week."),
+    ("react", "Injury response", "Skill", "skill", 1, "pct", "Share of times a top-8 scorer went down that the team added someone within 3 days."),
+    ("luck_w", "Luck (wins)", "Luck", "luck", 1, "s1", "Wins gained or lost to injuries, hot/cold games and the schedule."),
+    ("sched", "Schedule luck", "Luck", "luck", 1, "s1", "Wins vs what your scores earned in all-play."),
+    ("who", "Who played", "Luck", "luck", 1, "s0", "Points gained or lost from players sitting out or playing more than expected."),
+    ("perf", "vs projection", "Luck", "luck", 1, "s0", "Points in counted games vs their pregame projections."),
+    ("opp_luck", "Opponents' luck", "Luck", "luck", 1, "s0", "Opponents vs their pregame expectation, from your side (+ = they ran cold)."),
+    ("vs_odds", "Results vs odds", "Luck", "luck", 1, "s1", "Wins vs what the pregame odds expected."),
+    ("bad_beats", "Bad beats", "Luck", "luck", -1, "n0", "Losses where your score would have beaten most teams."),
+    ("lucky_wins", "Lucky wins", "Luck", "luck", 1, "n0", "Wins with a score most teams would have beaten."),
+    ("boom", "Swings", "Style", "style", 0, "x2", "Week-to-week swing vs a typical team (1.00 = typical)."),
+    ("top2", "Top-2 share", "Style", "style", 0, "pct", "Share of counted points from the two best players."),
+    ("adds_pw", "Adds / wk", "Style", "style", 0, "n1", "Waiver and free-agent adds per week."),
+    ("kept", "Adds kept 2+ wks", "Style", "style", 0, "pct", "Share of adds still rostered two weeks later."),
+    ("trades", "Trades", "Style", "style", 0, "n0", "Trades the team was part of."),
+    ("cut", "Picks cut early", "Style", "style", 0, "pct", "Own draft picks dropped within 4 weeks of opening night."),
+    ("draft_share", "Points from own picks", "Style", "style", 0, "pct", "Share of counted points from the team's own draft picks."),
+    ("opp_str", "Opponent rosters", "Style", "style", 0, "s0", "Opponents' pregame expected points vs average, per week (+ = tougher)."),
+    ("cap_use", "Cap use", "Style", "style", 0, "pct", "Games used / games allowed by the caps."),
+]
+PER_WEEK = set(['pf_pw', 'pa_pw', 'talent', 'decisions', 'pickups', 'lineup', 'unused', 'bench_pw', 'draft', 'pickup_val', 'build', 'who', 'perf', 'opp_luck', 'opp_str'])
+STYLE_WORDS = {"boom": ("Boom-or-bust", "Steady"), "top2": ("Star-heavy", "Balanced"), "adds_pw": ("Heavy streamer", "Sets and forgets"),
+               "trades": ("Deal-maker", None), "draft_share": ("Rides the draft", "Rebuilds in-season")}
+
+
+def _ord(n):
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def _read(name):
+    p = SITE_DATA / name
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+def _pct(pool, v, d):
+    if v is None or not pool:
+        return None
+    below = sum(1 for x in pool if x < v)
+    same = sum(1 for x in pool if x == v)
+    p = (below + 0.5 * same) / len(pool)
+    return round(1 - p if d < 0 else p, 3)
+
+
+def _elo_end(H):
+    E = H.get("elo") or {}
+    steps, out = E.get("steps") or [], {}
+    for o, pts in (E.get("series") or {}).items():
+        for i, v in pts or []:
+            if v is None:
+                continue
+            k = int(round(i)) if i >= 0 else 0
+            if 0 <= k < len(steps):
+                out[(o, int(steps[k][0]))] = v
+    return out
+
+
+def build():
+    H, R, D, T = _read("history.json"), _read("ranks.json"), _read("draft.json"), _read("tendencies.json")
+    if not H.get("seasons"):
+        print("explorer skipped: no history.json")
+        return
+    rk = {(r["season"], r["team_id"]): r for r in R.get("seasons", [])}
+    ts = {(r["season"], r["team_id"]): r for r in H.get("team_stats", [])}
+    elo = _elo_end(H)
+    dr = {}
+    for s, S in (D.get("seasons") or {}).items():
+        for g in S.get("grades", []):
+            dr.setdefault((int(s), g["team_id"]), {})["draft"] = g.get("vs_slot_pw")
+        for w in S.get("waivers", []):
+            dr.setdefault((int(s), w["team_id"]), {})["pickup_val"] = w.get("value_per_week")
+        for b in S.get("build", []):
+            dr.setdefault((int(s), b["team_id"]), {})["build"] = b.get("value_pw")
+    td = T.get("seasons") or {}
+
+    rows = []
+    for h in H["seasons"]:
+        s, tid, o = int(h["season"]), int(h["team_id"]), h["owner_id"]
+        r, t, x = rk.get((s, tid)) or {}, ts.get((s, tid)) or {}, dr.get((s, tid)) or {}
+        rep = r.get("report") or {}
+        tn = (td.get(str(s)) or {}).get(o) or {}
+        g = h["w"] + h["l"] + h["t"]
+        if g == 0:
+            continue
+        wk = r.get("weeks") or g
+        v = {
+            "win": round((h["w"] + 0.5 * h["t"]) / g, 3), "pf_pw": round(h["pf"] / g, 1), "pa_pw": round(h["pa"] / g, 1),
+            "allplay": h.get("allplay_pct"), "exp_w": h.get("exp_w"),
+            "finish": h.get("rank_final") if h.get("complete") else None, "elo": round(elo[(o, s)], 1) if (o, s) in elo else None,
+            "talent": rep.get("talent_vs"),
+            "decisions": round(sum(r[k] for k in ("pickups", "lineup2", "unused")) / wk, 1) if r and wk else None,
+            "pickups": round(r["pickups"] / wk, 1) if r and wk else None,
+            "lineup": round(r["lineup2"] / wk, 1) if r and wk else None,
+            "unused": round(r["unused"] / wk, 1) if r and wk else None,
+            "process": t.get("process"), "coaching": h.get("efficiency"),
+            "bench_pw": round(h["bench_lost"] / g, 1) if h.get("bench_lost") is not None else None,
+            "depth": t.get("depth_drop"), "draft": x.get("draft"), "pickup_val": x.get("pickup_val"), "build": x.get("build"),
+            "react": tn.get("react_fast") if (tn.get("react_n") or 0) >= 3 else None,
+            "luck_w": r.get("luck_w"), "sched": rep.get("sched"),
+            "who": round(r["availability"] / wk, 1) if r and wk else None,
+            "perf": round(r["perf2"] / wk, 1) if r and wk else None,
+            "opp_luck": t.get("opp_luck"), "vs_odds": t.get("vs_odds_total"),
+            "bad_beats": h.get("bad_beats"), "lucky_wins": h.get("lucky_wins"),
+            "boom": t.get("boom"), "top2": t.get("top2"), "adds_pw": tn.get("adds_pw"), "kept": tn.get("kept"),
+            "trades": tn.get("trades"), "cut": tn.get("cut"), "draft_share": tn.get("draft_share"), "opp_str": t.get("opp_str"),
+            "cap_use": round(h["gp_used"] / h["cap_total"], 3) if h.get("cap_total") else None,
+        }
+        fin = ("Champion" if h.get("champion") else "Runner-up" if h.get("runner_up")
+               else f"Finished {_ord(h['rank_final'])}" if h.get("complete") and h.get("rank_final") else
+               f"Seed {h['seed']}" if h.get("seed") else "")
+        rows.append({"season": s, "team_id": tid, "owner_id": o, "name": h["name"], "logo": h.get("logo"),
+                     "w": h["w"], "l": h["l"], "t": h["t"], "finish": fin, "complete": bool(h.get("complete")),
+                     "playoffs": bool(h.get("playoffs")), "champion": bool(h.get("champion")),
+                     "inactive": bool(r.get("inactive")), "v": v})
+
+    pool = [x for x in rows if x["complete"] and not x["inactive"]]
+    for key, *_rest in STATS:
+        d = _rest[3]
+        allv = sorted(x["v"][key] for x in pool if x["v"].get(key) is not None)
+        for x in rows:
+            x.setdefault("p", {})[key] = _pct(allv, x["v"].get(key), d)
+        for s in {x["season"] for x in rows}:
+            sv = sorted(x["v"][key] for x in rows if x["season"] == s and not x["inactive"] and x["v"].get(key) is not None)
+            for x in rows:
+                if x["season"] == s:
+                    x.setdefault("ps", {})[key] = _pct(sv, x["v"].get(key), d)
+    for x in rows:  # archetype lines: the two most extreme style traits
+        cand = []
+        for k, (hi, lo) in STYLE_WORDS.items():
+            p = x["p"].get(k)
+            if p is None:
+                continue
+            if p >= 0.8 and hi:
+                cand.append((p, hi))
+            elif p <= 0.2 and lo:
+                cand.append((1 - p, lo))
+        x["tags"] = [w for _, w in sorted(cand, reverse=True)[:2]]
+
+    out = {"stats": [{"key": k, "label": l, "group": g, "kind": kd, "dir": d, "fmt": f, "info": i, "unit": "/wk" if k in PER_WEEK else ""}
+                     for k, l, g, kd, d, f, i in STATS],
+           "rows": rows, "pool": len(pool)}
+    (SITE_DATA / "explorer.json").write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
+    print(f"explorer: {len(rows)} team-seasons, {len(STATS)} stats, pool {len(pool)}")
+
+
+if __name__ == "__main__":
+    build()

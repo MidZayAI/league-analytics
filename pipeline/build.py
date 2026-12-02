@@ -955,6 +955,11 @@ def main():
         tendencies.build()
     except Exception as e:
         print(f"tendencies step skipped: {e}")
+    try:  # Stats tab: every team-season stat in one table (needs the files above)
+        import explorer
+        explorer.build()
+    except Exception as e:
+        print(f"explorer step skipped: {e}")
     stamp_assets()
     print(f"wrote {len(seasons) + 2} files to {SITE_DATA}")
 
