@@ -232,6 +232,27 @@ window.Explorer = {
   },
   // team page: the selected team's row this season
   get exTeamRow() { return (this.exData?.rows || []).find((r) => r.season === this.season && r.owner_id === this.teamOwner) || null; },
+  // History > Comps: every team in the sidebar season with its top 3 comps, strongest match first
+  get exCompsSeason() {
+    const R = this.exData?.rows || [];
+    if (R.some((r) => r.season === this.season)) return this.season;
+    return Math.max(...R.map((r) => r.season).filter((s) => s < this.season), 0) || null;
+  },
+  get exSeasonComps() {
+    void this.exSimMode;
+    const s = this.exCompsSeason;
+    return (this.exData?.rows || []).filter((r) => r.season === s && !r.inactive)
+      .map((r) => ({ row: r, comps: this.exComps(r, this.exSimMode, 3) })).filter((x) => x.comps.length)
+      .sort((a, b) => b.comps[0].sim - a.comps[0].sim);
+  },
+  get exCompsHeadline() {
+    const L = this.exSeasonComps;
+    if (!L.length) return '';
+    const top = L[0], odd = L[L.length - 1], c = top.comps[0];
+    return `Closest match: ${top.row.name} plays ${Math.round(c.sim * 100)}% like ${c.row.name} ${fmt.seasonLabel(c.row.season)}. `
+      + `Most one-of-a-kind: ${odd.row.name}, whose best match is only ${Math.round(odd.comps[0].sim * 100)}%.`;
+  },
+
   // Stats tab: with one team ticked, its closest comps (any of them one tap from compare)
   get exPickComps() { void this.exSimMode; return this.exCmpRows.length === 1 ? this.exComps(this.exCmpRows[0], this.exSimMode, 5) : []; },
   exAddCmp(r) { const id = this.exId(r); if (!this.exCmp.includes(id) && this.exCmp.length < 3) this.exCmp = [...this.exCmp, id]; },

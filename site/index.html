@@ -3638,6 +3638,61 @@
       </template>
     </section>
 
+    <!-- ============ COMPS (league-wide) ============ -->
+    <section x-show="page === 'comps'" class="space-y-4">
+      <div>
+        <div class="label" x-text="exCompsSeason ? fmt.seasonLabel(exCompsSeason) + ' · every team' : 'Every team'"></div>
+        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Comps
+          <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How comps work">i</button><span class="pop" x-show="o" x-text="glossary.comps"></span></span></h1>
+        <div class="text-[13.5px] text-ink2 mt-1">Which finished team-seasons each team plays most like. Change the season in the sidebar; tap a comp to compare side by side.</div>
+      </div>
+      <div class="card text-sm text-ink2" x-show="!exData">Loading…</div>
+      <template x-if="exData">
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="seg">
+            <button :class="exSimMode === 'style' && 'active'" @click="exSimMode = 'style'">Style</button>
+            <button :class="exSimMode === 'skill' && 'active'" @click="exSimMode = 'skill'">Style + skill</button>
+          </div>
+          <div class="text-[12.5px] text-muted" x-show="exCompsSeason !== season" x-text="`No results for ${fmt.seasonLabel(season)} yet, showing ${fmt.seasonLabel(exCompsSeason)}.`"></div>
+        </div>
+        <div class="card !py-3 text-[13.5px] text-ink2" x-show="exCompsHeadline" style="border-left: 4px solid var(--s7)" x-text="exCompsHeadline"></div>
+        <div class="grid gap-3 md:grid-cols-2">
+          <template x-for="(T, i) in exSeasonComps" :key="exId(T.row)">
+            <div class="card !p-3 space-y-2 min-w-0">
+              <a :href="teamHref(T.row.owner_id)" class="flex items-center gap-3 min-w-0">
+                <img class="logo w-10 h-10 shrink-0" :src="T.row.logo || silhouette" alt="" loading="lazy" @error="$el.src = silhouette">
+                <span class="min-w-0 flex-1">
+                  <span class="block font-bold text-[14.5px] truncate" x-text="T.row.name"></span>
+                  <span class="block text-[12px] text-ink2 truncate" x-text="exRecord(T.row) + ' · ' + T.row.finish + (T.row.complete ? '' : ' · in progress')"></span>
+                  <span class="block text-[11.5px] truncate" style="color: var(--s7)" x-text="T.row.tags.join(' · ')"></span>
+                </span>
+                <span class="text-right shrink-0">
+                  <span class="block text-[10.5px] text-muted">best match</span>
+                  <span class="block text-[13px] font-bold" x-text="exSimWord(T.comps[0].sim)"></span>
+                </span>
+              </a>
+              <div class="space-y-1">
+                <template x-for="c in T.comps" :key="exId(c.row)">
+                  <a :href="`#/stats?cmp=${exId(T.row)},${exId(c.row)}${exSimMode === 'skill' ? '&sim=skill' : ''}`" class="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 min-w-0 hover:brightness-110" style="background: var(--wash)" title="Compare side by side">
+                    <span class="text-[12.5px] text-muted shrink-0">≈</span>
+                    <img class="logo w-6 h-6 shrink-0" :src="c.row.logo || silhouette" alt="" loading="lazy" @error="$el.src = silhouette">
+                    <span class="min-w-0 flex-1">
+                      <span class="block text-[13px] font-semibold truncate" x-text="c.row.name + ' ' + fmt.seasonLabel(c.row.season) + (c.row.owner_id === T.row.owner_id ? ' (same owner)' : '')"></span>
+                      <span class="block text-[11px] text-muted truncate" x-text="c.row.finish + (c.alike.length ? ' · both ' + c.alike.join(', ').toLowerCase() : '')"></span>
+                    </span>
+                    <span class="cmp-pill text-[13px] shrink-0" x-text="Math.round(c.sim * 100) + '%'"></span>
+                  </a>
+                </template>
+              </div>
+              <div class="text-[11.5px] text-muted" x-text="exCompSummary(T.comps).replace('These 3', 'Their comps')"></div>
+            </div>
+          </template>
+        </div>
+      </div>
+      </template>
+    </section>
+
     <section x-show="page === 'ranks'" class="space-y-4">
       <div>
         <div class="label">Every team since 2021-22</div>
@@ -4070,7 +4125,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=041f11f11f"></script>
-<script src="js/core.js?v=ff92234045"></script>
+<script src="js/core.js?v=72c1d71bef"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=9fd7a1b1b2"></script>
 <script src="js/teams.js?v=1d57f1bfed"></script>
@@ -4082,7 +4137,7 @@
 <script src="js/trades.js?v=132e71c8a2"></script>
 <script src="js/draft.js?v=388b2440a5"></script>
 <script src="js/swings.js?v=aacc78b8f1"></script>
-<script src="js/explorer.js?v=e6a573d7bc"></script>
+<script src="js/explorer.js?v=9e6559ae88"></script>
 <script src="js/power.js?v=f25b32cce9"></script>
 <script src="js/app.js?v=0821f93762"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>

@@ -74,6 +74,7 @@ const SUBNAV = {
     { id: 'franchises', label: 'All-time', href: '#/history', pages: ['franchises'] },
     { id: 'swings', label: 'Swings & comebacks', href: '#/history/swings', pages: ['swings'] },
     { id: 'ranks', label: 'Luck & skill ranks', href: '#/history/ranks', pages: ['ranks'] },
+    { id: 'comps', label: 'Comps', href: '#/history/comps', pages: ['comps'] },
   ],
 };
 // second-level pills inside a sub-view until those pages are merged (phase 2)
@@ -212,7 +213,8 @@ window.Core = {
       this.exRoute();
       this.loadExplorer();
     } else if (sec === 'history') {
-      Object.assign(this, { section: 'history', page: ['swings', 'ranks'].includes(a) ? a : 'franchises' });
+      Object.assign(this, { section: 'history', page: ['swings', 'ranks', 'comps'].includes(a) ? a : 'franchises' });
+      if (a === 'comps') this.loadExplorer();
       if (a === 'swings') this.loadSwings();
       if (a === 'ranks') { this.loadRanks(); this.loadAll(); }
     } else {
