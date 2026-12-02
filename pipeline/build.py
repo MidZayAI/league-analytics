@@ -297,6 +297,75 @@ def _strip(rows):
     return rows
 
 
+def _safe(f, *a):
+    try:
+        return f(*a)
+    except Exception as e:
+        print(f"{f.__name__} skipped: {e}")
+        return None
+
+
+def season_variance(s, w, t):
+    """League > Deep stats > Variance: how boom-or-bust each team is and whether it won more or less than the
+    pregame odds said. Regular-season weeks with a result."""
+    reg = w[(~w.playoff) & w.result.isin(["W", "L", "T"]) & w.e0.notna() & (w.e0 > 0) & w.opp_id.notna()]
+    if len(reg) < 16:
+        return None
+    resid = reg.pts - reg.e0
+    lg_sd = float(resid.std())
+    # pregame odds: the backtest (finished seasons), live snapshots taken before a week's first game (this
+    # season), else a normal approximation from the two teams' pregame expected points
+    probs, src = {}, {}
+    bt = SITE_DATA / "backtest.json"
+    if bt.exists():
+        for r in json.loads(bt.read_text(encoding="utf-8")).get("pregame_probs", []):
+            if r["season"] == s:
+                probs[(int(r["mp"]), int(r["team_id"]))] = float(r["p"])
+    snap = ROOT / "data" / "history" / f"winprob_{s}.json"
+    if snap.exists():
+        start = dict(zip(t["caps"].mp, t["caps"].sp_start))
+        seen = set()
+        for x in json.loads(snap.read_text(encoding="utf-8")):
+            if x["mp"] in seen:
+                continue
+            seen.add(x["mp"])
+            if x["sp"] > start.get(x["mp"], -1):
+                continue  # first snapshot came after games started: not pregame
+            for pr in x["probs"].values():
+                for tid, pv in pr.items():
+                    probs.setdefault((int(x["mp"]), int(tid)), float(pv))
+    e0_of = dict(zip(zip(reg.mp, reg.team_id), reg.e0))
+    d_e0 = [e - e0_of.get((m, o), e) for m, o, e in zip(reg.mp, reg.opp_id, reg.e0)]
+    m_sd = float(np.std((reg.pts - reg.opp_pts).to_numpy(float) - np.array(d_e0))) or 1.0
+    res_v = {"W": 1.0, "T": 0.5, "L": 0.0}
+    rows = []
+    for (m, tid, d, r) in zip(reg.mp, reg.team_id, d_e0, reg.result):
+        p = probs.get((int(m), int(tid)))
+        approx = p is None
+        if approx:
+            p = 0.5 * (1 + math.erf(d / (m_sd * math.sqrt(2))))
+        rows.append((int(tid), p, res_v[r], approx))
+    # the league's typical team swing (median team SD, so one team that stopped managing can't skew it): 1.0x = typical
+    t_sd = [float(x.std()) for _, x in resid.groupby(reg.team_id) if len(x) > 2]
+    lg_sd = float(np.median(t_sd)) if t_sd else lg_sd
+    out = []
+    for tid, g in reg.groupby("team_id"):
+        mine = [x for x in rows if x[0] == int(tid)]
+        dog = [x for x in mine if x[1] < 0.45]
+        fav = [x for x in mine if x[1] > 0.55]
+        r_t = resid[reg.team_id == tid]
+        out.append({"team_id": int(tid), "weeks": len(mine),
+                    "boom": round(float(r_t.std()) / lg_sd, 2) if len(r_t) > 2 and lg_sd else None,
+                    "sd": round(float(r_t.std()), 1) if len(r_t) > 2 else None,
+                    "pts_sd": round(float(g.pts.std()), 1) if len(g) > 2 else None,
+                    "dog_n": len(dog), "dog_w": sum(x[2] for x in dog), "dog_x": round(sum(x[1] for x in dog), 2),
+                    "fav_n": len(fav), "fav_w": sum(x[2] for x in fav), "fav_x": round(sum(x[1] for x in fav), 2),
+                    "wins": sum(x[2] for x in mine), "x_wins": round(sum(x[1] for x in mine), 2),
+                    "vs_odds": round(sum(x[2] - x[1] for x in mine), 2)})
+    return {"league_sd": round(lg_sd, 1), "games": len(rows), "approx": sum(x[3] for x in rows),
+            "teams": sorted(out, key=lambda r: -(r["boom"] or 0))}
+
+
 def write_ranks(built):
     """site/data/ranks.json: every finished team-season and team-week with step points and percentiles
     (History > Luck & skill ranks), three ways: regular season, with playoffs, playoffs only."""
@@ -705,6 +774,7 @@ def main():
             "weeks": w[week_cols].to_dict("records"),
             "schedule_swap": swap,
             "players_expected": players.to_dict("records") if len(players) else [],
+            "variance": _safe(season_variance, s, w, t),
         })
 
     season_df = pd.concat([b[2] for b in built.values()])

@@ -184,6 +184,43 @@ window.Legacy = {
     },
 
     // ---------- Coaching
+    get varRows() {
+      const V = this.S?.variance;
+      if (!V) return [];
+      const name = Object.fromEntries((this.S.teams || []).map((t) => [t.team_id, t.name]));
+      return V.teams.filter((t) => t.boom != null).map((t) => ({ ...t, name: name[t.team_id] || '' }));
+    },
+    varFor(teamId) { return this.varRows.find((t) => t.team_id === teamId) || null; },
+    varLine(v) {
+      if (!v) return '';
+      const sw = v.boom >= 1.15 ? 'swingier than most' : v.boom <= 0.85 ? 'steadier than most' : 'about average swings';
+      return `Boom/bust ${v.boom.toFixed(2)}× league (${sw}) · ${fmt.signed(v.vs_odds, 1)} wins vs pregame odds`;
+    },
+    varChart() {
+      void this.themeTick;
+      const T = this.varRows;
+      if (!T.length) return null;
+      const xs = T.map((t) => t.boom), ys = T.map((t) => t.vs_odds);
+      const xlo = Math.min(0.5, Math.floor(Math.min(...xs) * 10) / 10 - 0.1), xhi = Math.max(1.5, Math.ceil(Math.max(...xs) * 10) / 10 + 0.1);
+      const ym = Math.max(1.5, Math.ceil(Math.max(...ys.map(Math.abs)) * 2) / 2 + 0.5);
+      return {
+        option: {
+          ...base(), grid: { ...base().grid, top: 16, right: 20, bottom: 30, left: 8 },
+          tooltip: { ...base().tooltip, trigger: 'item', formatter: (p) => { const t = T[p.dataIndex];
+            return `<b>${esc(t.name)}</b>` + tipRow('Boom/bust', t.boom.toFixed(2) + '×') + tipRow('Weekly swing', '±' + fmt.n(t.sd) + ' pts')
+              + tipRow('As underdog', `${t.dog_w}–${t.dog_n - t.dog_w} (exp. ${t.dog_x.toFixed(1)} W)`)
+              + tipRow('As favorite', `${t.fav_w}–${t.fav_n - t.fav_w} (exp. ${t.fav_x.toFixed(1)} W)`)
+              + tipRow('Wins vs odds', fmt.signed(t.vs_odds, 1)); } },
+          xAxis: axis({ type: 'value', min: xlo, max: xhi, name: 'Boom/bust (× league)', nameLocation: 'middle', nameGap: 22, nameTextStyle: { color: TOK('--muted'), fontSize: 11 } }),
+          yAxis: axis({ type: 'value', min: -ym, max: ym, name: 'Wins vs odds', nameTextStyle: { color: TOK('--muted'), fontSize: 11 } }),
+          series: [{ type: 'scatter', symbolSize: 28, data: T.map((t) => ({ value: [t.boom, t.vs_odds], symbol: `image://${this.logoOf(t.team_id)}` })),
+            markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: TOK('--axis'), type: 'dashed' },
+              data: [{ xAxis: 1 }, { yAxis: 0 }] } }],
+        },
+        table: { cols: [{ label: 'Team' }, { label: 'Boom/bust', num: 1 }, { label: 'Underdog W (exp.)', num: 1 }, { label: 'Favorite W (exp.)', num: 1 }, { label: 'Wins vs odds', num: 1 }],
+                 rows: T.map((t) => [t.name, t.boom.toFixed(2) + '×', `${t.dog_w}/${t.dog_n} (${t.dog_x.toFixed(1)})`, `${t.fav_w}/${t.fav_n} (${t.fav_x.toFixed(1)})`, fmt.signed(t.vs_odds, 1)]) },
+      };
+    },
     effChart() {
       void this.themeTick;
       const T = [...(this.S?.teams || [])].filter((t) => t.efficiency != null).sort((a, b) => a.efficiency - b.efficiency);
