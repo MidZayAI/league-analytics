@@ -102,6 +102,49 @@ window.Legacy = {
                  rows: [...T].sort((a, b) => b.luck - a.luck).map((t) => [t.name, fmt.rec(t), fmt.n(t.exp_w, 1), fmt.signed(t.luck), t.bad_beats, t.lucky_wins]) },
       };
     },
+    get oppSplitRows() {
+      const W = (this.S?.weeks || []).filter((w) => !w.playoff && w.result && w.opp_id != null);
+      const at = {}, wk = {};
+      W.forEach((w) => { at[`${w.mp}-${w.team_id}`] = w; (wk[w.mp] = wk[w.mp] || []).push(w); });
+      const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
+      const avg = {};
+      Object.entries(wk).forEach(([mp, ws]) => { const e = ws.filter((w) => w.e0 > 0);
+        avg[mp] = { pts: mean(ws.map((w) => w.pts)), e0: e.length === ws.length ? mean(e.map((w) => w.e0)) : null }; });
+      const by = {};
+      W.forEach((w) => {
+        const o = at[`${w.mp}-${w.opp_id}`], a = avg[w.mp];
+        if (!o || !a || a.e0 == null || !(o.e0 > 0)) return;
+        const b = (by[w.team_id] = by[w.team_id] || { n: 0, tot: 0, str: 0 });
+        const tot = o.pts - a.pts, str = o.e0 - a.e0;
+        b.n += 1; b.tot += tot; b.str += str;
+      });
+      const name = Object.fromEntries((this.S?.teams || []).map((t) => [t.team_id, t.name]));
+      return Object.entries(by).map(([id, b]) => ({ team_id: +id, name: name[id] || '', weeks: b.n,
+        total: b.tot / b.n, strength: b.str / b.n, luck: (b.tot - b.str) / b.n }));
+    },
+    oppSplitChart() {
+      void this.themeTick;
+      const D = [...this.oppSplitRows].sort((a, b) => a.total - b.total);
+      if (!D.length) return null;
+      const bar = (key, color) => ({ type: 'bar', stack: 'opp', name: key === 'strength' ? 'Roster strength' : 'Their luck', barWidth: 14,
+        data: D.map((t) => t[key]), itemStyle: { color } });
+      return {
+        option: {
+          ...base(), grid: { ...base().grid, top: 30, left: 8, right: 24 },
+          legend: { top: 0, left: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: TOK('--ink2'), fontSize: 11 } },
+          tooltip: { ...base().tooltip, trigger: 'axis', axisPointer: { type: 'shadow', axis: 'y', shadowStyle: { color: 'rgba(128,128,128,.08)' } },
+            formatter: (ps) => { const t = D[ps[0].dataIndex];
+              return `<b>${esc(t.name)}</b>` + tipRow('Opponents vs avg', fmt.signed(t.total, 0) + ' pts/wk') + tipRow('Roster strength', fmt.signed(t.strength, 0))
+                + tipRow('Their luck', fmt.signed(t.luck, 0)) + tipRow('Weeks', t.weeks); } },
+          xAxis: axis({ type: 'value', axisLabel: { color: TOK('--muted'), fontSize: 11, formatter: (v) => fmt.signed(v, 0) } }),
+          yAxis: catAxis(D.map((t) => t.name), { axisLine: { show: false }, axisLabel: { color: TOK('--ink2'), fontSize: 12 } }),
+          series: [bar('strength', TOK('--s1')), bar('luck', TOK('--s2')),
+            { type: 'scatter', name: 'Total', symbol: 'diamond', symbolSize: 10, data: D.map((t, i) => [t.total, i]), itemStyle: { color: TOK('--ink') }, z: 5 }],
+        },
+        table: { cols: [{ label: 'Team' }, { label: 'Opponents vs avg, per week', num: 1 }, { label: 'Roster strength', num: 1 }, { label: 'Their luck', num: 1 }],
+                 rows: [...D].reverse().map((t) => [t.name, fmt.signed(t.total, 0), fmt.signed(t.strength, 0), fmt.signed(t.luck, 0)]) },
+      };
+    },
     paChart() {
       void this.themeTick;
       const T = (this.S?.teams || []).map((t) => ({ ...t, pa_pg: t.pa_vs_avg / Math.max(1, t.w + t.l + t.t) }));
