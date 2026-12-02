@@ -67,6 +67,8 @@
   .ex-pick { font-size: 11px; color: var(--muted); background: var(--wash); border-radius: 6px; padding: 1px 4px; max-width: 120px; }
   .ex-x { font-size: 13px; line-height: 1; color: var(--muted); padding: 0 3px; }
   .ex-x:hover { color: var(--bad); }
+  .ex-cb { width: 18px; height: 18px; flex-shrink: 0; border-radius: 5px; border: 1.5px solid var(--muted); color: #fff; font-size: 11px; font-weight: 800; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+  .ex-cb:disabled { opacity: .3; cursor: not-allowed; }
   /* never let a stray marker widen the page (clip keeps sticky headers working, unlike hidden) */
   html, body { overflow-x: clip; }
   .league-tbl td, .league-tbl th { padding-top: 10px; padding-bottom: 10px; }
@@ -3402,7 +3404,61 @@
             <button :class="exPctMode === 'season' && 'active'" @click="exPctMode = 'season'">Within season</button>
           </div>
         </div>
-        <div class="text-[12.5px] text-muted" x-text="`${exRows.length} team-seasons · big number = value, small = percentile (${exPctMode === 'all' ? 'vs every finished team-season' : 'within that season'}). Blue good / red bad; violet = style. Tap a column name to sort; ▾ to swap it.`"></div>
+        <!-- compare tray + panel -->
+        <div class="card !py-2.5 flex flex-wrap items-center gap-2" x-show="exCmp.length">
+          <span class="text-[12.5px] font-semibold text-ink2">Compare</span>
+          <template x-for="(r, i) in exCmpRows" :key="exId(r)">
+            <button class="week-chip !py-1 !pl-1.5" @click="exToggleCmp(r)" :aria-label="'Remove ' + r.name">
+              <span class="w-2.5 h-2.5 rounded-full" :style="`background:${exCmpColor(i)}`"></span>
+              <span x-text="r.name + ' ' + fmt.seasonLabel(r.season)"></span><span class="text-muted">×</span>
+            </button>
+          </template>
+          <span class="text-[12px] text-muted" x-show="exCmp.length < 2">Tick one more team to compare</span>
+          <span class="text-[12px] text-muted" x-show="exCmp.length === 2">You can add one more</span>
+          <button class="text-[12.5px] text-muted hover:text-ink ml-auto" @click="exCmp = []">Clear</button>
+        </div>
+        <div class="card space-y-4" x-show="exCmpRows.length >= 2" x-transition.opacity>
+          <div class="grid gap-3" :class="exCmpRows.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
+            <template x-for="(r, i) in exCmpRows" :key="exId(r)">
+              <a :href="teamHref(r.owner_id)" class="flex items-center gap-3 rounded-xl p-2.5 min-w-0" :style="`border-left: 4px solid ${exCmpColor(i)}; background: var(--wash)`">
+                <img class="logo w-10 h-10 shrink-0" :src="r.logo || silhouette" alt="" @error="$el.src = silhouette">
+                <span class="min-w-0">
+                  <span class="block font-bold text-[14.5px] truncate" x-text="r.name"></span>
+                  <span class="block text-[12px] text-ink2 truncate" x-text="fmt.seasonLabel(r.season) + ' · ' + exRecord(r) + ' · ' + r.finish + (r.complete ? '' : ' (in progress)')"></span>
+                  <span class="block text-[11px] truncate" style="color: var(--s7)" x-text="r.tags.join(' · ')"></span>
+                </span>
+              </a>
+            </template>
+          </div>
+          <div class="text-[12px] text-muted" x-text="`Bars = percentile ${exPctMode === 'all' ? 'vs every finished team-season' : 'within that season'}; longer is better (or luckier). Bold = best of the group shown. Style bars mean “more”, not better.`"></div>
+          <div class="grid gap-x-8 gap-y-5 lg:grid-cols-2">
+            <template x-for="G in exCmpGroups" :key="G.g">
+              <div class="min-w-0" x-show="G.stats.length">
+                <div class="flex items-baseline justify-between gap-3 border-b pb-1.5 mb-2" style="border-color: var(--border)">
+                  <div class="label" x-text="G.g"></div>
+                  <div class="text-[12px] font-semibold text-ink2 text-right" x-text="G.edge"></div>
+                </div>
+                <template x-for="s in G.stats" :key="s.key">
+                  <div class="py-1.5">
+                    <div class="text-[12.5px] font-semibold mb-1 flex items-center gap-1"><span x-text="s.label"></span>
+                      <span class="info-wrap" x-data="{ o: false }" x-show="s.info"><button class="info !w-4 !h-4 !text-[10px]" @click.stop="o = !o" @click.outside="o = false" :aria-label="'About ' + s.label">i</button><span class="pop" x-show="o" x-text="s.info"></span></span>
+                    </div>
+                    <template x-for="(r, i) in exCmpRows" :key="exId(r)">
+                      <div class="flex items-center gap-2 h-[22px]">
+                        <div class="flex-1 h-2 rounded-full overflow-hidden" style="background: var(--wash)">
+                          <div class="h-full rounded-full" :style="`width:${Math.max(2, Math.round((exP(r, s.key) ?? 0) * 100))}%; background:${exCmpColor(i)}; opacity:${exP(r, s.key) == null ? 0 : 1}`"></div>
+                        </div>
+                        <div class="w-[74px] text-right text-[13px] tabular-nums whitespace-nowrap" :class="exCmpBest(s.key).includes(i) ? 'font-extrabold' : 'text-ink2'" x-text="exFmt(s.key, r.v[s.key])"></div>
+                        <div class="w-9 text-right text-[11px] text-muted tabular-nums" x-text="exPctTxt(exP(r, s.key))"></div>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+        </div>
+        <div class="text-[12.5px] text-muted" x-text="`${exRows.length} team-seasons · ☐ tick up to 3 to compare · big number = value, small = percentile (${exPctMode === 'all' ? 'vs every finished team-season' : 'within that season'}). Blue good / red bad; violet = style. Tap a column name to sort; ▾ to swap it.`"></div>
         <div class="card !p-0 overflow-auto max-h-[78vh]">
           <table class="tbl ex-tbl w-full">
             <thead>
@@ -3440,7 +3496,12 @@
             <tbody>
               <template x-for="(r, i) in exRows" :key="r.season + '-' + r.team_id">
                 <tr :class="r.inactive && 'opacity-60'">
-                  <td class="ex-sticky !pl-3">
+                  <td class="ex-sticky !pl-2">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                    <button class="ex-cb" :class="exIsCmp(r) && 'on'" :style="exIsCmp(r) ? `background:${exCmpColor(exCmp.indexOf(exId(r)))};border-color:transparent` : ''"
+                            :disabled="!exIsCmp(r) && exCmp.length >= 3" @click="exToggleCmp(r)"
+                            :aria-label="(exIsCmp(r) ? 'Remove ' : 'Compare ') + r.name + ' ' + fmt.seasonLabel(r.season)" :aria-pressed="exIsCmp(r)"
+                            :title="!exIsCmp(r) && exCmp.length >= 3 ? 'Compare holds 3 teams' : 'Compare'"><span x-show="exIsCmp(r)">✓</span></button>
                     <a :href="teamHref(r.owner_id)" class="flex items-center gap-2.5 min-w-0">
                       <span class="text-[12px] text-muted w-5 shrink-0 text-right" x-text="i + 1"></span>
                       <img class="logo w-8 h-8 shrink-0" :src="r.logo || silhouette" alt="" loading="lazy" @error="$el.src = silhouette">
@@ -3451,6 +3512,7 @@
                         <span class="block text-[11px] truncate" style="color: var(--s7)" x-text="r.tags.join(' · ')"></span>
                       </span>
                     </a>
+                    </div>
                   </td>
                   <td class="whitespace-nowrap text-[13px] hidden sm:table-cell"><div x-text="exRecord(r)"></div><div class="text-[11.5px] text-muted" x-text="r.finish + (r.complete ? '' : ' · in progress')"></div></td>
                   <template x-for="(k, j) in exCols" :key="k + j">
@@ -3909,7 +3971,7 @@
 <script src="js/trades.js?v=132e71c8a2"></script>
 <script src="js/draft.js?v=388b2440a5"></script>
 <script src="js/swings.js?v=aacc78b8f1"></script>
-<script src="js/explorer.js?v=b91861ccc7"></script>
+<script src="js/explorer.js?v=41ed895c25"></script>
 <script src="js/power.js?v=f25b32cce9"></script>
 <script src="js/app.js?v=0821f93762"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>

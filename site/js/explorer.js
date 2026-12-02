@@ -76,4 +76,47 @@ window.Explorer = {
     return this.rkCell(p);
   },
   exRecord(r) { return `${r.w}-${r.l}${r.t ? '-' + r.t : ''}`; },
+
+  // ---- compare: tick up to 3 team-seasons, see every stat side by side ----
+  exCmp: [],
+  exId(r) { return r.season + '-' + r.team_id; },
+  exIsCmp(r) { return this.exCmp.includes(this.exId(r)); },
+  exToggleCmp(r) {
+    const id = this.exId(r);
+    if (this.exCmp.includes(id)) this.exCmp = this.exCmp.filter((x) => x !== id);
+    else if (this.exCmp.length < 3) this.exCmp = [...this.exCmp, id];
+  },
+  get exCmpRows() {
+    const by = Object.fromEntries((this.exData?.rows || []).map((r) => [this.exId(r), r]));
+    return this.exCmp.map((id) => by[id]).filter(Boolean);
+  },
+  exCmpColor(i) { return ['var(--s1)', 'var(--s2)', 'var(--s3)'][i] || 'var(--muted)'; },
+  // indexes of the best team(s) on a stat; style stats have no "best"
+  exCmpBest(k) {
+    if (this.exStat(k).kind === 'style') return [];
+    const ps = this.exCmpRows.map((r) => this.exP(r, k));
+    const ok = ps.filter((p) => p != null);
+    if (ok.length < 2) return [];
+    const top = Math.max(...ok);
+    if (ok.every((p) => p === top)) return [];
+    return ps.map((p, i) => (p === top ? i : -1)).filter((i) => i >= 0);
+  },
+  // per group: every stat with at least one value, plus who leads how many
+  get exCmpGroups() {
+    const R = this.exCmpRows;
+    return EX_GROUPS.map((g) => {
+      const stats = this.exStatsIn(g).filter((s) => R.some((r) => r.v[s.key] != null));
+      const wins = R.map(() => 0);
+      stats.forEach((s) => { const b = this.exCmpBest(s.key); if (b.length === 1) wins[b[0]]++; });
+      let edge;
+      if (g === 'Style') edge = 'How they play, not better or worse';
+      else {
+        const n = stats.filter((s) => this.exCmpBest(s.key).length === 1).length;
+        const max = Math.max(...wins), lead = wins.indexOf(max);
+        edge = !n ? 'Even' : wins.filter((w) => w === max).length > 1 ? `Split · ${wins.join('–')} of ${n}`
+          : `${R[lead].name} ${fmt.seasonLabel(R[lead].season)} ${g === 'Luck' ? 'luckier' : 'ahead'} on ${max} of ${n}`;
+      }
+      return { g, stats, wins, edge };
+    });
+  },
 };
