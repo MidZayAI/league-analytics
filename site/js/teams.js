@@ -43,6 +43,69 @@ window.Teams = {
   teamHref(ownerId) { return `#/team/${encodeURIComponent(ownerId)}`; },
 
   get T() { return this.S?.teams.find((t) => t.owner_id === this.teamOwner); },
+  // ---- report card: the new stats as grades (skill), luck words (luck) and style words, vs every team-season on record
+  get eloPool() {
+    const E = this.history?.elo;
+    if (!E) return { pool: [], at: {} };
+    const at = {}, cur = this.meta?.current_season;
+    Object.entries(E.series || {}).forEach(([o, pts]) => (pts || []).forEach((p) => {
+      if (!p || p[1] == null) return;
+      const s = E.steps[p[0]]?.[0];
+      if (s != null) (at[o] = at[o] || {})[s] = p[1];
+    }));
+    const pool = [];
+    Object.values(at).forEach((by) => Object.entries(by).forEach(([s, v]) => { if (+s !== cur) pool.push(v); }));
+    return { pool: pool.sort((a, b) => a - b), at };
+  },
+  get reportCard() {
+    const H = this.history, o = this.teamOwner, s = this.season;
+    const row = (H?.team_stats || []).find((r) => r.season === s && r.owner_id === o);
+    if (!row) return null;
+    const P = H.pools || {};
+    const live = !this.S?.complete;
+    const unit = 'team-seasons';
+    const G = (key, label, v, pool, txt, href, info, hi = true) => {
+      const p = grade.pct(pool, v, hi);
+      return p == null ? null : { key, kind: 'grade', label, p, g: grade.of(p), txt, href, info, sub: `beats ${Math.round(p * 100)}% of ${unit}` };
+    };
+    const tiles = [
+      G('process', 'Process', row.process, P.process, `${fmt.signed(row.process, 2)} pts/game vs projections`, '#/league/deep/coach', this.glossary.process),
+      G('results', 'Coaching', row.results, P.results, `${fmt.pct(row.results)} of the best lineup`, '#/league/deep/coach', 'Coaching Rating: points scored ÷ the best lineup possible from the same roster under the cap (hindsight).'),
+      G('depth', 'Depth', row.depth_drop, P.depth_drop, row.depth_drop == null ? '' : `${fmt.signed(row.depth_drop * 100, 0)}% per cap game when short-handed`, '#/league/deep/variance', this.glossary.depth),
+    ];
+    const ep = this.eloPool, ev = ep.at[o]?.[s];
+    if (ev != null) tiles.push(G('elo', 'Elo', ev, ep.pool, `${Math.round(ev)} rating${live ? ' now' : ' at season end'}`, '#/history', this.glossary.elo));
+    const T = this.tendData?.seasons, me = T?.[s]?.[o];
+    if (me?.react_n >= 3) {
+      const pool = Object.entries(T).filter(([ss]) => +ss !== this.meta?.current_season).flatMap(([, x]) => Object.values(x).filter((y) => y.react_n >= 3).map((y) => y.react_fast)).sort((a, b) => a - b);
+      tiles.push(G('react', 'Injury response', me.react_fast, pool, `added someone within 3 days ${fmt.pct(me.react_fast, 0)} of the time`, null, this.glossary.tend));
+    }
+    const luck = [];
+    const L = (key, label, v, pool, txt, href, info) => {
+      const p = grade.pct(pool, v);
+      if (p == null) return;
+      const lv = this.luckVerdict(p);
+      luck.push({ key, kind: 'luck', label, p, word: lv.word, color: lv.color, txt, href, info, sub: `luckier than ${Math.round(p * 100)}% of ${unit}` });
+    };
+    L('vs_odds', 'Results vs the odds', row.vs_odds, P.vs_odds, row.vs_odds_total == null ? '' : `${fmt.signed(row.vs_odds_total, 1)} wins vs pregame odds`, '#/league/deep/variance', this.glossary.variance);
+    L('opp_luck', 'Opponents’ luck', row.opp_luck, P.opp_luck, row.opp_luck == null ? '' : `opponents ran ${row.opp_luck >= 0 ? 'cold' : 'hot'} by ${fmt.n(Math.abs(row.opp_luck))} pts/wk`, '#/league/luck', this.glossary.oppSplit);
+    const style = [];
+    const S_ = (label, v, pool, hiWord, loWord, txt) => {
+      const p = grade.pct(pool, v);
+      if (p == null) return;
+      style.push({ label, p, word: p >= 0.75 ? hiWord : p <= 0.25 ? loWord : 'Typical', txt, sub: `more than ${Math.round(p * 100)}% of ${unit}` });
+    };
+    S_('Swings', row.boom, P.boom, 'Boom-or-bust', 'Steady', row.boom == null ? '' : `${fmt.n(row.boom, 2)}× a typical team`);
+    S_('Top-2 share', row.top2, P.top2, 'Star-heavy', 'Balanced', row.top2 == null ? '' : `${fmt.pct(row.top2, 0)} of points from 2 players`);
+    S_('Schedule', row.opp_str, P.opp_str, 'Tough rosters faced', 'Soft rosters faced', row.opp_str == null ? '' : `opponents ${fmt.signed(row.opp_str, 0)} pts/wk vs avg pregame`);
+    if (me) {
+      const pool = Object.entries(T).filter(([ss]) => +ss !== this.meta?.current_season).flatMap(([, x]) => Object.values(x).map((y) => y.adds_pw)).sort((a, b) => a - b);
+      S_('Waiver activity', me.adds_pw, pool, 'Heavy streamer', 'Sets and forgets', `${fmt.n(me.adds_pw, 1)} adds a week`);
+    }
+    const g = tiles.filter(Boolean);
+    const gpa = g.length ? g.reduce((a, t) => a + t.p, 0) / g.length : null;
+    return { tiles: g, luck, style, overall: gpa == null ? null : grade.of(gpa), overallP: gpa, live, weeks: row.weeks };
+  },
   tendData: null, tendAll: false,
   async loadTend() {
     if (!this.tendData) this.tendData = await fetch('data/tendencies.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);

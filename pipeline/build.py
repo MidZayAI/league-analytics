@@ -341,6 +341,62 @@ def season_depth(s, w, t):
     return {"teams": sorted(out, key=lambda r: -r["top2_share"])}
 
 
+POOL_KEYS = ("process", "results", "depth_drop", "vs_odds", "opp_luck", "opp_str", "boom", "top2")
+
+
+def team_stats(s, w, rows, var, dep, complete):
+    """Team page report card: one row per team-season with the new graded stats (per week where it's a count),
+    plus whether it belongs in the all-time pools (complete season, team still managing)."""
+    reg = w[(~w.playoff) & w.result.isin(["W", "L", "T"])]
+    if reg.empty:
+        return []
+    bad = reg.assign(u=reg.unused_games.fillna(reg.cap.fillna(0) - reg.gp.fillna(0)))
+    bad = bad[bad.u >= INACTIVE_UNUSED].groupby("team_id").size()
+    inactive = {int(t) for t, n in bad.items() if n >= INACTIVE_WEEKS}
+    at = {(int(m), int(t)): r for m, t, r in zip(reg.mp, reg.team_id, reg.to_dict("records"))}
+    avg = {}
+    for mp, g in reg.groupby("mp"):
+        e = g.e0[g.e0 > 0]
+        avg[int(mp)] = (float(g.pts.mean()), float(e.mean()) if len(e) == len(g) else None)
+    V = {r["team_id"]: r for r in (var or {}).get("teams", [])}
+    D = {r["team_id"]: r for r in (dep or {}).get("teams", [])}
+    eff = dict(zip(rows.team_id.astype(int), rows.efficiency))
+    owner = dict(zip(rows.team_id.astype(int), rows.owner_id))
+    out = []
+    for tid, g in reg.groupby("team_id"):
+        tid = int(tid)
+        lg = g[g.lineup2.notna() & (g.gp > 0)]
+        luck, stren = [], []
+        for mp, opp in zip(g.mp, g.opp_id):
+            if not _ok(opp):
+                continue
+            o, a = at.get((int(mp), int(opp))), avg.get(int(mp))
+            if o is None or a is None or a[1] is None or not (o.get("e0") or 0) > 0:
+                continue
+            stren.append(o["e0"] - a[1])
+            luck.append((o["pts"] - a[0]) - (o["e0"] - a[1]))
+        v, d = V.get(tid) or {}, D.get(tid) or {}
+        n = len(g)
+        out.append({
+            "season": s, "team_id": tid, "owner_id": owner.get(tid), "weeks": n,
+            "pool": bool(complete) and tid not in inactive,
+            "process": round(float(lg.lineup2.sum() / lg.gp.sum()), 3) if len(lg) and lg.gp.sum() else None,
+            "results": round(float(eff[tid]), 4) if _ok(eff.get(tid)) else None,
+            "depth_drop": d.get("drop"),
+            "vs_odds": round(v["vs_odds"] / v["weeks"], 4) if v.get("weeks") else None,
+            "vs_odds_total": v.get("vs_odds"),
+            # opponents' luck from your side: + = they ran cold (good for you)
+            "opp_luck": round(-float(np.mean(luck)), 1) if luck else None,
+            "opp_str": round(float(np.mean(stren)), 1) if stren else None,
+            "boom": v.get("boom"), "top2": d.get("top2_share"),
+        })
+    return out
+
+
+def _pools(rows):
+    return {k: sorted(r[k] for r in rows if r["pool"] and _ok(r.get(k))) for k in POOL_KEYS}
+
+
 def _pregame_probs():
     bt = SITE_DATA / "backtest.json"
     if not bt.exists():
@@ -844,11 +900,13 @@ def main():
     except Exception as e:
         print(f"ranks skipped: {e}")
 
+    stat_rows = []
     for s, (t, w, rows, coach, caps, swap, exp_players) in built.items():
         rows = rows.assign(owner_name=rows.owner_id.map(names), logo=rows.logo.map(logos.localize))
         w = w.reindex(columns=list(dict.fromkeys(list(w.columns) + week_cols)))
         rows = rows.reindex(columns=list(dict.fromkeys(list(rows.columns) + team_cols)))
         players = exp_players[exp_players.games >= 3] if len(exp_players) else exp_players
+        var, dep = _safe(season_variance, s, w, t), _safe(season_depth, s, w, t)
         write(f"season_{s}.json", {
             "season": s, "complete": t["complete"], "playoff_teams": t["playoff_teams"],
             "caps": caps.drop(columns=["season"]).to_dict("records"),
@@ -856,9 +914,10 @@ def main():
             "weeks": w[week_cols].to_dict("records"),
             "schedule_swap": swap,
             "players_expected": players.to_dict("records") if len(players) else [],
-            "variance": _safe(season_variance, s, w, t),
-            "depth": _safe(season_depth, s, w, t),
+            "variance": var,
+            "depth": dep,
         })
+        stat_rows += _safe(team_stats, s, w, rows, var, dep, t["complete"]) or []
 
     season_df = pd.concat([b[2] for b in built.values()])
     season_df = season_df.reindex(columns=list(dict.fromkeys(list(season_df.columns) + team_cols)))
@@ -875,6 +934,8 @@ def main():
         "h2h": franchises.head_to_head(weekly_all),
         "records": franchises.record_book(weekly_all, coach_all),
         "elo": _safe(franchises.elo, weekly_all, _pregame_probs()),
+        "team_stats": stat_rows,
+        "pools": _pools(stat_rows),
     })
 
     cur = built.get(CURRENT, built[max(built)])[0]

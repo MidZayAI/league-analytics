@@ -16,7 +16,7 @@ window.Draft = {
     const p = this.drPick(pid, tid);
     return p ? `${label}: ${p.name} #${p.overall} → #${p.rank || '–'} (${p.spots > 0 ? '+' : ''}${p.spots})` : '';
   },
-  drGradeColor(g) { return TOK({ A: '--good', B: '--ink', C: '--ink2', D: '--warn', F: '--bad' }[g[0]] || '--ink2'); },
+  drGradeColor(g) { return grade.color(g); },
   get drSteals() { return (this.DR?.picks || []).slice().sort((a, b) => b.spots - a.spots).slice(0, 5); },
   get drBusts() { return (this.DR?.picks || []).slice().sort((a, b) => a.spots - b.spots).slice(0, 5); },
   // spots gained vs the league average, stacked by round group (rounds 1-3, 4-7, 8+)

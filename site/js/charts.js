@@ -26,6 +26,25 @@ const fmt = {
   seasonLabel: (s) => `${s - 1}-${String(s).slice(2)}`,
 };
 
+// letter grades from a percentile (same cut points as pipeline/draft.py letter()): A 85+, B 60+, C 35+, D 15+
+const grade = {
+  pct(pool, v, higherBetter = true) {
+    if (v == null || !pool?.length) return null;
+    const below = pool.filter((x) => x < v).length, same = pool.filter((x) => x === v).length;
+    const p = (below + 0.5 * same) / pool.length;
+    return higherBetter ? p : 1 - p;
+  },
+  of(p) {
+    if (p == null) return null;
+    for (const [cut, g, hi] of [[0.85, 'A', 1], [0.6, 'B', 0.85], [0.35, 'C', 0.6], [0.15, 'D', 0.35]]) {
+      if (p >= cut) { const third = (hi - cut) / 3;
+        return g + (g === 'A' ? (p >= 0.95 ? '+' : p < cut + third ? '-' : '') : p >= hi - third ? '+' : p < cut + third ? '-' : ''); }
+    }
+    return 'F';
+  },
+  color(g) { return g ? TOK({ A: '--good', B: '--ink', C: '--ink2', D: '--warn', F: '--bad' }[g[0]] || '--ink2') : TOK('--muted'); },
+};
+
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 function tableHtml(spec) {
