@@ -179,6 +179,43 @@ window.Ranks = {
       ...RANK_COLS,
     ];
   },
+  get stickyRows() {
+    const S = this.ranksData?.stickiness;
+    if (!S) return [];
+    const L = { win: 'Win %', talent: 'Talent', scoring: 'Scoring (all-play)', schedule: 'Schedule luck', who: 'Who played', pickups: 'Pickups',
+      lineup: 'Lineup & cap', unused: 'Unused games', perf: 'vs projection', luck: 'Luck', decisions: 'Decisions' };
+    const verdict = (x) => (x.lo > 0.3 || (x.r >= 0.5 && x.lo > 0) ? ['Sticky', '--good'] : x.lo > 0 ? ['Some carryover', '--ink2']
+      : x.hi < 0 ? ['Flips', '--warn'] : ['Mostly noise', '--muted']);
+    return S.stats.filter((x) => x.r != null).map((x) => ({ ...x, label: L[x.key] || x.key, verdict: verdict(x)[0], vcol: verdict(x)[1] }))
+      .sort((a, b) => b.r - a.r);
+  },
+  stickyChart() {
+    void this.themeTick;
+    const R = [...this.stickyRows].reverse();
+    if (!R.length) return null;
+    return {
+      option: {
+        ...base(), grid: { ...base().grid, top: 8, left: 8, right: 24, bottom: 24 },
+        tooltip: { ...base().tooltip, trigger: 'item', formatter: (p) => { const x = R[p.dataIndex];
+          return `<b>${esc(x.label)}</b>` + tipRow('r', fmt.signed(x.r, 2)) + tipRow('90% range', `${fmt.signed(x.lo, 2)} to ${fmt.signed(x.hi, 2)}`)
+            + tipRow('Season pairs', x.n) + tipRow('', x.verdict); } },
+        xAxis: axis({ type: 'value', min: -1, max: 1, interval: 0.5, axisLabel: { color: TOK('--muted'), fontSize: 11, formatter: (v) => (v > 0 ? '+' : '') + v } }),
+        yAxis: catAxis(R.map((x) => x.label), { axisLine: { show: false }, axisLabel: { color: TOK('--ink2'), fontSize: 12 } }),
+        series: [
+          { type: 'bar', barWidth: 12, data: R.map((x) => ({ value: x.r, itemStyle: { color: TOK(x.vcol === '--muted' ? '--axis' : x.vcol) } })),
+            markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: TOK('--axis') }, data: [{ xAxis: 0 }] } },
+          { type: 'custom', silent: true, z: 5, data: R.map((x, i) => [x.lo, x.hi, i]),
+            renderItem: (params, api) => { const a = api.coord([api.value(0), api.value(2)]), b = api.coord([api.value(1), api.value(2)]);
+              const st = { stroke: TOK('--ink'), lineWidth: 1.2 };
+              return { type: 'group', children: [{ type: 'line', shape: { x1: a[0], y1: a[1], x2: b[0], y2: b[1] }, style: st },
+                { type: 'line', shape: { x1: a[0], y1: a[1] - 4, x2: a[0], y2: a[1] + 4 }, style: st },
+                { type: 'line', shape: { x1: b[0], y1: b[1] - 4, x2: b[0], y2: b[1] + 4 }, style: st }] }; } },
+        ],
+      },
+      table: { cols: [{ label: 'Stat' }, { label: 'r', num: 1 }, { label: '90% range', num: 1 }, { label: 'Pairs', num: 1 }, { label: '' }],
+               rows: this.stickyRows.map((x) => [x.label, fmt.signed(x.r, 2), `${fmt.signed(x.lo, 2)} to ${fmt.signed(x.hi, 2)}`, x.n, x.verdict]) },
+    };
+  },
   rkCellText(c, r) { return c.text ? c.text(r) : `${fmt.signed(c.raw(r), 0)} pts`; },
   rkKey(r) { return `${r.season}-${r.mp || 0}-${r.team_id}`; },
   rkToggle(r) {

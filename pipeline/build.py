@@ -482,9 +482,47 @@ def write_ranks(built):
     _playoff_run(seasons, seasons_po)
     weeks_with = _rank_rows([dict(r) for r in weeks + weeks_po])
     weeks_po = _rank_rows([dict(r) for r in weeks_po])
-    write("ranks.json", {"seasons": _strip(seasons), "seasons_with": _strip(seasons_with), "seasons_po": _strip(seasons_po),
+    sticky = _safe(_stickiness, seasons)
+    write("ranks.json", {"stickiness": sticky, "seasons": _strip(seasons), "seasons_with": _strip(seasons_with), "seasons_po": _strip(seasons_po),
                          "weeks": _rank_rows(weeks), "weeks_with": weeks_with, "weeks_po": weeks_po})
     print(f"ranks: {len(seasons)} team-seasons ({len(seasons_po)} with playoff weeks), {len(weeks)} team-weeks + {len(weeks_po)} playoff weeks")
+
+
+STICKY_KEYS = ["win", "talent", "scoring", "schedule", "who", "pickups", "lineup", "unused", "perf", "luck", "decisions"]
+
+
+def _stickiness(seasons):
+    """History > Luck & skill ranks: does a stat carry over from one season to the next for the same owner?
+    Pearson r between back-to-back regular seasons (complete, still managing), on adjusted percentiles
+    (win % raw). Skill should repeat; luck shouldn't."""
+    ok = [r for r in seasons if r.get("complete") and not r.get("inactive")]
+    at = {(r["owner_id"], int(r["season"])): r for r in ok}
+
+    def val(r, k):
+        if k == "win":
+            g = r["w"] + r["l"] + r["t"]
+            return (r["w"] + 0.5 * r["t"]) / g if g else None
+        return (r.get("adj") or {}).get(k)
+    out = []
+    for k in STICKY_KEYS:
+        xs, ys = [], []
+        for (o, s), r in at.items():
+            n = at.get((o, s + 1))
+            if n is None:
+                continue
+            a, b = val(r, k), val(n, k)
+            if _ok(a) and _ok(b):
+                xs.append(float(a)); ys.append(float(b))
+        if len(xs) < 5 or np.std(xs) == 0 or np.std(ys) == 0:
+            out.append({"key": k, "n": len(xs), "r": None})
+            continue
+        r_ = float(np.corrcoef(xs, ys)[0, 1])
+        z, se = np.arctanh(max(min(r_, 0.999), -0.999)), 1 / np.sqrt(max(len(xs) - 3, 1))
+        out.append({"key": k, "n": len(xs), "r": round(r_, 3),
+                    "lo": round(float(np.tanh(z - 1.645 * se)), 3), "hi": round(float(np.tanh(z + 1.645 * se)), 3),
+                    "pairs": [[round(x, 3), round(y, 3)] for x, y in zip(xs, ys)]})
+    pairs = sorted({s for (_, s) in at if any((o, s + 1) in at for (o, _) in at)})
+    return {"stats": out, "seasons": [f"{s}" for s in pairs]}
 
 
 def _playoff_run(seasons, seasons_po):

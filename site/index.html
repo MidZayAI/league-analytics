@@ -3475,6 +3475,23 @@
         <div class="text-[12px] text-muted" x-show="rkRows.length > rkShown.length" x-text="`Showing the top ${rkShown.length} of ${rkRows.length}. Sort the other way or filter to see the rest.`"></div>
       </div>
       </template>
+
+      <!-- year-to-year stickiness -->
+      <div class="card" x-data="{ tv: false }" x-show="stickyRows.length">
+        <div class="flex items-start justify-between gap-3 mb-2">
+          <div><h3 class="flex items-center gap-2">Skill or luck? Year to year
+            <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How stickiness is measured">i</button><span class="pop" x-show="o" x-text="glossary.sticky"></span></span></h3>
+            <div class="sub" x-text="`Does the same owner rank the same way the next season? Higher = it carries over (skill or habit); near 0 = it resets (luck). ${ranksData?.stickiness?.stats?.[0]?.n || ''} back-to-back season pairs; whiskers = 90% range.`"></div></div>
+          <button class="btn-ghost shrink-0" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+        </div>
+        <div x-show="!tv" class="chart h-80" x-chart="stickyChart()"></div>
+        <div x-show="tv" x-html="stickyRows.length ? tableHtml(stickyChart()) : ''"></div>
+        <div class="flex flex-wrap gap-1.5 mt-2">
+          <template x-for="x in stickyRows" :key="x.key">
+            <span class="chip" :style="`color: var(${x.vcol})`" x-text="`${x.label}: ${x.verdict}`"></span>
+          </template>
+        </div>
+      </div>
     </section>
 
     <!-- ============ HISTORY ============ -->
@@ -3655,12 +3672,12 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=fa72ac853e"></script>
-<script src="js/core.js?v=b8ac42819f"></script>
+<script src="js/core.js?v=d314618ee3"></script>
 <script src="js/legacy.js?v=3f6dece7c6"></script>
 <script src="js/matchups.js?v=9fd7a1b1b2"></script>
 <script src="js/teams.js?v=ef9eed6ab4"></script>
 <script src="js/league.js?v=6a0a3b75f0"></script>
-<script src="js/history.js?v=8a18d496d0"></script>
+<script src="js/history.js?v=1ce19dee5d"></script>
 <script src="js/odds.js?v=e59d209d77"></script>
 <script src="js/injuries.js?v=2adf4039ca"></script>
 <script src="js/waivers.js?v=d59837df2f"></script>
