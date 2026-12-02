@@ -177,4 +177,9 @@ window.Explorer = {
       return { g, stats, wins, edge };
     });
   },
+  // desktop: Results + Skill | Luck + Style; empty groups dropped
+  get exCmpHalves() {
+    const G = this.exCmpGroups.filter((x) => x.stats.length);
+    return [G.filter((x) => ['Results', 'Skill'].includes(x.g)), G.filter((x) => ['Luck', 'Style'].includes(x.g))].filter((h) => h.length);
+  },
 };

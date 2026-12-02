@@ -69,6 +69,16 @@
   .ex-x:hover { color: var(--bad); }
   .ex-cb { width: 18px; height: 18px; flex-shrink: 0; border-radius: 5px; border: 1.5px solid var(--muted); color: #fff; font-size: 11px; font-weight: 800; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
   .ex-cb:disabled { opacity: .3; cursor: not-allowed; }
+  .cmp-tbl { border-collapse: separate; border-spacing: 0; max-width: 640px; margin: 0 auto; }
+  .cmp-tbl th { padding: 4px 8px 8px; vertical-align: bottom; min-width: 96px; }
+  .cmp-tbl td { padding: 6px 10px; border-top: 1px solid var(--border); }
+  .cmp-tbl tbody tr:not(.cmp-grp):hover td.cmp-val { background: var(--wash); }
+  .cmp-tbl .cmp-grp td { border-top: none; padding: 16px 6px 6px; }
+  .cmp-tbl .cmp-lbl { text-align: right; color: var(--ink2); font-weight: 600; font-size: 13px; white-space: nowrap; width: 1%; }
+  .cmp-tbl .cmp-val { text-align: center; }
+  .cmp-tbl .cmp-lbl, .cmp-tbl thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+  .cmp-pill { display: inline-block; padding: 1px 10px; border-radius: 99px; background: color-mix(in srgb, var(--s1) 32%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--s1) 55%, transparent); color: var(--ink); font-weight: 800; }
+  @media (max-width: 640px) { .cmp-tbl .cmp-lbl { white-space: normal; min-width: 72px; font-size: 12px; } .cmp-tbl th { min-width: 0; padding: 4px 3px 8px; } .cmp-tbl td { padding: 6px 3px; } .cmp-tbl .cmp-val > span { font-size: 12.5px; } .cmp-pill { padding: 1px 7px; } }
   /* never let a stray marker widen the page (clip keeps sticky headers working, unlike hidden) */
   html, body { overflow-x: clip; }
   .league-tbl td, .league-tbl th { padding-top: 10px; padding-bottom: 10px; }
@@ -3436,30 +3446,53 @@
               </a>
             </template>
           </div>
-          <div class="text-[12px] text-muted" x-text="`Bars = percentile ${exPctMode === 'all' ? 'vs every finished team-season' : 'within that season'}; longer is better (or luckier). Bold = best of the group shown. Style bars mean “more”, not better.`"></div>
-          <div class="grid gap-x-8 gap-y-5 lg:grid-cols-2">
-            <template x-for="G in exCmpGroups" :key="G.g">
-              <div class="min-w-0" x-show="G.stats.length">
-                <div class="flex items-baseline justify-between gap-3 border-b pb-1.5 mb-2" style="border-color: var(--border)">
-                  <div class="label" x-text="G.g"></div>
-                  <div class="text-[12px] font-semibold text-ink2 text-right" x-text="G.edge"></div>
-                </div>
-                <template x-for="s in G.stats" :key="s.key">
-                  <div class="py-1.5">
-                    <div class="text-[12.5px] font-semibold mb-1 flex items-center gap-1"><span x-text="s.label"></span>
-                      <span class="info-wrap" x-data="{ o: false }" x-show="s.info"><button class="info !w-4 !h-4 !text-[10px]" @click.stop="o = !o" @click.outside="o = false" :aria-label="'About ' + s.label">i</button><span class="pop" x-show="o" x-text="s.info"></span></span>
-                    </div>
-                    <template x-for="(r, i) in exCmpRows" :key="exId(r)">
-                      <div class="flex items-center gap-2 h-[22px]">
-                        <div class="flex-1 h-2 rounded-full overflow-hidden" style="background: var(--wash)">
-                          <div class="h-full rounded-full" :style="`width:${Math.max(2, Math.round((exP(r, s.key) ?? 0) * 100))}%; background:${exCmpColor(i)}; opacity:${exP(r, s.key) == null ? 0 : 1}`"></div>
-                        </div>
-                        <div class="w-[74px] text-right text-[13px] tabular-nums whitespace-nowrap" :class="exCmpBest(s.key).includes(i) ? 'font-extrabold' : 'text-ink2'" x-text="exFmt(s.key, r.v[s.key])"></div>
-                        <div class="w-9 text-right text-[11px] text-muted tabular-nums" x-text="exPctTxt(exP(r, s.key))"></div>
-                      </div>
-                    </template>
-                  </div>
-                </template>
+          <div class="text-[12px] text-muted" x-text="`Blue pill = better of the teams shown. Small number = percentile ${exPctMode === 'all' ? 'vs every finished team-season' : 'within that season'}. Style stats have no better or worse.`"></div>
+          <div class="grid gap-x-6 gap-y-4 lg:grid-cols-2 items-start">
+            <template x-for="(half, hi) in exCmpHalves" :key="hi">
+              <div class="overflow-x-auto min-w-0">
+                <table class="cmp-tbl w-full">
+                  <thead>
+                    <tr>
+                      <th></th>
+                      <template x-for="(r, i) in exCmpRows" :key="exId(r)">
+                        <th :style="`border-bottom: 3px solid ${exCmpColor(i)}`">
+                          <div class="flex flex-col items-center gap-1">
+                            <img class="logo w-8 h-8" :src="r.logo || silhouette" alt="" @error="$el.src = silhouette">
+                            <span class="block font-bold text-[12.5px] truncate max-w-[130px]" x-text="r.name"></span>
+                            <span class="block text-[11px] text-muted font-normal" x-text="fmt.seasonLabel(r.season)"></span>
+                          </div>
+                        </th>
+                      </template>
+                    </tr>
+                  </thead>
+                  <template x-for="G in half" :key="G.g">
+                    <tbody>
+                      <tr class="cmp-grp">
+                        <td :colspan="exCmpRows.length + 1">
+                          <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-3 sticky left-1.5 max-w-[280px] sm:max-w-none">
+                            <span class="label" x-text="G.g"></span>
+                            <span class="text-[12px] font-semibold sm:text-right" :style="G.g === 'Style' ? 'color: var(--s7)' : 'color: var(--ink2)'" x-text="G.edge"></span>
+                          </div>
+                        </td>
+                      </tr>
+                      <template x-for="s in G.stats" :key="s.key">
+                        <tr>
+                          <td class="cmp-lbl">
+                            <span class="inline-flex items-center gap-1 justify-end"><span x-text="s.label"></span>
+                              <span class="info-wrap" x-data="{ o: false }" x-show="s.info"><button class="info !w-4 !h-4 !text-[10px]" @click.stop="o = !o" @click.outside="o = false" :aria-label="'About ' + s.label">i</button><span class="pop" x-show="o" x-text="s.info"></span></span>
+                            </span>
+                          </td>
+                          <template x-for="(r, i) in exCmpRows" :key="exId(r)">
+                            <td class="cmp-val">
+                              <span class="tabular-nums text-[14px]" :class="exCmpBest(s.key).includes(i) ? 'cmp-pill' : 'text-ink2'" x-text="exFmt(s.key, r.v[s.key])"></span>
+                              <div class="text-[10.5px] text-muted tabular-nums mt-0.5" x-text="exPctTxt(exP(r, s.key))"></div>
+                            </td>
+                          </template>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </template>
+                </table>
               </div>
             </template>
           </div>
@@ -3986,7 +4019,7 @@
 <script src="js/trades.js?v=132e71c8a2"></script>
 <script src="js/draft.js?v=388b2440a5"></script>
 <script src="js/swings.js?v=aacc78b8f1"></script>
-<script src="js/explorer.js?v=f402f49127"></script>
+<script src="js/explorer.js?v=6e9dcc4998"></script>
 <script src="js/power.js?v=f25b32cce9"></script>
 <script src="js/app.js?v=0821f93762"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
