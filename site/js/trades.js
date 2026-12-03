@@ -108,7 +108,7 @@ window.Trades = {
     } };
   },
   // ---------- trade offers, including the ones that never happened (offers.json)
-  trView: 'trades', ofData: null, ofSeason: 'all', ofTeam: 'all', ofOutcome: 'all', ofLabel: 'all', ofQ: '', ofLimit: 30, ofOpen: null,
+  trView: 'trades', ofWith: 'all', ofData: null, ofSeason: 'all', ofTeam: 'all', ofOutcome: 'all', ofLabel: 'all', ofQ: '', ofLimit: 30, ofOpen: null,
   OF_LABELS: ['Real offer', 'Worth a look', 'Fishing', 'Lowball', 'Insulting', 'Overpay', 'Low stakes'],
   OF_OUTCOMES: [['accepted', 'Accepted'], ['declined', 'Declined'], ['withdrawn', 'Withdrawn'], ['revised', 'Revised'], ['expired', 'Ignored'],
     ['auto', 'Players moved'], ['vetoed', 'Vetoed'], ['pending', 'Open']],
@@ -133,7 +133,7 @@ window.Trades = {
   },
   get ofList() {
     const q = this.ofQ.trim().toLowerCase();
-    return this.ofScope.filter((o) => (this.ofOutcome === 'all' || o.outcome === this.ofOutcome) && (this.ofLabel === 'all' || o.label === this.ofLabel)
+    return this.ofScope.filter((o) => (this.ofWith === 'all' || this.ofInvolves(o, this.ofWith)) && (this.ofOutcome === 'all' || o.outcome === this.ofOutcome) && (this.ofLabel === 'all' || o.label === this.ofLabel)
       && (!q || o.items.some((it) => (it.name || '').toLowerCase().includes(q))
         || [o.proposer, ...o.receivers].some((t) => this.ofName(o, t).toLowerCase().includes(q))));
   },
@@ -197,6 +197,88 @@ window.Trades = {
     return !o.hind.final && o.date && (new Date(this.ofData?.updated_at || Date.now()) - new Date(o.date + 'T12:00')) < 14 * 86400000;
   },
   ofHindColor(o) { if (this.ofTooSoon(o)) return 'var(--muted)'; return Math.abs(o.hind.net) < 1 || ['Wouldn\'t have mattered', 'About even'].includes(o.hind.verdict) ? 'var(--muted)' : (o.outcome === 'accepted') === (o.hind.net > 0) ? 'var(--good)' : 'var(--bad)'; },
+  // ---- activity (visible offers only), for the season filter; team filter ignored so everyone compares
+  get ofSeasonScope() { return (this.ofData?.offers || []).filter((o) => this.ofSeason === 'all' || o.season === +this.ofSeason); },
+  ofOwnerStats(L, owner) {
+    const own = (o, t) => this.ofOwnerOf(o, t) === owner;
+    const sent = L.filter((o) => own(o, o.proposer)), got = L.filter((o) => o.receivers.some((r) => own(o, r)));
+    const real = (A) => A.filter((o) => !o.low_stakes);
+    const answered = got.filter((o) => ['declined', 'accepted'].includes(o.outcome) && o.mins != null).map((o) => o.mins).sort((a, b) => a - b);
+    const declines = got.filter((o) => o.outcome === 'declined' && o.mins != null).map((o) => o.mins);
+    const passed = got.filter((o) => !['accepted', 'pending'].includes(o.outcome) && !this.ofTooSoon(o));
+    let hidden = 0;
+    Object.entries(this.ofData?.seasons || {}).forEach(([s, v]) => {
+      if (this.ofSeason !== 'all' && +s !== +this.ofSeason) return;
+      Object.entries(v.hidden || {}).forEach(([tid, n]) => { if (this.ofData.teams?.[s]?.[tid]?.owner_id === owner) hidden += n; });
+    });
+    const partners = {};
+    [...sent.map((o) => o.receivers[0]).map((t, i) => this.ofOwnerOf(sent[i], t)), ...got.map((o) => this.ofOwnerOf(o, o.proposer))]
+      .forEach((p) => { partners[p] = (partners[p] || 0) + 1; });
+    const top = Object.entries(partners).sort((a, b) => b[1] - a[1])[0];
+    const by = (A, f) => A.slice().sort((a, b) => f(a) - f(b))[0];
+    return {
+      owner, name: this.profile(owner).name || this.ofOwners.find((x) => x.id === owner)?.name || '',
+      sent: sent.length, got: got.length, hidden,
+      sentAcc: sent.filter((o) => o.outcome === 'accepted').length, gotAcc: got.filter((o) => o.outcome === 'accepted').length,
+      tilt: real(sent).length ? real(sent).reduce((a, o) => a + o.edge, 0) / real(sent).length : null,
+      lowball: sent.length ? sent.filter((o) => ['Fishing', 'Lowball', 'Insulting'].includes(o.label)).length / sent.length : null,
+      serious: sent.length ? Math.round(sent.reduce((a, o) => a + o.score, 0) / sent.length) : null,
+      resp: answered.length ? answered[Math.floor(answered.length / 2)] : null,
+      fastestNo: declines.length ? Math.min(...declines) : null,
+      instant: got.filter((o) => o.tags.includes('Instant no')).length,
+      partner: top ? { owner: top[0], n: top[1] } : null,
+      dodged: by(passed, (o) => o.hind.net), passedOn: by(passed, (o) => -o.hind.net),
+    };
+  },
+  ofSort: 'sent', ofSortAsc: false,
+  get ofOwnerRows() {
+    const L = this.ofSeasonScope;
+    const ids = new Set();
+    L.forEach((o) => [o.proposer, ...o.receivers].forEach((t) => ids.add(this.ofOwnerOf(o, t))));
+    const R = [...ids].filter(Boolean).map((id) => this.ofOwnerStats(L, id));
+    const k = this.ofSort, dir = this.ofSortAsc ? 1 : -1;
+    return R.sort((a, b) => ((a[k] ?? -1e9) - (b[k] ?? -1e9)) * dir || b.sent - a.sent);
+  },
+  ofSortBy(k) { if (this.ofSort === k) this.ofSortAsc = !this.ofSortAsc; else { this.ofSort = k; this.ofSortAsc = ['resp', 'fastestNo', 'tilt'].includes(k); } },
+  // partner map: rows send, columns receive
+  get ofMatrix() {
+    const L = this.ofSeasonScope, rows = this.ofOwnerRows.slice().sort((a, b) => a.name.localeCompare(b.name));
+    const cell = {};
+    L.forEach((o) => {
+      const a = this.ofOwnerOf(o, o.proposer), b = this.ofOwnerOf(o, o.receivers[0]), k = a + '|' + b;
+      cell[k] = cell[k] || { n: 0, acc: 0 };
+      cell[k].n++; if (o.outcome === 'accepted') cell[k].acc++;
+    });
+    const max = Math.max(1, ...Object.values(cell).map((c) => c.n));
+    return { owners: rows.map((r) => ({ id: r.owner, name: r.name })), cell, max };
+  },
+  ofCellStyle(c, max) {
+    void this.themeTick;
+    return c && c.n ? `background: color-mix(in srgb, var(--s1) ${Math.round(12 + 70 * c.n / max)}%, transparent)` : '';
+  },
+  ofFilterPair(a, b) { this.ofTeam = a; this.ofWith = b; this.ofQ = ''; this.ofOutcome = 'all'; this.ofLabel = 'all'; this.ofLimit = 30; document.getElementById('of-log')?.scrollIntoView({ behavior: 'smooth' }); },
+  // most-wanted: players asked for, how often, by how many teams, and whether their team ever let go
+  get ofWanted() {
+    const by = {};
+    this.ofSeasonScope.forEach((o) => o.items.filter((it) => it.to === o.proposer).forEach((it) => {
+      const w = by[it.pid] = by[it.pid] || { pid: it.pid, name: it.name, n: 0, askers: new Set(), holders: new Set(), refused: 0, acc: 0, seasons: new Set() };
+      w.n++; w.askers.add(this.ofOwnerOf(o, o.proposer)); w.holders.add(this.ofOwnerOf(o, it.from)); w.seasons.add(o.season);
+      if (o.outcome === 'accepted') w.acc++; else if (['declined', 'expired'].includes(o.outcome)) w.refused++;
+    }));
+    return Object.values(by).map((w) => ({ ...w, askers: w.askers.size, holders: [...w.holders].map((h) => this.profile(h).name || '').filter(Boolean),
+      seasons: [...w.seasons].sort() })).sort((a, b) => b.n - a.n || b.askers - a.askers).slice(0, 15);
+  },
+  // team page: this owner's trade habits, all seasons
+  get teamTradeTraits() {
+    if (!this.ofData || !this.teamOwner) return null;
+    const all = this.ofData.offers || [], cur = all.filter((o) => o.season === this.season);
+    const A = this.ofOwnerStats(all, this.teamOwner);
+    if (!A.sent && !A.got) return null;
+    const seasons = new Set(all.filter((o) => this.ofInvolves(o, this.teamOwner)).map((o) => o.season)).size;
+    return { all: A, cur: this.ofOwnerStats(cur, this.teamOwner), seasons };
+  },
+  ofOpenTeam() { this.ofTeam = this.teamOwner; this.ofSeason = 'all'; this.trView = 'offers'; this.loadOffers(); location.hash = '#/moves/trades'; },
+  ofPct(x) { return x == null ? '–' : fmt.pct(x, 0); },
   ofScoreColor(s) { return s >= 75 ? 'var(--good)' : s >= 45 ? 'var(--warn)' : 'var(--bad)'; },
 
   // ---------- every trade since 2021-22 (trade_history.json)
