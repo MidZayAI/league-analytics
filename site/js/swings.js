@@ -8,7 +8,7 @@ window.Swings = {
 
   async loadSwings() {
     if (!this.swingData) {
-      this.swingData = await fetch('data/swings.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      this.swingData = await fetch('data/swings.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
       this._swIdx = null;
     }
     const D = this.swingData;

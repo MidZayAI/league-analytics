@@ -5,11 +5,11 @@ window.Draft = {
 
   async loadDraft() {
     if (!this.draftData) {
-      this.draftData = await fetch('data/draft.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      this.draftData = await fetch('data/draft.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
     }
   },
   get DR() { return this.draftData?.seasons?.[this.season] || null; },
-  get drSrcKeys() { return [['draft', 'Drafted', TOK('--s1')], ['pickup', 'Picked up', TOK('--s2')], ['trade', 'Traded for', TOK('--s3')]]; },
+  get drSrcKeys() { return memo('drSrcKeys', [this.themeTick], () => [['draft', 'Drafted', TOK('--s1')], ['pickup', 'Picked up', TOK('--s2')], ['trade', 'Traded for', TOK('--s3')]]); },
   drName(tid) { return this.DR?.team_names?.[tid] || ''; },
   drPick(pid, tid) { return (this.DR?.picks || []).find((p) => p.player_id === pid && (tid == null || p.team_id === tid)); },
   drPickLine(label, pid, tid) {
@@ -60,8 +60,10 @@ window.Draft = {
   drCell(p) {
     void this.themeTick;
     if (!p) return '';
-    const vals = this.DR.picks.map((x) => Math.abs(x.spots));
-    const top = vals.sort((a, b) => b - a)[Math.floor(vals.length * 0.1)] || 1;
+    const top = memo('drTop', [this.DR], () => {
+      const vals = this.DR.picks.map((x) => Math.abs(x.spots)).sort((a, b) => b - a);
+      return vals[Math.floor(vals.length * 0.1)] || 1;
+    });
     const score = 0.5 + Math.max(-0.5, Math.min(0.5, p.spots / top / 2));
     const hex = rampColor(RAMPS.div[this.dark ? 'dark' : 'light'], score);
     const strength = Math.round(Math.abs(score - 0.5) * 2 * 60);

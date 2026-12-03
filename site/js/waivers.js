@@ -5,7 +5,7 @@ window.Waivers = {
   waivers: null, today: null, wvSort: 'fpg', wvPos: 'All', wvTeam: '', wvOpen: null, wvMode: 'week',
 
   async loadWaivers() {
-    const get = (f) => fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const get = (f) => fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
     [this.waivers, this.today] = await Promise.all([get('waivers.json'), get('today.json')]);
   },
   // projected FP per game for the chosen window: both weeks, this week, or next week

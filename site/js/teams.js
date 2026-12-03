@@ -16,7 +16,7 @@ window.Teams = {
   teamOwner: null, lineups: null,
 
   async loadLineups() {
-    this.lineups = await fetch('data/lineups.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    this.lineups = await fetch('data/lineups.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
   },
   // rest-of-week plan, only while that week is live and for the season being viewed
   lineupFor(teamId) {
@@ -108,7 +108,7 @@ window.Teams = {
   },
   tendData: null, tendAll: false,
   async loadTend() {
-    if (!this.tendData) this.tendData = await fetch('data/tendencies.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!this.tendData) this.tendData = await fetch('data/tendencies.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
   },
   // [key, label, format, higher-is-"more"] for the Manager tendencies card
   get tendKeys() {

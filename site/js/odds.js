@@ -4,7 +4,7 @@ window.Odds = {
   odds: null, oddsHistory: null, oddsBacktest: null, oddsSort: 'playoff', oddsAsc: false,
 
   async loadOdds() {
-    const get = (f) => fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const get = (f) => fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
     [this.odds, this.oddsHistory, this.oddsBacktest] = await Promise.all([get('odds.json'), get('odds_history.json'), get('odds_backtest.json')]);
   },
   get oddsCols() {

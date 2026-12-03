@@ -70,9 +70,11 @@ window.League = {
   get leagueTitle() { return this.page === 'deep' ? 'Deep stats' : 'Standings'; },
   // teams with this season's playoff odds attached (Standings shows them as columns)
   get leagueTeams() {
-    const withOdds = this.odds?.season === this.season;
-    return (this.S?.teams || []).filter((t) => t.w + t.l + t.t > 0)
-      .map((t) => ({ ...t, odds: withOdds ? this.oddsFor(t.team_id) : null }));
+    return memo('leagueTeams', [this.S, this.odds, this.season], () => {
+      const withOdds = this.odds?.season === this.season;
+      return (this.S?.teams || []).filter((t) => t.w + t.l + t.t > 0)
+        .map((t) => ({ ...t, odds: withOdds ? this.oddsFor(t.team_id) : null }));
+    });
   },
   sortBy(key) {
     const spec = this.leagueSpec;

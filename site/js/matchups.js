@@ -212,7 +212,7 @@ window.Matchups = {
     const key = this.sfIsLive(bd) ? 'live' : String(this.season);
     if (this.gamesCache[key]) return;
     const f = key === 'live' ? 'games_live.json' : `games_${key}.json`;
-    const data = await fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const data = await fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
     this.gamesCache = { ...this.gamesCache, [key]: data || {} };
   },
   sfTeamGames(bd) {

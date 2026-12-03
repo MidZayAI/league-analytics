@@ -4,7 +4,7 @@ window.Injuries = {
   injuries: null, injScope: 'league', injOpen: false,
 
   async loadInjuries() {
-    this.injuries = await fetch('data/injuries.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    this.injuries = await fetch('data/injuries.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
   },
   // "In your league": rostered injured players, or ones whose absence helps someone (rostered or free agent)
   get injPlayers() {
@@ -20,6 +20,9 @@ window.Injuries = {
   },
   // free agents who gain while an injured teammate sits (best opening per player)
   get injOpenings() {
+    return memo('injOpenings', [this.injuries], () => this._injOpenings());
+  },
+  _injOpenings() {
     const best = {};
     (this.injuries?.players || []).forEach((p) => (p.helps || []).forEach((h) => {
       if (h.owner != null || h.bump < 1.5) return;

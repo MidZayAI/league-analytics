@@ -1,7 +1,16 @@
 /* Shared formatting, color and ECharts helpers + the x-chart directive.
    Every chart builder returns {option, table} so each chart has a table-view twin. */
 
-const TOK = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+/* Theme colors, cached: getComputedStyle forces a style recalc, and grade/cell colors call this
+   hundreds of times while a page is being built. The cache clears whenever the theme can change
+   (the <html> attributes, or the system light/dark setting). */
+const TOK_CACHE = new Map();
+const TOK = (n) => {
+  if (!TOK_CACHE.has(n)) TOK_CACHE.set(n, getComputedStyle(document.documentElement).getPropertyValue(n).trim());
+  return TOK_CACHE.get(n);
+};
+new MutationObserver(() => TOK_CACHE.clear()).observe(document.documentElement, { attributes: true });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => TOK_CACHE.clear());
 const isDark = () => {
   const t = document.documentElement.dataset.theme;
   return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;

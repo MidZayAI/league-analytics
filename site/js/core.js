@@ -52,6 +52,26 @@ const SILHOUETTE = "data:image/svg+xml," + encodeURIComponent(
 
 const POLL_MS = 2 * 60 * 1000;  // how often an open page checks for a new refresh
 
+/* Alpine getters re-run on every read: a template that reads one 20 ms getter in 80 cells costs
+   1.6 s. memo(key, deps, fn) returns the last result while every dep is the same (===). Read the
+   deps through `this` inside the getter so Alpine still tracks them. Kept outside Alpine's
+   reactive state so caching never triggers a re-render. */
+/* Loaded data files are read-only, so keep Alpine from wrapping them in reactive proxies: reads
+   through a proxy are ~10x slower and every one registers a dependency. Reassigning the whole
+   file (this.history = newFile) still re-renders; editing inside it would not. */
+function rawData(x) {
+  if (x && typeof x === 'object' && Object.isExtensible(x)) Object.defineProperty(x, '__v_skip', { value: true });
+  return x;
+}
+const MEMO = new Map();
+function memo(key, deps, fn) {
+  const hit = MEMO.get(key);
+  if (hit && hit.deps.length === deps.length && hit.deps.every((d, i) => d === deps[i])) return hit.val;
+  const val = fn();
+  MEMO.set(key, { deps, val });
+  return val;
+}
+
 // Six tabs. Each tab's views show as one row of pills (SUBNAV); pages keep their old ids.
 const SECTIONS = [
   { id: 'live', label: 'Live', icon: 'M3 12h4l3-8 4 16 3-8h4' },
@@ -108,7 +128,7 @@ window.Core = {
     addEventListener('hashchange', () => this.route());
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.themeTick++);
     try {
-      const get = (f) => fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(f); return r.json(); });
+      const get = (f) => fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(f); return r.json().then(rawData); });
       const optional = (f) => get(f).catch(() => null);
       [this.meta, this.history, this.live, this.backtest] = await Promise.all(
         [get('meta.json'), get('history.json'), optional('live.json'), optional('backtest.json')]);
@@ -137,7 +157,7 @@ window.Core = {
   // A refresh rewrites meta.json; when its timestamp changes, swap in the new live/season/history data.
   async poll() {
     try {
-      const get = (f) => fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null));
+      const get = (f) => fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null));
       const m = await get('meta.json');
       if (!m || m.updated_at === this.meta?.updated_at) return;
       const [live, history, cur] = await Promise.all([get('live.json'), get('history.json'), get(`season_${m.current_season}.json`)]);
@@ -253,7 +273,7 @@ window.Core = {
   async loadSeason(s) {
     if (!this.seasons[s]) {
       const r = await fetch(`data/season_${s}.json`, { cache: 'no-cache' });
-      this.seasons[s] = await r.json();
+      this.seasons[s] = rawData(await r.json());
     }
     return this.seasons[s];
   },

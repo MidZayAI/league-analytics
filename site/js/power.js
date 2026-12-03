@@ -5,7 +5,7 @@ window.Power = {
 
   async loadPower() {
     if (!this.powerData) {
-      this.powerData = await fetch('data/power.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      this.powerData = await fetch('data/power.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
     }
   },
   get pwKey() { return this.pwView === 'playoff' ? 'playoff' : this.pwRoster ? 'power_roster' : 'power'; },

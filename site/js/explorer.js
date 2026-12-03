@@ -17,9 +17,9 @@ window.Explorer = {
   exQ: '', exSeason: 'all', exOwner: 'all', exComplete: false, exPlayoffs: false, exChamps: false, exInactive: false, exPctMode: 'all',
 
   async loadExplorer() {
-    if (!this.exData) this.exData = await fetch('data/explorer.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!this.exData) this.exData = await fetch('data/explorer.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
   },
-  get exStatMap() { return Object.fromEntries((this.exData?.stats || []).map((s) => [s.key, s])); },
+  get exStatMap() { return memo('exStatMap', [this.exData], () => Object.fromEntries((this.exData?.stats || []).map((s) => [s.key, s]))); },
   exStatsIn(g) { return (this.exData?.stats || []).filter((s) => s.group === g); },
   exStat(k) { return this.exStatMap[k] || { key: k, label: k, fmt: 'n1', kind: 'style', unit: '' }; },
   exSetPreset(id) {
@@ -242,11 +242,10 @@ window.Explorer = {
     return Math.max(...R.map((r) => r.season).filter((s) => s < this.season), 0) || null;
   },
   get exSeasonComps() {
-    void this.exSimMode;
     const s = this.exCompsSeason;
-    return (this.exData?.rows || []).filter((r) => r.season === s && !r.inactive)
+    return memo('exSeasonComps', [this.exData, this.exSimMode, s], () => (this.exData?.rows || []).filter((r) => r.season === s && !r.inactive)
       .map((r) => ({ row: r, comps: this.exComps(r, this.exSimMode, 3) })).filter((x) => x.comps.length)
-      .sort((a, b) => b.comps[0].sim - a.comps[0].sim);
+      .sort((a, b) => b.comps[0].sim - a.comps[0].sim));
   },
   get exCompsHeadline() {
     const L = this.exSeasonComps;

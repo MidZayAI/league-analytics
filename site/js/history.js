@@ -127,12 +127,12 @@ window.Ranks = {
 
   async loadRanks() {
     if (!this.projData) {
-      this.projData = await fetch('data/projections.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      this.projData = await fetch('data/projections.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
       const ss = Object.keys(this.projData?.seasons || {});
       if (ss.length && !this.pjSeason) this.pjSeason = ss.sort().pop();
     }
     if (!this.ranksData) {
-      const d = await fetch('data/ranks.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const d = await fetch('data/ranks.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
       if (d) {  // the report card lives on the regular-season row; share it with the playoff views
         const rep = Object.fromEntries((d.seasons || []).map((r) => [`${r.season}-${r.team_id}`, r]));
         for (const k of ['seasons_with', 'seasons_po']) (d[k] || []).forEach((r) => { const x = rep[`${r.season}-${r.team_id}`]; if (x) { r.report = x.report; r.reg = x; } });
