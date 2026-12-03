@@ -1355,6 +1355,11 @@
         <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Trade analyzer
           <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How trades are analyzed">i</button><span class="pop" x-show="o" x-text="glossary.trades"></span></span></h1>
       </div>
+      <div class="seg">
+        <button :class="trView === 'trades' && 'active'" @click="ofShow('trades')">Trades</button>
+        <button :class="trView === 'offers' && 'active'" @click="ofShow('offers')">Trade offers</button>
+      </div>
+      <div x-show="trView === 'trades'" class="space-y-4">
       <div class="card text-sm text-ink2" x-show="!rosters">The trade analyzer appears while the season is in progress.</div>
 
       <!-- best traders, by owner -->
@@ -1634,6 +1639,109 @@
             <div class="md:col-span-2 text-[13px] font-semibold" x-text="Math.abs(trResult.sides[0].title - trResult.sides[1].title) < 0.01 && Math.abs(trResult.sides[0].weekly) < 8 ? 'Close to even.' : `${trResult.best.name} comes out ahead.`"></div>
             <div class="md:col-span-2 text-[12px] text-muted">* Estimates from each team’s odds sensitivity; trades that actually happen get the exact simulation above. Roster spots and drops aren’t modelled.</div>
           </div>
+        </template>
+      </div>
+      </div>
+
+      <!-- ============ TRADE OFFERS ============ -->
+      <div x-show="trView === 'offers'" class="space-y-4">
+        <div class="card text-sm text-ink2" x-show="!ofData">Loading offers…</div>
+        <template x-if="ofData">
+        <div class="space-y-4">
+          <div class="card !py-3 text-[13px] text-ink2 flex gap-2" style="border-left: 4px solid var(--s7)">
+            <span class="min-w-0">Every trade offer ESPN lets this site see, including the ones that never happened, judged on how fair it looked that day and how it would have played out.
+              <b class="text-ink">ESPN only shows full details for offers involving the site's own team and a few others</b><span x-show="ofHidden" x-text="`; it also shows ${ofHidden} declined offers between other teams with no players attached, which aren't listed`"></span>.
+              <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How offers are judged">i</button><span class="pop" x-show="o" x-text="glossary.offers"></span></span></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select class="select !py-1.5" x-model="ofSeason" @change="ofLimit = 30" aria-label="Season">
+              <option value="all">All seasons</option>
+              <template x-for="s in ofSeasons" :key="s"><option :value="s" x-text="fmt.seasonLabel(s)"></option></template>
+            </select>
+            <select class="select !py-1.5" x-model="ofTeam" @change="ofLimit = 30" aria-label="Team">
+              <option value="all">All teams</option>
+              <template x-for="o in ofOwners" :key="o.id"><option :value="o.id" x-text="o.name"></option></template>
+            </select>
+            <select class="select !py-1.5" x-model="ofOutcome" @change="ofLimit = 30" aria-label="Outcome">
+              <option value="all">Any outcome</option>
+              <template x-for="x in OF_OUTCOMES" :key="x[0]"><option :value="x[0]" x-text="x[1]"></option></template>
+            </select>
+            <select class="select !py-1.5" x-model="ofLabel" @change="ofLimit = 30" aria-label="Seriousness">
+              <option value="all">Any label</option>
+              <template x-for="l in OF_LABELS" :key="l"><option :value="l" x-text="l"></option></template>
+            </select>
+            <input type="search" class="select !py-1.5 !w-48" placeholder="Player or team…" x-model="ofQ" @input="ofLimit = 30" aria-label="Search offers">
+          </div>
+          <!-- headline cards -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-2" x-show="ofHead">
+            <div class="card !p-3">
+              <div class="label">Offers</div>
+              <div class="text-[24px] font-extrabold leading-tight" x-text="ofHead?.n"></div>
+              <div class="text-[12px] text-ink2" x-text="ofHead ? `${ofHead.acc} accepted (${fmt.pct(ofHead.acc / ofHead.n, 0)}) · ${ofHead.instant} instant no's` : ''"></div>
+            </div>
+            <template x-for="c in [['Biggest lowball', ofHead?.lowball, 'l'], ['Best bullet dodged', ofHead?.dodged, 'd'], ['Biggest steal passed on', ofHead?.steal, 's']]" :key="c[0]">
+              <button class="card !p-3 text-left min-w-0 hover:brightness-110" x-show="c[1]" @click="ofOpen = c[1]?.id; ofOutcome = 'all'; ofLabel = 'all'; ofQ = ''; $nextTick(() => document.getElementById('of-' + c[1]?.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }))">
+                <div class="label" x-text="c[0]"></div>
+                <div class="text-[14px] font-bold truncate mt-0.5" x-text="c[1] ? ofName(c[1], c[1].proposer) + ' → ' + ofName(c[1], c[1].receivers[0]) : ''"></div>
+                <div class="text-[12px] text-ink2 truncate" x-text="c[1] ? (c[2] === 'l' ? `${Math.round(c[1].edge * 100)}% tilt · ${c[1].label}` : `${fmt.signed(Math.round(c[1].hind.net), 0)} pts for ${ofName(c[1], c[1].receivers[0])} if taken`) + ' · ' + fmt.seasonLabel(c[1].season) : ''"></div>
+              </button>
+            </template>
+          </div>
+          <div class="text-[12.5px] text-muted" x-text="`${ofList.length} offers · newest first · tap one for the players and the verdict`"></div>
+          <!-- offer log -->
+          <div class="space-y-2">
+            <template x-for="o in ofList.slice(0, ofLimit)" :key="o.id">
+              <div class="card !p-0 overflow-hidden" :id="'of-' + o.id">
+                <button class="w-full text-left p-3 flex items-center gap-3 min-w-0" @click="ofOpen = ofOpen === o.id ? null : o.id" :aria-expanded="ofOpen === o.id">
+                  <div class="shrink-0 flex -space-x-2">
+                    <img class="logo w-8 h-8 ring-2" style="--tw-ring-color: var(--surface)" :src="logoOf(o.proposer, o.season)" alt="" @error="$el.src = avatarOf(o.proposer, o.season)">
+                    <img class="logo w-8 h-8 ring-2" style="--tw-ring-color: var(--surface)" :src="logoOf(o.receivers[0], o.season)" alt="" @error="$el.src = avatarOf(o.receivers[0], o.season)">
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <div class="text-[13.5px] font-semibold truncate" x-text="ofName(o, o.proposer) + ' → ' + o.receivers.map((r) => ofName(o, r)).join(', ')"></div>
+                    <div class="text-[12px] text-ink2 truncate" x-text="o.items.filter((it) => it.to === o.proposer).map((it) => it.name).join(', ') + ' for ' + o.items.filter((it) => it.from === o.proposer).map((it) => it.name).join(', ')"></div>
+                    <div class="text-[11.5px] text-muted truncate" x-text="(o.date ? fmt.seasonLabel(o.season) + ' · ' + new Date(o.date + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' · ' : '') + ofWhen(o)"></div>
+                  </div>
+                  <div class="shrink-0 text-right">
+                    <span class="inline-block rounded-full px-2.5 py-0.5 text-[12px] font-bold" :style="`background: color-mix(in srgb, ${ofLabelColor(o.label)} 22%, transparent); color: var(--ink)`" x-text="o.label"></span>
+                    <div class="text-[11px] mt-1" :style="`color: ${ofScoreColor(o.score)}`" x-text="`${o.score} serious`"></div>
+                  </div>
+                </button>
+                <div x-show="ofOpen === o.id" class="px-3 pb-3 space-y-3 border-t" style="border-color: var(--grid)">
+                  <div class="grid gap-3 sm:grid-cols-2 pt-3">
+                    <template x-for="tid in [o.proposer, ...o.receivers]" :key="tid">
+                      <div class="rounded-lg p-2.5 min-w-0" style="background: var(--wash)">
+                        <div class="text-[12px] font-semibold text-ink2 mb-1" x-text="ofName(o, tid) + (tid === o.proposer ? ' (sent it) gets' : ' gets')"></div>
+                        <template x-for="it in ofGets(o, tid)" :key="it.pid">
+                          <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between sm:gap-2 text-[13px] py-0.5">
+                            <span class="truncate font-semibold" x-text="it.name || ('Player ' + it.pid)"></span>
+                            <span class="shrink-0 text-[11.5px] text-muted tabular-nums" x-text="`${fmt.n(it.fpg, 1)} FP/g then · ${fmt.n(Math.round(it.after + it.after_po))} pts above repl. after`"></span>
+                          </div>
+                        </template>
+                        <div class="text-[12px] text-muted" x-show="!ofGets(o, tid).length">Nothing</div>
+                      </div>
+                    </template>
+                  </div>
+                  <div>
+                    <div class="relative h-2 rounded-full" style="background: linear-gradient(90deg, var(--s1), var(--grid) 40%, var(--grid) 60%, var(--s2))">
+                      <div class="absolute -top-[4px] w-[4px] h-4 rounded-sm" :style="`left: calc(${ofBarPos(o) * 100}% - 2px); background: var(--ink)`"></div>
+                    </div>
+                    <div class="flex justify-between text-[11px] text-muted mt-1"><span x-text="'favors ' + ofName(o, o.receivers[0])"></span><span x-text="'favors ' + ofName(o, o.proposer)"></span></div>
+                    <div class="text-[12.5px] text-ink2 mt-1" x-text="ofEdgeTxt(o)"></div>
+                  </div>
+                  <div class="text-[13px] font-semibold" :style="`color: ${ofHindColor(o)}`" x-text="ofHindTxt(o)"></div>
+                  <div class="flex flex-wrap gap-1.5" x-show="o.tags.length">
+                    <template x-for="tg in o.tags" :key="tg"><span class="rounded-full px-2 py-0.5 text-[11.5px] font-semibold" style="background: var(--wash); color: var(--ink2)" x-text="tg"></span></template>
+                  </div>
+                  <div class="text-[11.5px] text-muted" x-show="o.thread_n > 1" x-text="`Part of a ${o.thread_n}-offer back-and-forth between these teams.`"></div>
+                  <div class="text-[11.5px] text-muted" x-show="!o.known_start">ESPN lost the original offer, so the date shown is when it ended and the response time is unknown.</div>
+                </div>
+              </div>
+            </template>
+            <button class="week-chip" x-show="ofList.length > ofLimit" @click="ofLimit += 30" x-text="`Show more (${ofList.length - ofLimit} left)`"></button>
+            <div class="card text-sm text-ink2 text-center" x-show="!ofList.length">No offers match these filters.</div>
+          </div>
+        </div>
         </template>
       </div>
     </section>
@@ -4128,7 +4236,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=041f11f11f"></script>
-<script src="js/core.js?v=68b62d0a01"></script>
+<script src="js/core.js?v=d7cbf8fa1a"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=9fd7a1b1b2"></script>
 <script src="js/teams.js?v=1d57f1bfed"></script>
@@ -4137,7 +4245,7 @@
 <script src="js/odds.js?v=e59d209d77"></script>
 <script src="js/injuries.js?v=2adf4039ca"></script>
 <script src="js/waivers.js?v=d59837df2f"></script>
-<script src="js/trades.js?v=132e71c8a2"></script>
+<script src="js/trades.js?v=10a15b72b5"></script>
 <script src="js/draft.js?v=388b2440a5"></script>
 <script src="js/swings.js?v=aacc78b8f1"></script>
 <script src="js/explorer.js?v=b51e1800bf"></script>

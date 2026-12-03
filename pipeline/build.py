@@ -891,6 +891,13 @@ def main():
         import traceback
         traceback.print_exc()
         print(f"trade history skipped: {e}")
+    try:  # every trade offer ESPN shows us, judged; never fails the refresh
+        import offers
+        offers.build(built, model)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"offers skipped: {e}")
     try:  # every player's games vs projection + the projection scorecard; never fails the refresh
         write_games_and_scorecard(built)
     except Exception as e:

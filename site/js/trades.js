@@ -107,6 +107,98 @@ window.Trades = {
       series,
     } };
   },
+  // ---------- trade offers, including the ones that never happened (offers.json)
+  trView: 'trades', ofData: null, ofSeason: 'all', ofTeam: 'all', ofOutcome: 'all', ofLabel: 'all', ofQ: '', ofLimit: 30, ofOpen: null,
+  OF_LABELS: ['Real offer', 'Worth a look', 'Fishing', 'Lowball', 'Insulting', 'Overpay', 'Low stakes'],
+  OF_OUTCOMES: [['accepted', 'Accepted'], ['declined', 'Declined'], ['withdrawn', 'Withdrawn'], ['revised', 'Revised'], ['expired', 'Ignored'],
+    ['auto', 'Players moved'], ['vetoed', 'Vetoed'], ['pending', 'Open']],
+  async loadOffers() {
+    if (!this.ofData) this.ofData = await fetch('data/offers.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  },
+  ofShow(v) { this.trView = v; if (v === 'offers') this.loadOffers(); },
+  ofTeamInfo(season, tid) { return this.ofData?.teams?.[season]?.[tid] || { name: `Team ${tid}` }; },
+  ofName(o, tid) { return this.ofTeamInfo(o.season, tid).name; },
+  get ofSeasons() { return Object.keys(this.ofData?.seasons || {}).map(Number).sort((a, b) => b - a); },
+  // owners who appear in any offer, latest team name
+  get ofOwners() {
+    const by = {};
+    Object.entries(this.ofData?.teams || {}).sort().forEach(([, T]) => Object.values(T).forEach((x) => { by[x.owner_id] = this.profile(x.owner_id).name || x.name; }));
+    return Object.entries(by).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  },
+  ofOwnerOf(o, tid) { return this.ofTeamInfo(o.season, tid).owner_id; },
+  ofInvolves(o, owner) { return [o.proposer, ...o.receivers].some((t) => this.ofOwnerOf(o, t) === owner); },
+  get ofScope() {
+    return (this.ofData?.offers || []).filter((o) => (this.ofSeason === 'all' || o.season === +this.ofSeason)
+      && (this.ofTeam === 'all' || this.ofInvolves(o, this.ofTeam)));
+  },
+  get ofList() {
+    const q = this.ofQ.trim().toLowerCase();
+    return this.ofScope.filter((o) => (this.ofOutcome === 'all' || o.outcome === this.ofOutcome) && (this.ofLabel === 'all' || o.label === this.ofLabel)
+      && (!q || o.items.some((it) => (it.name || '').toLowerCase().includes(q))
+        || [o.proposer, ...o.receivers].some((t) => this.ofName(o, t).toLowerCase().includes(q))));
+  },
+  get ofHidden() {
+    const S = this.ofData?.seasons || {};
+    return Object.entries(S).filter(([s]) => this.ofSeason === 'all' || +s === +this.ofSeason)
+      .reduce((n, [, v]) => n + Object.values(v.hidden || {}).reduce((a, b) => a + b, 0), 0);
+  },
+  // headline cards for the current season / team filter
+  get ofHead() {
+    const L = this.ofScope;
+    if (!L.length) return null;
+    const notTaken = L.filter((o) => !['accepted', 'pending'].includes(o.outcome) && !this.ofTooSoon(o));
+    const by = (arr, f) => arr.slice().sort((a, b) => f(b) - f(a))[0];
+    return {
+      n: L.length, acc: L.filter((o) => o.outcome === 'accepted').length,
+      instant: L.filter((o) => o.tags.includes('Instant no')).length,
+      lowball: by(L.filter((o) => !o.low_stakes), (o) => o.edge),
+      dodged: by(notTaken, (o) => -o.hind.net),
+      steal: by(notTaken, (o) => o.hind.net),
+    };
+  },
+  ofLabelColor(l) {
+    return { 'Real offer': 'var(--s1)', 'Worth a look': 'var(--s3)', Fishing: 'var(--s4)', Lowball: 'var(--s2)', Insulting: 'var(--s8)',
+      Overpay: 'var(--s7)', 'Low stakes': 'var(--muted)' }[l] || 'var(--muted)';
+  },
+  ofOutcomeTxt(o) { return Object.fromEntries(this.OF_OUTCOMES)[o.outcome] || o.outcome; },
+  ofTime(m) {
+    if (m == null) return '';
+    if (m < 1) return 'within a minute';
+    if (m < 90) return `in ${Math.round(m)} min`;
+    if (m < 48 * 60) return `in ${(m / 60).toFixed(m < 600 ? 1 : 0)} hr`;
+    return `in ${Math.round(m / 1440)} days`;
+  },
+  ofWhen(o) {
+    const who = o.outcome === 'declined' ? 'Declined' : o.outcome === 'accepted' ? 'Accepted' : o.outcome === 'withdrawn' ? 'Withdrawn'
+      : o.outcome === 'revised' ? 'Replaced with a new offer' : o.outcome === 'expired' ? 'Ignored until it expired'
+      : o.outcome === 'auto' ? 'Canceled when the players were traded elsewhere' : o.outcome === 'vetoed' ? 'Accepted, then vetoed' : 'Still open';
+    return who + (['declined', 'accepted', 'withdrawn', 'revised'].includes(o.outcome) && o.mins != null ? ' ' + this.ofTime(o.mins) : '');
+  },
+  ofGets(o, tid) { return o.items.filter((it) => it.to === tid); },
+  // fairness bar: marker position 0..1, 0.5 = fair; right = toward the proposer
+  ofBarPos(o) { return Math.min(1, Math.max(0, 0.5 + o.edge / 2)); },
+  ofEdgeTxt(o) {
+    if (o.low_stakes) return 'Little value either way on the day';
+    const p = Math.round(Math.abs(o.edge) * 100);
+    if (p <= 10) return `About even on the day (${p}% tilt)`;
+    const fav = o.edge > 0 ? this.ofName(o, o.proposer) : this.ofName(o, o.receivers[0]);
+    return `Tilted ${p}% toward ${fav} on the day (${fmt.signed(Math.abs(o.edge_pw), 0)} pts/wk of value)`;
+  },
+  ofHindTxt(o) {
+    const h = o.hind, r = this.ofName(o, o.receivers[0]), n = Math.round(Math.abs(h.net));
+    const sofar = h.final ? '' : ' so far';
+    if (this.ofTooSoon(o)) return 'Too early to tell how it would have played out.';
+    if (h.verdict === "Wouldn't have mattered" || h.verdict === 'About even') return `${h.verdict}${sofar}: within ${n} pts for ${r}.`;
+    if (o.outcome === 'accepted') return `${h.verdict}${sofar}: ${r} came out ${h.net > 0 ? 'ahead' : 'behind'} by ${n} pts above replacement (${fmt.signed(h.wins, 1)} wins).`;
+    return `${h.verdict}${sofar}: taking it would have ${h.net > 0 ? 'gained' : 'cost'} ${r} ${n} pts above replacement (${fmt.signed(h.wins, 1)} wins).`;
+  },
+  // the season is still going and the offer is less than two weeks old: hindsight says nothing yet
+  ofTooSoon(o) {
+    return !o.hind.final && o.date && (new Date(this.ofData?.updated_at || Date.now()) - new Date(o.date + 'T12:00')) < 14 * 86400000;
+  },
+  ofHindColor(o) { if (this.ofTooSoon(o)) return 'var(--muted)'; return Math.abs(o.hind.net) < 1 || ['Wouldn\'t have mattered', 'About even'].includes(o.hind.verdict) ? 'var(--muted)' : (o.outcome === 'accepted') === (o.hind.net > 0) ? 'var(--good)' : 'var(--bad)'; },
+  ofScoreColor(s) { return s >= 75 ? 'var(--good)' : s >= 45 ? 'var(--warn)' : 'var(--bad)'; },
+
   // ---------- every trade since 2021-22 (trade_history.json)
   thSeason: 'all', thOwner: 'all', thSort: 'margin', thOpenKey: null, thOneSided: true,
   TH_GRADES: [['total', 'Total'], ['overall', 'Reg. season'], ['playoffs', 'Playoffs'], ['at_time', 'On the day']],
