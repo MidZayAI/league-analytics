@@ -175,6 +175,76 @@ window.Trades = {
     return who + (['declined', 'accepted', 'withdrawn', 'revised'].includes(o.outcome) && o.mins != null ? ' ' + this.ofTime(o.mins) : '');
   },
   ofGets(o, tid) { return o.items.filter((it) => it.to === tid); },
+  // ---- negotiation threads ----
+  ofThread(o) {
+    return (this.ofData?.offers || []).filter((x) => x.thread === o.thread).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  },
+  // each offer in the thread as a chat bubble: side, what changed since the previous one, time gap
+  ofThreadSteps(o) {
+    const T = this.ofThread(o);
+    if (!T.length) return [];
+    const starter = T[0].proposer;
+    const key = (it) => `${it.pid}>${it.to}`;
+    // "Kobes now also gets A, B" grouped by the team receiving them
+    const group = (items, o, verb) => Object.values(items.reduce((g, it) => {
+      (g[it.to] ||= { to: it.to, names: [] }).names.push(it.name || 'Player ' + it.pid);
+      return g;
+    }, {})).map((g) => `${this.ofName(o, g.to)} ${verb} ${g.names.join(', ')}`);
+    const steps = T.map((x, i) => {
+      const p = T[i - 1];
+      const step = { o: x, side: x.proposer === starter ? 'l' : 'r', add: [], drop: [], gap: '', fresh: false, end: this.ofWhen(x) };
+      if (p) {
+        const pk = new Set(p.items.map(key)), xk = new Set(x.items.map(key));
+        const added = x.items.filter((it) => !pk.has(key(it))), dropped = p.items.filter((it) => !xk.has(key(it)));
+        const shared = new Set(x.items.map((it) => it.pid)).size && x.items.some((it) => p.items.some((q) => q.pid === it.pid));
+        if (!shared) step.fresh = true;
+        else { step.add = group(added, x, 'now gets'); step.drop = group(dropped, x, 'no longer gets'); }
+        const g = x.ts && (p.te || p.ts) ? (x.ts - (p.te || p.ts)) / 60000 : null;
+        step.gap = g == null ? '' : g < 1 ? 'right away' : this.ofTime(g).replace(/^in /, '') + ' later';
+      }
+      return step;
+    });
+    // ESPN cancels an offer when it's answered with a counter: say so instead of "players moved"
+    steps.forEach((st, i) => {
+      const n = steps[i + 1];
+      if (n && n.o.move === 'Counteroffer' && (st.o.outcome === 'auto'
+        || (['withdrawn', 'declined'].includes(st.o.outcome) && st.o.te && n.o.ts && Math.abs(n.o.ts - st.o.te) < 5 * 60000))) st.end = 'Answered with a counteroffer';
+    });
+    return steps;
+  },
+  ofClock(ms) {
+    return ms ? new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  },
+  ofThreadEnd(T) {
+    const deal = T.find((x) => x.outcome === 'accepted');
+    if (deal) return { done: true, txt: 'Deal done' };
+    if (T.some((x) => x.outcome === 'vetoed')) return { done: false, txt: 'Agreed, then vetoed' };
+    const last = T[T.length - 1];
+    return { done: false, txt: last.outcome === 'pending' ? 'Still talking' : 'No deal · ' + this.ofWhen(last).toLowerCase() };
+  },
+  // longest back-and-forths in the current season / team filter
+  get ofThreadsTop() {
+    const seen = new Set(), out = [];
+    this.ofScope.filter((o) => o.thread_n >= 3).forEach((o) => {
+      if (seen.has(o.thread)) return;
+      seen.add(o.thread);
+      const T = this.ofThread(o), a = T[0], z = T[T.length - 1];
+      const span = (z.te || z.ts) && a.ts ? ((z.te || z.ts) - a.ts) / 60000 : null;
+      out.push({ id: o.thread, last: z, first: a, n: T.length, end: this.ofThreadEnd(T), span,
+        counters: T.filter((x) => x.move === 'Counteroffer').length,
+        players: [...new Set(T.flatMap((x) => x.items.map((it) => it.name)))].filter(Boolean) });
+    });
+    return out.sort((x, y) => y.n - x.n || (y.last.ts || 0) - (x.last.ts || 0)).slice(0, 6);
+  },
+  // open one offer in the log, clearing filters that would hide it
+  ofJump(id) {
+    this.ofOutcome = 'all'; this.ofLabel = 'all'; this.ofQ = ''; this.ofWith = 'all';
+    let i = this.ofList.findIndex((x) => x.id === id);
+    if (i < 0) { this.ofTeam = 'all'; this.ofSeason = 'all'; i = this.ofList.findIndex((x) => x.id === id); }
+    this.ofLimit = Math.max(this.ofLimit, i + 1);
+    this.ofOpen = id;
+    this.$nextTick(() => document.getElementById('of-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  },
   // fairness bar: marker position 0..1, 0.5 = fair; right = toward the proposer
   ofBarPos(o) { return Math.min(1, Math.max(0, 0.5 + o.edge / 2)); },
   ofEdgeTxt(o) {

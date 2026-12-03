@@ -334,6 +334,7 @@ def build(built, model):
         teams[str(season)] = {str(int(r.team_id)): {"name": r.name, "owner_id": r.owner_id} for r in rows.itertuples()}
         for o in offers:
             o["season"] = season
+            o["ts"], o["te"] = o["t0"], o["t1"]  # ms: when it was sent / ended (sent = ended if ESPN lost the original)
             for k in ("t0", "t1", "sp", "persistent"):
                 o.pop(k, None)
         seasons[str(season)] = {**meta, "n": len(offers), "complete": bool(t["complete"])}
@@ -341,7 +342,7 @@ def build(built, model):
         c = Counter(o["outcome"] for o in offers)
         print(f"offers {season}: {len(offers)} ({dict(c)})")
     OUT.write_text(json.dumps({"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "seasons": seasons,
-                               "teams": teams, "offers": sorted(out, key=lambda o: (o["date"] or "", o["id"]), reverse=True)},
+                               "teams": teams, "offers": sorted(out, key=lambda o: (o["date"] or "", o["ts"] or 0), reverse=True)},
                               separators=(",", ":"), default=float), encoding="utf-8")
 
 

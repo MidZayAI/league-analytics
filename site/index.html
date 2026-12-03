@@ -1681,7 +1681,7 @@
               <div class="text-[12px] text-ink2" x-text="ofHead ? `${ofHead.acc} accepted (${fmt.pct(ofHead.acc / ofHead.n, 0)}) · ${ofHead.instant} instant no's` : ''"></div>
             </div>
             <template x-for="c in [['Biggest lowball', ofHead?.lowball, 'l'], ['Best bullet dodged', ofHead?.dodged, 'd'], ['Biggest steal passed on', ofHead?.steal, 's']]" :key="c[0]">
-              <button class="card !p-3 text-left min-w-0 hover:brightness-110" x-show="c[1]" @click="ofOpen = c[1]?.id; ofOutcome = 'all'; ofLabel = 'all'; ofQ = ''; $nextTick(() => document.getElementById('of-' + c[1]?.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }))">
+              <button class="card !p-3 text-left min-w-0 hover:brightness-110" x-show="c[1]" @click="c[1] && ofJump(c[1].id)">
                 <div class="label" x-text="c[0]"></div>
                 <div class="text-[14px] font-bold truncate mt-0.5" x-text="c[1] ? ofName(c[1], c[1].proposer) + ' → ' + ofName(c[1], c[1].receivers[0]) : ''"></div>
                 <div class="text-[12px] text-ink2 truncate" x-text="c[1] ? (c[2] === 'l' ? `${Math.round(c[1].edge * 100)}% tilt · ${c[1].label}` : `${fmt.signed(Math.round(c[1].hind.net), 0)} pts for ${ofName(c[1], c[1].receivers[0])} if taken`) + ' · ' + fmt.seasonLabel(c[1].season) : ''"></div>
@@ -1770,6 +1770,30 @@
               </div>
             </div>
           </div>
+          <!-- longest negotiations -->
+          <div class="card min-w-0" x-show="ofThreadsTop.length">
+            <h3>Longest negotiations</h3>
+            <div class="sub mb-2">The biggest back-and-forths: offers between the same two teams within 3 days that share a player. Tap one to read it like a chat.</div>
+            <div class="grid gap-2 md:grid-cols-2">
+              <template x-for="t in ofThreadsTop" :key="t.id">
+                <button class="rounded-lg p-2.5 text-left min-w-0 hover:brightness-110 flex items-center gap-2.5" style="background: var(--wash)" @click="ofJump(t.last.id)">
+                  <div class="shrink-0 flex -space-x-2">
+                    <img class="logo w-7 h-7 ring-2" style="--tw-ring-color: var(--wash)" :src="logoOf(t.first.proposer, t.first.season)" alt="" @error="$el.src = avatarOf(t.first.proposer, t.first.season)">
+                    <img class="logo w-7 h-7 ring-2" style="--tw-ring-color: var(--wash)" :src="logoOf(t.first.receivers[0], t.first.season)" alt="" @error="$el.src = avatarOf(t.first.receivers[0], t.first.season)">
+                  </div>
+                  <span class="min-w-0 flex-1">
+                    <span class="block text-[13.5px] font-semibold truncate" x-text="ofName(t.first, t.first.proposer) + ' ⇄ ' + ofName(t.first, t.first.receivers[0])"></span>
+                    <span class="block text-[11.5px] text-muted truncate" x-text="t.players.slice(0, 4).join(', ') + (t.players.length > 4 ? ` +${t.players.length - 4}` : '')"></span>
+                    <span class="block text-[11.5px] text-muted truncate" x-text="`${fmt.seasonLabel(t.first.season)} · ${t.counters} counter${t.counters === 1 ? '' : 's'}` + (t.span != null ? ` · over ${ofTime(t.span).replace(/^in /, '')}` : '')"></span>
+                  </span>
+                  <span class="shrink-0 text-right">
+                    <span class="block text-[13px] font-bold" x-text="`${t.n} offers`"></span>
+                    <span class="block text-[11px] font-semibold" :style="`color: ${t.end.done ? 'var(--good)' : 'var(--muted)'}`" x-text="t.end.done ? 'Deal done' : 'No deal'"></span>
+                  </span>
+                </button>
+              </template>
+            </div>
+          </div>
           <div id="of-log" class="text-[12.5px] text-muted" x-text="`${ofList.length} offers · newest first · tap one for the players and the verdict`"></div>
           <!-- offer log -->
           <div class="space-y-2">
@@ -1816,7 +1840,43 @@
                   <div class="flex flex-wrap gap-1.5" x-show="o.tags.length">
                     <template x-for="tg in o.tags" :key="tg"><span class="rounded-full px-2 py-0.5 text-[11.5px] font-semibold" style="background: var(--wash); color: var(--ink2)" x-text="tg"></span></template>
                   </div>
-                  <div class="text-[11.5px] text-muted" x-show="o.thread_n > 1" x-text="`Part of a ${o.thread_n}-offer back-and-forth between these teams.`"></div>
+                  <template x-if="o.thread_n > 1 && ofOpen === o.id">
+                    <div class="rounded-lg p-2.5 min-w-0" style="background: var(--wash)">
+                      <div class="flex items-baseline justify-between gap-2 mb-2">
+                        <div class="text-[12.5px] font-semibold text-ink2" x-text="`The negotiation · ${o.thread_n} offers`"></div>
+                        <div class="text-[11.5px] font-semibold shrink-0" :style="`color: ${ofThreadEnd(ofThread(o)).done ? 'var(--good)' : 'var(--muted)'}`" x-text="ofThreadEnd(ofThread(o)).done ? 'Deal done' : 'No deal'"></div>
+                      </div>
+                      <div class="space-y-1.5">
+                        <template x-for="st in ofThreadSteps(o)" :key="st.o.id">
+                          <div>
+                            <div class="text-center text-[10.5px] text-muted my-1" x-show="st.gap" x-text="st.gap"></div>
+                            <div class="flex" :class="st.side === 'r' ? 'justify-end' : 'justify-start'">
+                              <button class="max-w-[88%] sm:max-w-[75%] min-w-0 text-left rounded-2xl px-3 py-2 border hover:brightness-110"
+                                :class="st.side === 'r' ? 'rounded-br-md' : 'rounded-bl-md'"
+                                :style="`background: color-mix(in srgb, ${st.side === 'r' ? 'var(--s2)' : 'var(--s1)'} ${st.o.id === o.id ? 30 : 14}%, var(--surface)); border-color: ${st.o.id === o.id ? 'var(--ink2)' : 'transparent'}`"
+                                @click.stop="st.o.id !== o.id && ofJump(st.o.id)">
+                                <div class="flex items-center gap-1.5 flex-wrap text-[11px] text-muted">
+                                  <span class="font-semibold text-ink2" x-text="ofName(st.o, st.o.proposer)"></span>
+                                  <span x-text="ofClock(st.o.ts)"></span>
+                                  <span class="rounded-full px-1.5 font-semibold" style="background: var(--wash); color: var(--ink2)" x-show="st.o.move" x-text="st.o.move"></span>
+                                  <span class="rounded-full px-1.5 font-semibold" style="background: var(--wash); color: var(--ink2)" x-show="st.fresh">New package</span>
+                                </div>
+                                <div class="text-[13px] mt-0.5"><span class="text-muted">Gives </span><span class="font-semibold" x-text="st.o.items.filter((it) => it.from === st.o.proposer).map((it) => it.name).join(', ') || 'nothing'"></span></div>
+                                <div class="text-[13px]"><span class="text-muted">For </span><span class="font-semibold" x-text="st.o.items.filter((it) => it.to === st.o.proposer).map((it) => it.name).join(', ') || 'nothing'"></span></div>
+                                <div class="text-[11.5px] mt-0.5" style="color: var(--good)" x-show="st.add.length" x-text="'+ ' + st.add.join(' · ')"></div>
+                                <div class="text-[11.5px]" style="color: var(--bad)" x-show="st.drop.length" x-text="'− ' + st.drop.join(' · ')"></div>
+                                <div class="flex items-center gap-1.5 flex-wrap mt-1 text-[11px]">
+                                  <span class="rounded-full px-1.5 font-bold" :style="`background: color-mix(in srgb, ${ofLabelColor(st.o.label)} 25%, transparent)`" x-text="st.o.label"></span>
+                                  <span class="text-muted" x-text="st.end"></span>
+                                </div>
+                              </button>
+                            </div>
+                          </div>
+                        </template>
+                      </div>
+                      <div class="text-center text-[11.5px] font-semibold mt-2" :style="`color: ${ofThreadEnd(ofThread(o)).done ? 'var(--good)' : 'var(--muted)'}`" x-text="ofThreadEnd(ofThread(o)).txt"></div>
+                    </div>
+                  </template>
                   <div class="text-[11.5px] text-muted" x-show="!o.known_start">ESPN lost the original offer, so the date shown is when it ended and the response time is unknown.</div>
                 </div>
               </div>
@@ -4352,7 +4412,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=041f11f11f"></script>
-<script src="js/core.js?v=f5d3af6be7"></script>
+<script src="js/core.js?v=50958be175"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=9fd7a1b1b2"></script>
 <script src="js/teams.js?v=1d57f1bfed"></script>
@@ -4361,7 +4421,7 @@
 <script src="js/odds.js?v=e59d209d77"></script>
 <script src="js/injuries.js?v=2adf4039ca"></script>
 <script src="js/waivers.js?v=d59837df2f"></script>
-<script src="js/trades.js?v=904a47ae31"></script>
+<script src="js/trades.js?v=f7a3503b0f"></script>
 <script src="js/draft.js?v=388b2440a5"></script>
 <script src="js/swings.js?v=aacc78b8f1"></script>
 <script src="js/explorer.js?v=b51e1800bf"></script>
