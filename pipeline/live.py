@@ -563,10 +563,19 @@ def main():
             today.build(proj, pool, abbrev, roster, t, sp_now, starts, now, rem_caps, team_out)
         except Exception as e:
             print(f"today skipped: {e}")
+        lineup_teams = None
         try:
-            lineups.build(proj, t, int(mp), sp_now, starts, now, roster, rem_caps, pool, abbrev, fa, week, team_out)
+            lineup_teams = lineups.build(proj, t, int(mp), sp_now, starts, now, roster, rem_caps, pool, abbrev, fa, week, team_out)
         except Exception as e:
             print(f"lineups skipped: {e}")
+        if lineup_teams and roster_rows:
+            try:  # stream or keep: is this week's best add/drop worth it? never fails the refresh
+                import stream
+                stream.live(lineup_teams, matchups, roster_rows, ctx, lt, pool or {}, None, int(mp))
+            except Exception as e:
+                import traceback
+                traceback.print_exc()
+                print(f"stream live skipped: {e}")
         proj.save_log()
     try:  # power rankings + management (reads the files written above); never fails the refresh
         import power

@@ -2355,6 +2355,59 @@
           <div class="text-[12px] text-muted mt-2">Filled = start (slot), outlined = has a game but sits. Re-planned every refresh as games finish and news breaks.</div>
         </div>
         </template>
+        <template x-if="teamStream">
+        <div class="card">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="min-w-0">
+              <h3 class="flex items-center gap-2">Stream or keep?
+                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the stream verdict works">i</button><span class="pop" x-show="o" x-text="glossary.streamLive"></span></span></h3>
+              <div class="sub" x-text="teamStream.decided ? `You're ${fmt.pct(teamStream.p0, 0)} to win this week: it looks decided, so a stream mostly just costs the player.` : `You're ${fmt.pct(teamStream.p0, 0)} to win this week · a win is worth ${stOdds(teamStream.per_win.playoff)} playoff, ${stOdds(teamStream.per_win.title)} title odds`"></div>
+            </div>
+            <a href="#/history/streaming" class="week-chip shrink-0">League history &rarr;</a>
+          </div>
+          <div class="text-[13px] text-muted mt-2" x-show="!teamStream.pairs.length">No add/drop gains 5+ points this week, so there's nothing worth streaming.</div>
+          <div class="space-y-2 mt-3">
+            <template x-for="(p, i) in teamStream.pairs" :key="p.add.id + '-' + p.drop.id">
+              <div class="rounded-xl p-3 min-w-0" style="background: var(--wash)" :style="i === 0 ? 'outline: 1px solid var(--grid)' : ''">
+                <div class="flex items-center gap-3 min-w-0">
+                  <img class="hs w-10 h-10 shrink-0" :src="headshot(p.add.id)" alt="" @error="$el.src = silhouette">
+                  <div class="min-w-0 flex-1 text-[13px]">
+                    <div class="font-semibold truncate" x-text="`Add ${p.add.name} (${p.add.team})` + (p.add.status === 'WAIVERS' ? ' · waiver claim' : '')"></div>
+                    <div class="text-muted truncate" x-text="`drop ${p.drop.name} · +${fmt.n(p.gain_pts, 0)} pts this week · win ${fmt.pct(p.p0, 0)} → ${fmt.pct(p.p1, 0)}`"></div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <span class="inline-block rounded-full px-2.5 py-0.5 text-[12px] font-bold" :style="`background: color-mix(in srgb, ${stVerdictColor(p.verdict)} 22%, transparent); color: var(--ink)`" x-text="p.verdict"></span>
+                    <div class="text-[11.5px] font-semibold mt-0.5" :style="`color: ${stVerdictColor(p.verdict)}`" x-text="`${stOdds(p.net[teamStream.primary])} ${stOddsLabel(teamStream)}`"></div>
+                  </div>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5 mt-2 text-center text-[11.5px]">
+                  <div class="rounded-lg py-1.5" style="background: var(--surface)"><div class="text-muted">This week</div><div class="font-bold" x-text="stOdds(p.gain[teamStream.primary])"></div></div>
+                  <div class="rounded-lg py-1.5" style="background: var(--surface)"><div class="text-muted">Rest of season</div><div class="font-bold" x-text="stOdds(p.cost[teamStream.primary])"></div></div>
+                  <div class="rounded-lg py-1.5" style="background: var(--surface)"><div class="text-muted">Rival grabs him</div><div class="font-bold" x-text="stOdds(p.rival[teamStream.primary])"></div></div>
+                </div>
+                <div class="text-[12px] text-ink2 mt-2" x-text="stWhy(teamStream, p)"></div>
+              </div>
+            </template>
+          </div>
+          <!-- bench depth -->
+          <div class="mt-4">
+            <div class="label mb-1">What each player still counts for you</div>
+            <div class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+              <template x-for="r in teamStream.depth" :key="r.id">
+                <div class="flex items-center gap-2 text-[12.5px] min-w-0">
+                  <span class="w-6 shrink-0 text-muted tabular-nums text-right" x-text="r.rank"></span>
+                  <span class="min-w-0 flex-1 truncate font-medium" x-text="r.name"></span>
+                  <div class="relative w-16 sm:w-20 h-2 rounded shrink-0" style="background: var(--grid)">
+                    <div class="absolute inset-y-0 left-0 rounded" :style="`width: ${r.share * 100}%; background: var(--s1)`"></div>
+                  </div>
+                  <span class="w-16 shrink-0 text-right tabular-nums text-muted" x-text="`${fmt.n(r.counted_pw, 0)}/wk`"></span>
+                </div>
+              </template>
+            </div>
+            <div class="text-[11.5px] text-muted mt-1.5">Ranked by rest-of-season FP/game. Bar = share of games at that roster spot that count toward the cap (league history); pts/wk = counted points he's expected to add.</div>
+          </div>
+        </div>
+        </template>
 
         <template x-if="teamRoster">
         <div class="card">
@@ -4649,7 +4702,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=d8fb27210a"></script>
+<script src="js/core.js?v=4fabd715cc"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=2cf6e9220a"></script>
 <script src="js/teams.js?v=7c37f07a70"></script>
@@ -4662,7 +4715,7 @@
 <script src="js/draft.js?v=4b0e80ba25"></script>
 <script src="js/swings.js?v=3b12f1ad51"></script>
 <script src="js/explorer.js?v=b0b9ea3b86"></script>
-<script src="js/stream.js?v=498e2caa2d"></script>
+<script src="js/stream.js?v=345dace575"></script>
 <script src="js/power.js?v=764e9865d2"></script>
 <script src="js/app.js?v=e7ddb1ed73"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>

@@ -324,9 +324,12 @@ def summarize(r):
     return r
 
 
+CLAIM_BUCKETS = (0, 20, 25, 30, 35, 99)
+
+
 def build():
     rng = np.random.default_rng(SEED)
-    seasons = {}
+    seasons, all_drops = {}, []
     for s in cached_seasons():
         try:
             r = season_study(s, rng)
@@ -336,11 +339,153 @@ def build():
             print(f"stream {s} skipped: {e}")
             continue
         if r:
+            all_drops += r["drops"]
             seasons[str(s)] = summarize(r)
             print(f"stream {s}: missed {r['missed_sum']}; drops {r['drop_sum']}; lev {(r['leverage'] or {}).get('all')}")
     ppw = float(np.median([v["ppw"] for v in seasons.values()])) if seasons else 600.0
+    # league depth curve (every season, weighted by games) and how often a dropped player was claimed by a
+    # rival within a week of clearing waivers, by how good he turned out (FP/g after the drop)
+    c, g = np.zeros(RANKS), np.zeros(RANKS)
+    for v in seasons.values():
+        for i, (x, n) in enumerate(zip(v["depth"], v["depth_n"])):
+            if x is not None:
+                c[i] += x * n
+                g[i] += n
+    curve = [round(float(a / b), 3) if b else None for a, b in zip(c, g)]
+    claims = []
+    for lo, hi in zip(CLAIM_BUCKETS, CLAIM_BUCKETS[1:]):
+        d = [x for x in all_drops if lo <= x["fpg_after"] < hi and x["gp_after"] >= 3]
+        claims.append({"lo": lo, "hi": hi, "n": len(d), "rate": round(sum(x["rival"] is not None for x in d) / len(d), 3) if d else None})
+    print(f"stream: curve {curve}; claim rates {[(c_['lo'], c_['rate']) for c_ in claims]}")
     OUT.write_text(json.dumps({"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "ppw": round(ppw, 1),
+                               "curve": curve, "claims": claims,
                                "breakeven": breakeven(ppw), "seasons": seasons}, separators=(",", ":"), default=lambda x: x.item() if hasattr(x, "item") else str(x)), encoding="utf-8")
+
+
+# ---------------------------------------------------------------- live: this week's stream-or-keep verdict
+LIVE_OUT = ROOT / "site" / "data" / "stream_live.json"
+STREAM_AVAIL = 0.9      # a streamer's assumed chance to play each future game (no injury history needed)
+CLOSE = {"playoff": 0.01, "title": 0.0025}   # |net| under this = coin flip
+
+
+def live(lineup_teams, matchups, rteams, ctx, lt, pool, weeks_left, mp):
+    """For each team: the best add/drop pairs this week, judged on
+         gain  = change in this week's win chance x what a win is worth now (odds.json stakes)
+         cost  = his expected counted points a week minus the streamer's (rest-of-season FP/g x games a week x
+                 availability x the share of games a player at his roster rank has count), as odds through the
+                 team's sensitivity (rosters.json: per +10 pts every remaining week)
+         rival = chance a rival claims him (league history by FP/g) x what he'd add to the likeliest claimant,
+                 as odds through that team's effect on yours (sens_on)
+       and every rostered player's share of future games likely to count (bench depth)."""
+    study = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
+    curve = [x for x in (study.get("curve") or []) if x is not None] or [0.95] * 9 + [0.8] * 6
+    claims = study.get("claims") or []
+    share = lambda rank: curve[min(max(rank, 1), len(curve)) - 1]  # noqa: E731
+
+    def claim_rate(fpg):
+        b = next((c for c in claims if c["lo"] <= fpg < c["hi"] and c["rate"] is not None), None)
+        return b["rate"] if b else 0.2
+
+    odds_path = SITE / "odds.json"
+    odds = {int(t["team_id"]): t for t in json.loads(odds_path.read_text(encoding="utf-8")).get("teams", [])} if odds_path.exists() else {}
+    reg_weeks = [m for m in ctx.later if m not in ctx.rounds]
+    future_sps = [sp for m in reg_weeks for sp in range(int(ctx.caps.loc[m].sp_start), int(ctx.caps.loc[m].sp_end) + 1)]
+    n_weeks = max(len(reg_weeks), 1)
+
+    def gpw_of(pro):
+        return len([sp for sp in future_sps if pro in ctx.games.get(sp, ())]) / n_weeks if pro is not None else 3.4
+
+    side = {}
+    for m in matchups:
+        for a, b in ((m["home"], m["away"]), (m["away"], m["home"])):
+            side[int(a["team_id"])] = (a, b)
+
+    def sd(x):
+        return max((x["p90"] - x["p10"]) / 2.5631, 1.0)
+
+    out = {}
+    for tid_s, L in lineup_teams.items():
+        tid = int(tid_s)
+        rt = rteams.get(tid_s)
+        if not rt or tid not in side:
+            continue
+        me, opp = side[tid]
+        sigma = math.hypot(sd(me), sd(opp))
+        margin = me["proj"] - opp["proj"]
+        p0 = _norm_cdf(margin / sigma)
+        o = odds.get(tid) or {}
+        st = o.get("stakes") or {}
+        per_win = {k: (st[f"{k}_w"] - st[f"{k}_l"]) if st.get(f"{k}_w") is not None and st.get(f"{k}_l") is not None else 0.0
+                   for k in ("playoff", "title")}
+        primary = "playoff" if 0.03 < (o.get("playoff") or 0) < 0.97 else "title"
+        roster = sorted(rt["players"], key=lambda r: -r["ros"])
+        healthy = [r for r in roster if r.get("slot") != 13]
+        rank_of = {r["id"]: i + 1 for i, r in enumerate(healthy)}
+        sens = rt.get("sens") or {}
+
+        def weekly(r, rank):
+            return share(rank) * r["gpw"] * r["avail"] * r["ros"]
+
+        # the likeliest claimant: the other team whose worst healthy player is weakest
+        others = []
+        for o_s, ot in rteams.items():
+            if o_s == tid_s:
+                continue
+            oh = sorted([r for r in ot["players"] if r.get("slot") != 13], key=lambda r: -r["ros"])
+            if oh:
+                others.append((oh[-1]["ros"], o_s, oh))
+        pairs = []
+        for pk in L.get("pickups") or []:
+            d = next((r for r in roster if r["id"] == pk["drop"]["id"]), None)
+            if not d:
+                continue
+            a_id = pk["add"]["id"]
+            info = lt.get(a_id) or {}
+            a_ros = float(info.get("ros") or (pool.get(a_id) or {}).get("fpg") or 0.0)
+            a_pro = (pool.get(a_id) or {}).get("pro")
+            a_row = {"ros": a_ros, "gpw": gpw_of(a_pro), "avail": STREAM_AVAIL}
+            rank = rank_of.get(d["id"], len(healthy))
+            # this week
+            p1 = _norm_cdf((margin + pk["gain"]) / sigma)
+            dp = p1 - p0
+            gain = {k: dp * v for k, v in per_win.items()}
+            # the rest of the season: his counted points a week vs the streamer's in the same roster spot
+            loss_pw = weekly(d, rank) - weekly(a_row, rank)
+            cost = {k: -loss_pw / 10.0 * (sens.get(k) or 0.0) for k in ("playoff", "title")}
+            # a rival claiming him
+            pc = claim_rate(d["ros"])
+            rival = {"playoff": 0.0, "title": 0.0}
+            claimant, rival_pw = None, 0.0
+            if others:
+                worst, o_s, oh = min(others)
+                if d["ros"] > worst:
+                    r_rank = 1 + sum(r["ros"] > d["ros"] for r in oh)
+                    rival_pw = max(0.0, weekly(d, r_rank) - weekly(oh[-1], r_rank))
+                    claimant = int(o_s)
+                    on_me = (rteams[o_s].get("sens_on") or {}).get(tid_s) or {}
+                    rival = {k: pc * rival_pw / 10.0 * (on_me.get(k) or 0.0) for k in ("playoff", "title")}
+            net = {k: gain[k] + cost[k] + rival[k] for k in ("playoff", "title")}
+            v = net[primary]
+            verdict = "Coin flip" if abs(v) < CLOSE[primary] else "Stream it" if v > 0 else "Keep him"
+            pairs.append({"add": pk["add"], "drop": pk["drop"], "gain_pts": pk["gain"], "add_games": pk.get("add_games"),
+                          "drop_games": pk.get("drop_games"), "p0": round(p0, 4), "p1": round(p1, 4),
+                          "add_ros": round(a_ros, 1), "drop_ros": d["ros"], "drop_rank": rank, "drop_share": round(share(rank), 3),
+                          "loss_pw": round(loss_pw, 1), "loss_total": round(loss_pw * len(reg_weeks), 1),
+                          "claim": round(pc, 3), "claimant": claimant, "rival_pw": round(rival_pw, 1),
+                          "gain": {k: round(x, 4) for k, x in gain.items()}, "cost": {k: round(x, 4) for k, x in cost.items()},
+                          "rival": {k: round(x, 4) for k, x in rival.items()}, "net": {k: round(x, 4) for k, x in net.items()},
+                          "verdict": verdict})
+        pairs.sort(key=lambda x: -x["net"][primary])
+        depth = [{"id": r["id"], "name": r["name"], "ros": r["ros"], "rank": rank_of[r["id"]], "share": round(share(rank_of[r["id"]]), 3),
+                  "counted_pw": round(weekly(r, rank_of[r["id"]]), 1), "gpw": r["gpw"], "avail": r["avail"]} for r in healthy]
+        out[tid_s] = {"p0": round(p0, 4), "margin": round(margin, 1), "sigma": round(sigma, 1), "primary": primary,
+                      "playoff": o.get("playoff"), "title": o.get("title"), "per_win": {k: round(x, 4) for k, x in per_win.items()},
+                      "decided": not st, "rem_cap": L.get("rem_cap"), "pairs": pairs[:3], "depth": depth}
+    LIVE_OUT.write_text(json.dumps({"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "mp": int(mp),
+                                    "weeks_left": len(reg_weeks), "teams": out}, separators=(",", ":"),
+                                   default=lambda x: x.item() if hasattr(x, "item") else str(x)), encoding="utf-8")
+    print("stream live: " + ", ".join(f"{k}: {v['pairs'][0]['verdict']} {v['pairs'][0]['net'][v['primary']]:+.3f}" if v["pairs"] else f"{k}: none"
+                                      for k, v in out.items()))
 
 
 if __name__ == "__main__":

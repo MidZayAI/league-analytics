@@ -126,22 +126,28 @@ def build(proj, t, mp, sp_now, starts, now, roster, rem_caps, pool, abbrev, waiv
         # flag a star whose team is simply done for the week)
         drops = sorted([pl for pl in players if (pl["inj"] or "ACTIVE") in ("ACTIVE", "NORMAL", None)],
                        key=lambda pl: proj.mu(pl["id"]) if pl["id"] in proj.pool else value[pl["id"]])[:DROP_CANDIDATES]
-        best = None
+        best, trials = None, []
         for add in adds:
             if not add["games"]:
                 continue
             for drop in drops:
                 trial = [pl for pl in players if pl["id"] != drop["id"]] + [add]
                 tp, _, _, _ = solve(trial, slots, cap)
+                trials.append({"gain": round(tp - pts, 1), "add": {k: add[k] for k in ("id", "name", "team", "status")},
+                               "add_games": len(add["games"]), "drop": {"id": drop["id"], "name": drop["name"]},
+                               "drop_games": len(next(pl for pl in players if pl["id"] == drop["id"])["games"])})
                 if best is None or tp - pts > best["gain"]:
                     best = {"gain": round(tp - pts, 1), "plan_pts": round(tp, 1),
                             "add": {k: add[k] for k in ("id", "name", "team", "status")},
                             "drop": {"id": drop["id"], "name": drop["name"]}}
         out[str(tid)] = {"rem_cap": cap, "plan_pts": round(pts, 1), "starts": games, "naive_pts": round(base_naive, 1),
                          "days": [{"sp": sp, "date": dates[sp].isoformat()} for sp in days if sp in t["pro_games"]],
-                         "players": grid, "pickup": best if best and best["gain"] >= MIN_GAIN else None}
+                         "players": grid, "pickup": best if best and best["gain"] >= MIN_GAIN else None,
+                         # the best few add/drop pairs, for the stream-or-keep verdict (stream.live)
+                         "pickups": sorted([x for x in trials if x["gain"] >= MIN_GAIN], key=lambda x: -x["gain"])[:8]}
     OUT.write_text(json.dumps({"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "mp": int(mp),
                                "teams": out}, default=float, separators=(",", ":")), encoding="utf-8")
     summary = ", ".join(f"{v['starts']}/{v['rem_cap']} starts, +{v['plan_pts'] - v['naive_pts']:.0f} vs naive"
                         + (f", pickup +{v['pickup']['gain']:.0f}" if v["pickup"] else "") for v in out.values())
     print(f"lineups: {summary}")
+    return out
