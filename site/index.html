@@ -3967,6 +3967,194 @@
     </section>
     </template>
 
+    <!-- ============ STREAM OR KEEP (league study) ============ -->
+    <template x-if="page === 'streaming'">
+    <section class="space-y-4">
+      <div>
+        <div class="label" x-text="stHead ? `${stHead.seasons} finished seasons · every team` : 'League history'"></div>
+        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Stream or keep?
+          <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How this works">i</button><span class="pop" x-show="o" x-text="glossary.stream"></span></span></h1>
+        <div class="text-[13.5px] text-ink2 mt-1 max-w-3xl">Is it worth dropping a player to pick up someone with more games, so you fill the games cap and steal a matchup? Or does losing him cost more down the road? Here's what this league's history says.</div>
+      </div>
+      <div class="card text-sm text-ink2" x-show="!stData">Loading…</div>
+
+      <template x-if="stHead">
+      <div class="space-y-4">
+        <!-- the short answer -->
+        <div class="card !py-3 text-[14px] leading-relaxed space-y-2" style="border-left: 4px solid var(--s1)">
+          <div class="font-bold text-[15px]">The short answer: stream more than you think, but not with anyone who still plays for you.</div>
+          <div class="text-ink2" x-text="`Most drops cost almost nothing. In ${stHead.recentLabel}, ${stPct(stHead.zero / stHead.drops)} of the ${stHead.drops} drops cost zero counted points above a waiver player afterward, and only ${stPct(stHead.big / stHead.drops)} cost 100+ (about ${fmt.n(100 / stHead.ppw, 2)} of a win). ${stPct(stHead.quick / stHead.drops)} were even back on the same team within a week.`"></div>
+          <div class="text-ink2" x-text="`But your bench isn't as 'free' as it looks: even a team's 11th–14th best players had ${stPct(stHead.bench)} of their games count toward the cap, because games count in order until the cap is hit, so early-week games count whoever plays them. So the real cost of a drop is how good he is, not how deep you are.`"></div>
+          <div class="text-ink2" x-text="`The rule of thumb: in a close matchup a point this week is worth the same as a point later. Stream when the points you'd add this week beat the points he'd still count for you the rest of the season (table below), and lean harder into it when the week is close and your playoff spot is in play: a win then is worth ${stPct(stHead.bubblePlayoff)} playoff odds on average vs ${stPct(stHead.settledPlayoff)} once things are settled.`"></div>
+        </div>
+
+        <!-- headline cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          <div class="card !p-3">
+            <div class="label">Losses streaming flips</div>
+            <div class="text-[24px] font-extrabold leading-tight" x-text="stHead.flip"></div>
+            <div class="text-[12px] text-ink2" x-text="`of ${stHead.losses} losses · ~${fmt.n(stHead.flipPerTeam, 1)} per team-season · ${stHead.changed} changed the standings`"></div>
+          </div>
+          <div class="card !p-3">
+            <div class="label">Drops that really cost</div>
+            <div class="text-[24px] font-extrabold leading-tight" x-text="stPct(stHead.big / stHead.drops)"></div>
+            <div class="text-[12px] text-ink2" x-text="`100+ counted pts lost · ${stHead.recentLabel}`"></div>
+          </div>
+          <div class="card !p-3">
+            <div class="label">Bench games that count</div>
+            <div class="text-[24px] font-extrabold leading-tight" x-text="stPct(stHead.bench)"></div>
+            <div class="text-[12px] text-ink2">of games by a team's 11th–14th best players</div>
+          </div>
+          <div class="card !p-3">
+            <div class="label">One win is worth</div>
+            <div class="text-[24px] font-extrabold leading-tight" x-text="'+' + stPct(stHead.winPlayoff)"></div>
+            <div class="text-[12px] text-ink2" x-text="`playoff odds on average · +${stPct(stHead.winTitle, 1)} title odds · ${stPct(stHead.bubblePlayoff)} on the bubble`"></div>
+          </div>
+        </div>
+
+        <div class="grid gap-4 lg:grid-cols-2">
+          <!-- break-even -->
+          <div class="card min-w-0">
+            <div class="flex items-start justify-between gap-3 flex-wrap">
+              <div class="min-w-0">
+                <h3>When is streaming worth it?</h3>
+                <div class="sub">Points you'd need to add this week to justify dropping a player who'd still count for you the rest of the season.</div>
+              </div>
+              <div class="seg shrink-0">
+                <template x-for="m in [[0.5, 'Low stakes'], [1, 'Normal'], [2, 'Big week']]" :key="m[0]">
+                  <button :class="+stMult === m[0] && 'active'" @click="stMult = m[0]" x-text="m[1]"></button>
+                </template>
+              </div>
+            </div>
+            <div class="overflow-x-auto mt-2">
+              <table class="w-full text-[13px] tabular-nums">
+                <thead><tr class="text-muted text-[11.5px]">
+                  <th class="text-left font-semibold py-1.5 pr-2">He'd still count</th>
+                  <th class="text-right font-semibold py-1.5 px-1">Even<br>50%</th>
+                  <th class="text-right font-semibold py-1.5 px-1">30% <span class="font-normal">or</span> 70%</th>
+                  <th class="text-right font-semibold py-1.5 px-1">15% <span class="font-normal">or</span> 85%</th>
+                  <th class="text-right font-semibold py-1.5 pl-1">5% <span class="font-normal">or</span> 95%</th>
+                </tr></thead>
+                <tbody>
+                  <template x-for="r in stBreak" :key="r.lost">
+                    <tr class="border-t" style="border-color: var(--grid)">
+                      <td class="py-1.5 pr-2"><span class="font-semibold" x-text="`${r.lost} pts`"></span> <span class="text-muted text-[11.5px]" x-text="`(${fmt.n(r.wins, 2)} W)`"></span></td>
+                      <template x-for="c in r.cells" :key="c.p">
+                        <td class="text-right py-1.5 px-1">
+                          <div class="font-semibold" :style="c.need == null ? 'color: var(--muted)' : ''" x-text="c.need == null ? 'never' : '+' + c.need"></div>
+                          <div class="text-[11px] text-muted" x-text="stNeedGames(c)"></div>
+                        </td>
+                      </template>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+            <div class="text-[12px] text-muted mt-2">Columns = your chance to win this week before the move. "gm" = games of a waiver-level player. Big week = a win now is worth twice an average week (you're on the playoff bubble); low stakes = half (your spot is settled).</div>
+          </div>
+
+          <!-- depth curve -->
+          <div class="card min-w-0">
+            <div class="flex items-start justify-between gap-3 flex-wrap">
+              <div class="min-w-0">
+                <h3>Do bench games count?</h3>
+                <div class="sub">Share of each roster spot's games that counted toward the cap (players ranked by FP/game). Ticks = the team you pick, this season.</div>
+              </div>
+              <select class="select shrink-0" x-model="stTeam">
+                <option value="">Compare a team…</option>
+                <template x-for="t in stTeamOpts" :key="t.id"><option :value="t.id" x-text="t.name" :selected="t.id === stTeamSel"></option></template>
+              </select>
+            </div>
+            <div class="space-y-1 mt-2">
+              <template x-for="(v, i) in stLeagueDepth.slice(0, 14)" :key="i">
+                <div class="flex items-center gap-2 text-[12.5px]">
+                  <span class="w-9 shrink-0 text-muted tabular-nums" x-text="'#' + (i + 1)"></span>
+                  <div class="relative flex-1 h-4 rounded" style="background: var(--wash)">
+                    <div class="absolute inset-y-0 left-0 rounded" :style="`width: ${(v || 0) * 100}%; background: color-mix(in srgb, var(--s1) ${i >= 10 ? 75 : 40}%, transparent)`"></div>
+                    <div class="absolute -top-[2px] w-[3px] h-5 rounded-sm" x-show="stTeamDepth?.[i] != null" :style="`left: calc(${(stTeamDepth?.[i] || 0) * 100}% - 1px); background: var(--ink)`"></div>
+                  </div>
+                  <span class="w-11 shrink-0 text-right tabular-nums font-semibold" x-text="stPct(v)"></span>
+                </div>
+              </template>
+            </div>
+            <div class="text-[12px] text-muted mt-2" x-show="stTeamDepth" x-text="`${stName(stSeasons[0], stTeamSel)} this season: ${stPct(stBenchShare(stTeamDepth))} of 11th–14th-man games counted (league ${stPct(stHead.bench)}).`"></div>
+          </div>
+        </div>
+
+        <!-- season filter -->
+        <div class="flex flex-wrap gap-2 items-center">
+          <select class="select" x-model="stSeason">
+            <option value="all">All seasons</option>
+            <template x-for="s in stSeasons" :key="s"><option :value="s" x-text="fmt.seasonLabel(s)"></option></template>
+          </select>
+        </div>
+
+        <div class="grid gap-4 lg:grid-cols-2">
+          <!-- missed chances -->
+          <div class="card min-w-0">
+            <h3>Losses a stream would have flipped</h3>
+            <div class="sub mb-2">Lost with cap games unused, by less than a waiver-level player would have scored in them.</div>
+            <div class="space-y-1.5">
+              <template x-for="m in stMissed.slice(0, stLimit)" :key="m.season + '-' + m.mp + '-' + m.team_id">
+                <a class="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 min-w-0 hover:brightness-110" style="background: var(--wash)" :href="`#/matchup/${m.season}/${m.mp}/${m.matchup_id}`">
+                  <img class="logo w-7 h-7 shrink-0" :src="logoOf(m.team_id, m.season)" alt="" @error="$el.src = avatarOf(m.team_id, m.season)">
+                  <span class="min-w-0 flex-1">
+                    <span class="block text-[13.5px] font-semibold truncate" x-text="`${stName(m.season, m.team_id)} lost by ${fmt.n(-m.margin)}`"></span>
+                    <span class="block text-[11.5px] text-muted truncate" x-text="`${fmt.seasonLabel(m.season)} wk ${m.mp} · ${m.unused} unused game${m.unused === 1 ? '' : 's'} (${stCause(m)}) · a streamer ≈ +${fmt.n(m.gain)}`"></span>
+                  </span>
+                  <span class="shrink-0 text-right">
+                    <span class="block text-[12px] font-bold" :style="m.changed ? 'color: var(--bad)' : ''" x-text="m.changed || (m.stake_playoff ? '+' + stPct(m.stake_playoff) + ' playoff' : '')"></span>
+                    <span class="block text-[11px] text-muted" x-text="m.changed ? 'if they\'d won' : 'odds at stake'"></span>
+                  </span>
+                </a>
+              </template>
+              <button class="week-chip" x-show="stMissed.length > stLimit" @click="stLimit += 12" x-text="`Show more (${stMissed.length - stLimit} left)`"></button>
+              <div class="text-[13px] text-muted" x-show="!stMissed.length">None this season.</div>
+            </div>
+          </div>
+
+          <!-- what drops cost -->
+          <div class="card min-w-0">
+            <h3>What drops really cost</h3>
+            <div class="sub mb-2">Every mid-season drop: counted points above a waiver player he'd have given the team that cut him (until it got him back).</div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-[12.5px] tabular-nums">
+                <thead><tr class="text-muted text-[11px]">
+                  <th class="text-left font-semibold py-1 pr-2">Season</th><th class="text-right font-semibold px-1">Drops</th>
+                  <th class="text-right font-semibold px-1">Cost 0</th><th class="text-right font-semibold px-1">100+</th>
+                  <th class="text-right font-semibold px-1">Back in a week</th><th class="text-right font-semibold pl-1">Rival grabbed</th>
+                </tr></thead>
+                <tbody>
+                  <template x-for="r in stDropRows" :key="r.s">
+                    <tr class="border-t" style="border-color: var(--grid)">
+                      <td class="py-1.5 pr-2 font-semibold" x-text="fmt.seasonLabel(r.s) + (r.complete ? '' : '*')"></td>
+                      <td class="text-right px-1" x-text="r.n"></td>
+                      <td class="text-right px-1" x-text="stPct(r.zero / r.n)"></td>
+                      <td class="text-right px-1" x-text="stPct(r.big / r.n)"></td>
+                      <td class="text-right px-1" x-text="stPct(r.quick_readd / r.n)"></td>
+                      <td class="text-right pl-1" x-text="`${stPct(r.claimed / r.n)} · ${r.rival_big} hurt`"></td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+            <div class="text-[11.5px] text-muted mt-1">* season in progress. "Hurt" = the rival got 100+ counted points above replacement from him.</div>
+            <div class="label mt-3 mb-1">Costliest drops</div>
+            <div class="space-y-1">
+              <template x-for="d in stDropTop" :key="d.season + '-' + d.player_id + '-' + d.date">
+                <div class="flex items-center gap-2 text-[12.5px] min-w-0">
+                  <span class="min-w-0 flex-1 truncate"><span class="font-semibold" x-text="d.name"></span> <span class="text-muted" x-text="`· cut by ${stName(d.season, d.team_id)} ${new Date(d.date + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${fmt.seasonLabel(d.season)}` + (d.rival != null ? ` → ${stName(d.season, d.rival)}` : '')"></span></span>
+                  <span class="shrink-0 font-bold tabular-nums" style="color: var(--bad)" x-text="'−' + fmt.n(d.lost)"></span>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
+      </template>
+    </section>
+    </template>
+
     <!-- ============ COMPS (league-wide) ============ -->
     <template x-if="page === 'comps'">
     <section class="space-y-4">
@@ -4461,7 +4649,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=fbf4efed34"></script>
+<script src="js/core.js?v=d8fb27210a"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=2cf6e9220a"></script>
 <script src="js/teams.js?v=7c37f07a70"></script>
@@ -4474,8 +4662,9 @@
 <script src="js/draft.js?v=4b0e80ba25"></script>
 <script src="js/swings.js?v=3b12f1ad51"></script>
 <script src="js/explorer.js?v=b0b9ea3b86"></script>
+<script src="js/stream.js?v=498e2caa2d"></script>
 <script src="js/power.js?v=764e9865d2"></script>
-<script src="js/app.js?v=0821f93762"></script>
+<script src="js/app.js?v=e7ddb1ed73"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>

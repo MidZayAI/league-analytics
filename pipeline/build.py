@@ -967,6 +967,13 @@ def main():
         explorer.build()
     except Exception as e:
         print(f"explorer step skipped: {e}")
+    try:  # stream or keep: is dropping a player to fill the cap worth it (needs the season files above)
+        import stream
+        stream.build()
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"stream study skipped: {e}")
     stamp_assets()
     print(f"wrote {len(seasons) + 2} files to {SITE_DATA}")
 
