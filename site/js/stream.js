@@ -53,13 +53,78 @@ window.Stream = {
     const s = this.stSeasons[0];
     return this.stTeam || (this.myOwner && this.stOwnerTeam(s, this.myOwner)) || null;
   },
-  get stTeamDepth() { const s = this.stSeasons[0]; return this.stTeamSel ? this.stS(s)?.team_depth?.[this.stTeamSel] || null : null; },
-  // ---- break-even table at the chosen stakes multiplier
-  get stBreak() {
-    return (this.stData?.breakeven || []).map((r) => ({ lost: r.lost, wins: r.wins, cells: r.cells.filter((c) => c.mult === +this.stMult) }));
+  // ---- plain league lessons (History page)
+  get stLessons() {
+    return memo('stLessons', [this.stData], () => {
+      const H = this.stHead, latest = this.stSeasons[0], w = this.stData?.wire || {};
+      if (!H) return null;
+      const near = (rows) => {  // players at or above the wire's level: the two top buckets pooled
+        const r = (rows || []).filter((x) => x.lo >= -5 && x.n), n = r.reduce((a, x) => a + x.n, 0);
+        return n ? { rate: r.reduce((a, x) => a + x.rate * x.n, 0) / n, n, readd: r.reduce((a, x) => a + (x.readd || 0) * x.n, 0) / n } : null;
+      };
+      return {
+        bench: H.bench, benchNow: this.stBenchShare(this.stS(latest)?.depth), latest,
+        claimAll: near(w.all), claimNow: near(w.latest), winBubble: H.bubblePlayoff, winSettled: H.settledPlayoff,
+      };
+    });
   },
-  stNeedTxt(c) { return c.need == null ? 'never' : `${c.need}`; },
-  stNeedGames(c) { const r = this.stS(this.stDone[0])?.repl || 27; return c.need == null ? '' : `≈${Math.max(1, Math.round(c.need / r))} gm`; },
+  // ---- who's safe to drop: one team's roster, from this week's live verdicts
+  get stRosterTeam() {
+    const ids = Object.keys(this.stLive?.teams || {});
+    const mine = this.myOwner != null ? String(this.myTeamId(this.live?.season) ?? '') : '';
+    return this.stTeam && ids.includes(String(this.stTeam)) ? String(this.stTeam) : ids.includes(mine) ? mine : ids[0] || null;
+  },
+  get stRosterOpts() {
+    return Object.keys(this.stLive?.teams || {}).map((id) => ({ id, name: this.tname(+id, this.live?.season) || `Team ${id}` }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  },
+  stRosterRows(T) {
+    const order = { keep: 0, close: 1, stream: 2, hurt: 3 };
+    return [...(T?.depth || [])].sort((a, b) => order[a.tag] - order[b.tag] || b.ros - a.ros);
+  },
+  get stRoster() {
+    const T = this.stLive?.teams?.[this.stRosterTeam];
+    if (!T) return null;
+    return { T, rows: this.stRosterRows(T) };
+  },
+  stTag: {
+    keep: { label: "Don't drop", color: 'var(--bad)' },
+    close: { label: 'Close weeks only', color: 'var(--warn)' },
+    stream: { label: 'Stream slot', color: 'var(--good)' },
+    hurt: { label: 'Hurt: IR or drop', color: 'var(--muted)' },
+  },
+  stGames(pts) { const g = Math.max(1, Math.round(pts / Math.max(this.stLive?.best_fa || 30, 20))); return `${g} extra game${g === 1 ? '' : 's'}`; },
+  // one plain sentence per player
+  stKeepWhy(r) {
+    const bar = fmt.n(this.stLive?.best_fa || 30, 0), claim = fmt.pct(r.claim, 0);
+    const better = r.gap > 0 ? `${fmt.n(r.gap, 1)} FP/g better than the wire (~${bar})` : `no better than the wire (~${bar} FP/g)`;
+    if (r.tag === 'hurt') return `Expected to play only ${fmt.pct(r.avail, 0)} of his games the rest of the way. Put him on IR if a slot is open; otherwise he's the cheapest drop on paper, but a rival grabs him ${claim} of the time.`;
+    if (r.tag === 'stream') return (r.need || 0) < 5
+      ? `He's ${better}, so dropping him costs next to nothing: any stream that adds points this week is worth it.`
+      : `He's ${better}, so dropping him costs little: a stream adding ${r.need}+ pts this week covers it.`;
+    if (r.tag === 'close' && (r.need || 0) < 15) return `He's ${better} per game, but he plays only ~${fmt.pct(r.avail, 0)} of his games, so over the season he counts about the same as a healthy pickup. Fine to drop for a close week; a rival grabs him ${claim} of the time.`;
+    if (r.tag === 'close') return `He's ${better}. Drop him only in a close week when the stream adds ${r.need}+ pts (about ${this.stGames(r.need)}). A rival grabs him ${claim} of the time.`;
+    return r.need == null
+      ? `He's ${better}, and your odds hardly depend on this week, so no stream is worth losing him.`
+      : `He's ${better}. A stream would need to add ${r.need}+ pts this week (about ${this.stGames(r.need)}) to be worth losing him, which ${r.need >= 120 ? 'basically never happens' : 'only a big multi-game stream in a close week does'}.`;
+  },
+  // ---- team card: games you can't fill yet, the 2nd move, and if-then plans
+  stShortTxt(T) {
+    const n = T.short_after ?? T.short_now;
+    if (!n) return T.short_now ? 'The best move below fills your cap.' : '';
+    return `Even after the best move below you're ${n} cap game${n === 1 ? '' : 's'} short.`;
+  },
+  stDay(d) { return d ? new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' }) : ''; },
+  stIfHead(x, T) {
+    const after = T?.pairs?.length ? ' even after the move above' : '';
+    return `If ${x.player.name} sits ${this.stDay(x.date)} (${fmt.pct(x.p, 0)} to play)` + (x.short ? `, you'd be ${x.short} game${x.short === 1 ? '' : 's'} short${after}` : `, your cap still fills${after}`);
+  },
+  stIfBody(T, x) {
+    const p = x.move, k = T.primary;
+    if (!p) return `No free agent adds 5+ pts from ${this.stDay(x.date)} on, so ride it out.`;
+    return `Best fix: add ${p.add.name}, drop ${p.drop.name}: +${fmt.n(p.gain_pts, 0)} pts, win ${fmt.pct(p.p0, 0)} → ${fmt.pct(p.p1, 0)} (${this.stOdds(p.gain[k])} ${k} odds), long-run cost ${this.stOdds(p.cost[k] + p.rival[k])}.`;
+  },
+  stIfColor(v) { return v === 'Make the move' ? 'var(--good)' : v === 'Ride it out' ? 'var(--bad)' : 'var(--muted)'; },
   // ---- missed chances and drops lists
   get stMissed() {
     return memo('stMissed', [this.stData, this.stSeason], () => this.stSeasons.filter((s) => this.stSeason === 'all' || s === +this.stSeason)
@@ -125,9 +190,9 @@ window.Stream = {
       : `+${fmt.n(p.gain_pts, 0)} pts takes you from ${fmt.pct(p.p0, 0)} to ${fmt.pct(p.p1, 0)} to win, worth ${this.stOdds(g)} ${k} odds`;
     const later = p.loss_pw <= 0
       ? `${p.add.name} also projects to count as much or more the rest of the way, so there's no long-run cost`
-      : `${p.drop.name} would still count ~${fmt.n(p.loss_pw, 0)} pts a week more than ${p.add.name} (${fmt.pct(p.drop_share, 0)} of games at his roster spot count), ${this.stOdds(p.cost[k])} ${k} odds`;
+      : `${p.drop.name} would still count ~${fmt.n(p.loss_pw, 0)} pts a week more than ${p.add.name}, but only if a rival claims him (${fmt.pct(p.claim, 0)} chance); otherwise you re-add him after waivers, so the long-run cost is ${this.stOdds(p.cost[k])} ${k} odds`;
     const rival = p.claimant != null && Math.abs(p.rival[k]) >= 0.0005
-      ? `; ${fmt.pct(p.claim, 0)} chance a rival grabs him (${this.stOdds(p.rival[k])})` : '';
+      ? `, plus ${this.stOdds(p.rival[k])} for making that rival stronger` : '';
     return `${week[0].toUpperCase() + week.slice(1)}. ${later[0].toUpperCase() + later.slice(1)}${rival}.${wv}`;
   },
   stCause(m) { return m.cause === 'games' ? `roster was ${m.deficit} game${m.deficit === 1 ? '' : 's'} short of the cap` : 'games left on the bench'; },

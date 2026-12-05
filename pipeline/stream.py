@@ -211,6 +211,35 @@ def season_study(season, rng):
             td[i] += (cnt, gp)
     share = lambda a: [round(c / g, 3) if g else None for c, g in a]  # noqa: E731
 
+    # ---- where a dropped player would rank among free agents that day (trailing 30-day FP/g, 2+ games):
+    # the wire gets thinner as rosters grow (2027 added a 14th spot), so claims depend on this more than FP/g
+    from bisect import bisect_left
+    from datetime import date as _date, timedelta
+    arr = {}
+    for aid, a in logs.items():
+        g = sorted((day, fp) for _, day, _, mins, fp in a["games"] if mins)
+        if g:
+            arr[int(aid)] = ([x[0] for x in g], np.concatenate([[0.0], np.cumsum([x[1] for x in g])]))
+
+    def trail(aid, d0, d30):
+        x = arr.get(aid)
+        if not x:
+            return None
+        i, j = bisect_left(x[0], d30), bisect_left(x[0], d0)
+        return (x[1][j] - x[1][i]) / (j - i) if j - i >= 2 else None
+
+    rostered = {sp: set(g.player_id.astype(int)) for sp, g in daily.groupby("sp")}
+    wire_cache = {}
+
+    def fa_rank(aid, sp_last, d0):
+        if sp_last not in wire_cache:
+            d30 = (_date.fromisoformat(d0) - timedelta(days=30)).isoformat()
+            ros = rostered.get(sp_last, set())
+            wire_cache[sp_last] = (d30, sorted((v for p in arr if p not in ros for v in [trail(p, d0, d30)] if v is not None), reverse=True))
+        d30, wire = wire_cache[sp_last]
+        f = trail(aid, d0, d30)
+        return None if f is None else (1 + sum(1 for v in wire if v > f), f, f - (wire[0] if wire else 0.0))
+
     # ---- drops: stints that ended mid-season without going straight to another team
     cal = t["calendar"]
     dates = dict(zip(cal.sp, cal.date))
@@ -260,7 +289,12 @@ def season_study(season, rng):
         readd_days = (back_sp - dsp) if back_sp else None
         # how much he'd counted for this team before the drop
         mine = daily[(daily.player_id == r.player_id) & (daily.team_id == r.team_id) & (daily.sp >= r.first) & (daily.sp <= r.last)]
+        fr = fa_rank(int(r.player_id), int(r.last), d0)
+        # did he play in the claim window? (a hurt player tops the wire on old games but nobody wants him)
+        dwin = (_date.fromisoformat(d0) + timedelta(days=CLAIM_DAYS)).isoformat()
+        gp_next = sum(1 for _, day, _, mins, _ in (logs.get(str(r.player_id)) or {}).get("games", []) if d0 <= day <= dwin and mins)
         drops.append({"team_id": int(r.team_id), "player_id": int(r.player_id), "name": names.get(r.player_id),
+                      "fa_rank": fr[0] if fr else None, "fpg_before": round(fr[1], 1) if fr else None, "gp_next": gp_next, "fa_gap": round(fr[2], 1) if fr else None,
                       "date": d0, "mp": int(cal.set_index("sp").mp.get(dsp, 0)),
                       "gp_after": gp_after, "fpg_after": round(f_after, 1), "par_after": round(par_after, 1),
                       "rank": int(rank), "count_share": round(cshare, 3), "lost": round(lost, 1),
@@ -325,11 +359,14 @@ def summarize(r):
 
 
 CLAIM_BUCKETS = (0, 20, 25, 30, 35, 99)
+# claims by how his FP/g compares with the best free agent's that day (gap, FP/g)
+WIRE_BUCKETS = ((0, 99, "better than anyone on the wire"), (-5, 0, "within 5 FP/g of the wire's best"), (-99, -5, "well below the wire's best"))
+REGAP_DAYS = 3          # an unclaimed drop clears waivers and can be re-added about this many days later
 
 
 def build():
     rng = np.random.default_rng(SEED)
-    seasons, all_drops = {}, []
+    seasons, all_drops, latest = {}, [], None
     for s in cached_seasons():
         try:
             r = season_study(s, rng)
@@ -339,7 +376,8 @@ def build():
             print(f"stream {s} skipped: {e}")
             continue
         if r:
-            all_drops += r["drops"]
+            all_drops += [dict(x, season=s) for x in r["drops"]]
+            latest = s
             seasons[str(s)] = summarize(r)
             print(f"stream {s}: missed {r['missed_sum']}; drops {r['drop_sum']}; lev {(r['leverage'] or {}).get('all')}")
     ppw = float(np.median([v["ppw"] for v in seasons.values()])) if seasons else 600.0
@@ -357,8 +395,22 @@ def build():
         d = [x for x in all_drops if lo <= x["fpg_after"] < hi and x["gp_after"] >= 3]
         claims.append({"lo": lo, "hi": hi, "n": len(d), "rate": round(sum(x["rival"] is not None for x in d) / len(d), 3) if d else None})
     print(f"stream: curve {curve}; claim rates {[(c_['lo'], c_['rate']) for c_ in claims]}")
+
+    def wire_rates(D):
+        out = []
+        for lo, hi, label in WIRE_BUCKETS:
+            # only players who were playing (a hurt player tops the wire on old games but nobody wants him)
+            d = [x for x in D if x.get("fa_gap") is not None and lo <= x["fa_gap"] < hi and x.get("gp_next", 0) >= 2]
+            un = [x for x in d if x["rival"] is None]
+            out.append({"lo": lo, "hi": hi, "label": label, "n": len(d),
+                        "rate": round(sum(x["rival"] is not None for x in d) / len(d), 3) if d else None,
+                        "readd": round(sum(1 for x in un if x["readd_days"] is not None and x["readd_days"] <= CLAIM_DAYS) / len(un), 3) if un else None})
+        return out
+    wire = {"all": wire_rates(all_drops), "latest": wire_rates([x for x in all_drops if x["season"] == latest]), "latest_season": latest}
+    print(f"stream: claim by wire rank, all {[(w['label'], w['rate'], w['n']) for w in wire['all']]}; "
+          f"{latest} {[(w['label'], w['rate'], w['n']) for w in wire['latest']]}")
     OUT.write_text(json.dumps({"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "ppw": round(ppw, 1),
-                               "curve": curve, "claims": claims,
+                               "curve": curve, "claims": claims, "wire": wire,
                                "breakeven": breakeven(ppw), "seasons": seasons}, separators=(",", ":"), default=lambda x: x.item() if hasattr(x, "item") else str(x)), encoding="utf-8")
 
 
@@ -369,22 +421,29 @@ CLOSE = {"playoff": 0.01, "title": 0.0025}   # |net| under this = coin flip
 
 
 def live(lineup_teams, matchups, rteams, ctx, lt, pool, weeks_left, mp):
-    """For each team: the best add/drop pairs this week, judged on
+    """For each team: the best add/drop now, a second move, if-then plans for players who may sit, and a keep verdict
+    for every healthy player. Each move is judged on
          gain  = change in this week's win chance x what a win is worth now (odds.json stakes)
-         cost  = his expected counted points a week minus the streamer's (rest-of-season FP/g x games a week x
-                 availability x the share of games a player at his roster rank has count), as odds through the
-                 team's sensitivity (rosters.json: per +10 pts every remaining week)
-         rival = chance a rival claims him (league history by FP/g) x what he'd add to the likeliest claimant,
-                 as odds through that team's effect on yours (sens_on)
-       and every rostered player's share of future games likely to count (bench depth)."""
+         cost  = the points he'd still count for you, as odds through the team's sensitivity (rosters.json): in full
+                 if a rival claims him, only a few days' worth if nobody does (you re-add him after waivers)
+         rival = chance a rival claims him (league history by how he compares with the best free agent, weighted to
+                 this season's 14-man rosters) x what he'd add to the likeliest claimant, through that team's effect
+                 on yours (sens_on)"""
     study = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
     curve = [x for x in (study.get("curve") or []) if x is not None] or [0.95] * 9 + [0.8] * 6
-    claims = study.get("claims") or []
     share = lambda rank: curve[min(max(rank, 1), len(curve)) - 1]  # noqa: E731
+    wire = study.get("wire") or {}
 
-    def claim_rate(fpg):
-        b = next((c for c in claims if c["lo"] <= fpg < c["hi"] and c["rate"] is not None), None)
-        return b["rate"] if b else 0.2
+    def claim_rate(gap):
+        """Blend this season's rate (14-man rosters, thinner wire) with all seasons', trusting this season more as
+        its sample grows: (n_now*r_now + 20*r_all) / (n_now + 20)."""
+        def pick(rows):
+            return next((w for w in rows or [] if w["lo"] <= gap < w["hi"]), None)
+        a, b = pick(wire.get("all")), pick(wire.get("latest"))
+        r_all = a["rate"] if a and a["rate"] is not None else 0.3
+        if not b or not b["n"] or b["rate"] is None:
+            return r_all
+        return (b["n"] * b["rate"] + 20 * r_all) / (b["n"] + 20)
 
     odds_path = SITE / "odds.json"
     odds = {int(t["team_id"]): t for t in json.loads(odds_path.read_text(encoding="utf-8")).get("teams", [])} if odds_path.exists() else {}
@@ -394,6 +453,23 @@ def live(lineup_teams, matchups, rteams, ctx, lt, pool, weeks_left, mp):
 
     def gpw_of(pro):
         return len([sp for sp in future_sps if pro in ctx.games.get(sp, ())]) / n_weeks if pro is not None else 3.4
+
+    # the best healthy free agent right now: the bar a dropped player is measured against
+    rostered = {int(r["id"]) for t in rteams.values() for r in t["players"]}
+    def free_ok(aid):
+        if int(aid) in rostered:
+            return False
+        p = pool.get(aid) or pool.get(int(aid)) or {}
+        return not p or (p.get("on_team", 0) == 0 and p.get("inj") not in ("OUT", "INJURY_RESERVE", "SUSPENSION"))
+    fa = sorted(((float((v or {}).get("ros") or 0), aid) for aid, v in lt.items() if free_ok(aid)), reverse=True)
+    # the bar: the 3rd-best healthy free agent, a level you can count on finding (one hot pickup gets claimed)
+    BAR = 3
+    best_fa = fa[min(BAR, len(fa)) - 1][0] if fa else 0.0
+    # a free agent misses games like anyone: the typical rostered player's availability, not a healthy-guy guess
+    avails = sorted(float(r["avail"]) for t in rteams.values() for r in t["players"] if r.get("slot") != 13 and r.get("avail"))
+    fa_avail = avails[len(avails) // 2] if avails else STREAM_AVAIL
+    bar_id = fa[min(BAR, len(fa)) - 1][1] if fa else None
+    best_pro = (pool.get(bar_id) or {}).get("pro") if fa else None
 
     side = {}
     for m in matchups:
@@ -426,7 +502,6 @@ def live(lineup_teams, matchups, rteams, ctx, lt, pool, weeks_left, mp):
         def weekly(r, rank):
             return share(rank) * r["gpw"] * r["avail"] * r["ros"]
 
-        # the likeliest claimant: the other team whose worst healthy player is weakest
         others = []
         for o_s, ot in rteams.items():
             if o_s == tid_s:
@@ -434,31 +509,19 @@ def live(lineup_teams, matchups, rteams, ctx, lt, pool, weeks_left, mp):
             oh = sorted([r for r in ot["players"] if r.get("slot") != 13], key=lambda r: -r["ros"])
             if oh:
                 others.append((oh[-1]["ros"], o_s, oh))
-        pairs = []
-        for pk in L.get("pickups") or []:
-            d = next((r for r in roster if r["id"] == pk["drop"]["id"]), None)
-            if not d:
-                continue
-            a_id = pk["add"]["id"]
-            info = lt.get(a_id) or {}
-            a_ros = float(info.get("ros") or (pool.get(a_id) or {}).get("fpg") or 0.0)
-            a_pro = (pool.get(a_id) or {}).get("pro")
-            a_row = {"ros": a_ros, "gpw": gpw_of(a_pro), "avail": STREAM_AVAIL}
+
+        def drop_cost(d, repl):
+            """What losing d costs, with repl (a row: ros/gpw/avail) taking his roster spot."""
             rank = rank_of.get(d["id"], len(healthy))
-            # this week
-            p1 = _norm_cdf((margin + pk["gain"]) / sigma)
-            dp = p1 - p0
-            gain = {k: dp * v for k, v in per_win.items()}
-            # the rest of the season: his counted points a week vs the streamer's in the same roster spot.
-            # Moving an injured player to an open IR slot drops no one: when he's back you cut the streamer.
-            ir_move = bool(pk.get("ir_move"))
-            loss_pw = 0.0 if ir_move else weekly(d, rank) - weekly(a_row, rank)
-            cost = {k: -loss_pw / 10.0 * (sens.get(k) or 0.0) for k in ("playoff", "title")}
-            # a rival claiming him
-            pc = claim_rate(d["ros"])
+            loss_pw = weekly(d, rank) - weekly(repl, rank)
+            gap = d["ros"] - best_fa
+            pc = claim_rate(gap)
+            # claimed: gone for good; not claimed: back after waivers, a few days' worth
+            eff_pw = pc * loss_pw + (1 - pc) * loss_pw * min(1.0, REGAP_DAYS / 7) / n_weeks
+            cost = {k: -eff_pw / 10.0 * (sens.get(k) or 0.0) for k in ("playoff", "title")}
             rival = {"playoff": 0.0, "title": 0.0}
             claimant, rival_pw = None, 0.0
-            if others and not ir_move:
+            if others:
                 worst, o_s, oh = min(others)
                 if d["ros"] > worst:
                     r_rank = 1 + sum(r["ros"] > d["ros"] for r in oh)
@@ -466,32 +529,102 @@ def live(lineup_teams, matchups, rteams, ctx, lt, pool, weeks_left, mp):
                     claimant = int(o_s)
                     on_me = (rteams[o_s].get("sens_on") or {}).get(tid_s) or {}
                     rival = {k: pc * rival_pw / 10.0 * (on_me.get(k) or 0.0) for k in ("playoff", "title")}
-            net = {k: gain[k] + cost[k] + rival[k] for k in ("playoff", "title")}
+            return {"rank": rank, "share": round(share(rank), 3), "loss_pw": round(loss_pw, 1), "loss_total": round(loss_pw * len(reg_weeks), 1),
+                    "gap": round(gap, 1), "claim": round(pc, 3), "claimant": claimant, "rival_pw": round(rival_pw, 1),
+                    "cost": cost, "rival": rival}
+
+        def judge(pk, base_margin, ir_move=False):
+            """One add/drop on top of base_margin (this week's projected margin before it)."""
+            d = next((r for r in roster if r["id"] == pk["drop"]["id"]), None)
+            a_id = pk["add"]["id"]
+            a_ros = float((lt.get(a_id) or {}).get("ros") or (pool.get(a_id) or {}).get("fpg") or 0.0)
+            a_row = {"ros": a_ros, "gpw": gpw_of((pool.get(a_id) or {}).get("pro")), "avail": fa_avail}
+            if d is None:  # the streamer you just added: dropping him costs his edge over the next free agent only
+                d = {"id": pk["drop"]["id"], "ros": a_ros, "gpw": 3.4, "avail": fa_avail, "inj": None}
+            q0 = _norm_cdf(base_margin / sigma)
+            q1 = _norm_cdf((base_margin + pk["gain"]) / sigma)
+            gain = {k: (q1 - q0) * v for k, v in per_win.items()}
+            if ir_move:
+                c = {"rank": rank_of.get(d["id"]), "share": 0, "loss_pw": 0.0, "loss_total": 0.0, "gap": 0, "claim": 0.0, "claimant": None,
+                     "rival_pw": 0.0, "cost": {"playoff": 0.0, "title": 0.0}, "rival": {"playoff": 0.0, "title": 0.0}}
+            else:
+                c = drop_cost(d, a_row)
+            net = {k: gain[k] + c["cost"][k] + c["rival"][k] for k in ("playoff", "title")}
             v = net[primary]
-            verdict = ("Free add" if ir_move else "Coin flip" if abs(v) < CLOSE[primary]
-                       else "Stream it" if v > 0 else "Keep him")
-            pairs.append({"add": pk["add"], "drop": pk["drop"], "ir_move": ir_move, "drop_inj": d.get("inj"), "gain_pts": pk["gain"], "add_games": pk.get("add_games"),
-                          "drop_games": pk.get("drop_games"), "p0": round(p0, 4), "p1": round(p1, 4),
-                          "add_ros": round(a_ros, 1), "drop_ros": d["ros"], "drop_rank": rank, "drop_share": round(share(rank), 3),
-                          "loss_pw": round(loss_pw, 1), "loss_total": round(loss_pw * len(reg_weeks), 1),
-                          "claim": round(pc, 3), "claimant": claimant, "rival_pw": round(rival_pw, 1),
-                          "gain": {k: round(x, 4) for k, x in gain.items()}, "cost": {k: round(x, 4) for k, x in cost.items()},
-                          "rival": {k: round(x, 4) for k, x in rival.items()}, "net": {k: round(x, 4) for k, x in net.items()},
-                          "verdict": verdict})
+            verdict = ("Free add" if ir_move else "Coin flip" if abs(v) < CLOSE[primary] else "Stream it" if v > 0 else "Keep him")
+            return {"add": pk["add"], "drop": pk["drop"], "ir_move": ir_move, "drop_inj": d.get("inj"), "gain_pts": pk["gain"],
+                    "add_games": pk.get("add_games"), "drop_games": pk.get("drop_games"), "p0": round(q0, 4), "p1": round(q1, 4),
+                    "add_ros": round(a_ros, 1), "drop_ros": d["ros"], "drop_rank": c["rank"], "drop_share": c["share"],
+                    "loss_pw": c["loss_pw"], "loss_total": c["loss_total"], "gap": c["gap"], "claim": c["claim"], "claimant": c["claimant"],
+                    "rival_pw": c["rival_pw"], "gain": _r4(gain), "cost": _r4(c["cost"]), "rival": _r4(c["rival"]), "net": _r4(net),
+                    "verdict": verdict}
+
+        pairs = [judge(pk, margin, bool(pk.get("ir_move"))) for pk in L.get("pickups") or []]
         pairs.sort(key=lambda x: (not x["ir_move"], -x["net"][primary]))  # a free IR add beats any drop
         seen = set()  # one row per player you'd add: his best drop
         pairs = [x for x in pairs if not (x["add"]["id"] in seen or seen.add(x["add"]["id"]))]
-        depth = [{"id": r["id"], "name": r["name"], "ros": r["ros"], "rank": rank_of[r["id"]], "share": round(share(rank_of[r["id"]]), 3),
-                  "counted_pw": round(weekly(r, rank_of[r["id"]]), 1), "gpw": r["gpw"], "avail": r["avail"]} for r in healthy]
+
+        # after the best move now: the margin it leaves, a second move, and plans for players who may sit
+        now = L.get("now_move")
+        now_gain = next((pk["gain"] for pk in L.get("pickups") or [] if now and pk["add"]["id"] == now["add"]["id"]
+                         and pk["drop"]["id"] == now["drop"]["id"]), 0.0)
+        m_after = margin + now_gain
+        second = sorted([judge(pk, m_after) for pk in L.get("second") or []], key=lambda x: -x["net"][primary])
+        ifthen = []
+        for x in L.get("ifthen") or []:
+            m_sat = m_after - x["exp_pts"]
+            opts = sorted([judge(pk, m_sat) for pk in x.get("moves") or []], key=lambda y: -y["net"][primary])
+            best = opts[0] if opts else None
+            v = best["net"][primary] if best else None
+            ifthen.append({**{k: x[k] for k in ("player", "date", "p", "exp_pts", "short")},
+                           "p_sit": round(_norm_cdf(m_sat / sigma), 4), "move": best,
+                           "verdict": "Ride it out" if v is None or v <= -CLOSE[primary] else "Make the move" if v >= CLOSE[primary] else "Coin flip"})
+
+        # keep verdicts: every healthy player vs the best free agent taking his spot
+        fa_row = {"ros": best_fa, "gpw": gpw_of(best_pro), "avail": fa_avail}
+        keep = []
+        for r in healthy:
+            c = drop_cost(r, fa_row)
+            # points a stream must add this week, in a close week (a point now ~ a point later), to make up for it:
+            # the long-run cost in odds turned back into points through the team's sensitivity (+10 pts a week, every
+            # week left), so it doesn't depend on whether this particular week is close
+            kk = primary if (sens.get(primary) or 0) > 1e-4 else ("title" if primary == "playoff" else "playoff")
+            loss_odds = -(c["cost"][kk] + c["rival"][kk])
+            need = loss_odds / sens[kk] * 10.0 * n_weeks if (sens.get(kk) or 0) > 1e-4 else None
+            # stream = no better per game than the best free agent (replaceable); hurt = expected to miss much of the
+            # rest of the way; keep = a stream can't realistically add enough this week (60+ pts ~ 2 extra games)
+            if r["avail"] < 0.55 and r.get("inj") in ("OUT", "INJURY_RESERVE"):
+                tag = "hurt"
+            elif need is not None and ((c["gap"] <= 1.0 and need < 30) or (c["gap"] <= 3.0 and need < 15)):
+                tag = "stream"
+            elif need is None or need >= 60:
+                tag = "keep"
+            else:
+                tag = "close"
+            why = None
+            keep.append({"id": r["id"], "name": r["name"], "ros": r["ros"], "rank": c["rank"], "share": c["share"],
+                         "counted_pw": round(weekly(r, c["rank"]), 1), "loss_pw": c["loss_pw"], "loss_total": c["loss_total"],
+                         "gap": c["gap"], "claim": c["claim"], "need": None if need is None else round(max(0.0, need)),
+                         "cost": _r4(c["cost"]), "rival": _r4(c["rival"]), "tag": tag, "why": why, "gpw": r["gpw"], "avail": r["avail"],
+                         "inj": r.get("inj")})
         out[tid_s] = {"p0": round(p0, 4), "margin": round(margin, 1), "sigma": round(sigma, 1), "primary": primary,
-                      "playoff": o.get("playoff"), "title": o.get("title"), "per_win": {k: round(x, 4) for k, x in per_win.items()},
+                      "playoff": o.get("playoff"), "title": o.get("title"), "per_win": _r4(per_win),
                       "decided": not st, "rem_cap": L.get("rem_cap"), "why_none": L.get("why_none"), "ir_open": L.get("ir_open", 0),
-                      "pairs": pairs[:3], "depth": depth}
+                      "short_now": L.get("short_now"), "short_after": L.get("short_after"),
+                      "pairs": pairs[:3], "second": second[0] if second else None, "ifthen": ifthen, "depth": keep}
     LIVE_OUT.write_text(json.dumps({"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "mp": int(mp),
-                                    "weeks_left": len(reg_weeks), "teams": out}, separators=(",", ":"),
+                                    "weeks_left": len(reg_weeks), "best_fa": round(best_fa, 1), "best_fa_id": bar_id, "wire_top": [{"id": a, "ros": round(r, 1)} for r, a in fa[:5]],
+                                    "wire": wire, "teams": out}, separators=(",", ":"),
                                    default=lambda x: x.item() if hasattr(x, "item") else str(x)), encoding="utf-8")
-    print("stream live: " + ", ".join(f"{k}: {v['pairs'][0]['verdict']} {v['pairs'][0]['net'][v['primary']]:+.3f}" if v["pairs"] else f"{k}: none"
-                                      for k, v in out.items()))
+    print("stream live: " + ", ".join(
+        f"{k}: {v['pairs'][0]['verdict'] if v['pairs'] else 'none'}"
+        + "".join(f"; if {x['player']['name']} sits: {x['verdict']}" for x in v["ifthen"])
+        + f"; tags {sum(r['tag'] == 'stream' for r in v['depth'])}s/{sum(r['tag'] == 'close' for r in v['depth'])}c/{sum(r['tag'] == 'keep' for r in v['depth'])}k"
+        for k, v in out.items()))
+
+
+def _r4(d):
+    return {k: round(x, 4) for k, x in d.items()}
 
 
 if __name__ == "__main__":

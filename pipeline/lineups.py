@@ -32,6 +32,8 @@ ADD_CANDIDATES = 25
 DROP_CANDIDATES = 3
 MIN_GAIN = 5.0
 IR_OK = ("OUT", "INJURY_RESERVE")  # injury statuses ESPN lets sit in an IR slot
+SECOND_ADDS = 6         # free agents tried for a second move (the best by single-move gain)
+UNSURE = ("DAY_TO_DAY", "QUESTIONABLE", "DOUBTFUL", "GTD")
 
 
 def ir_slots():
@@ -155,7 +157,63 @@ def build(proj, t, mp, sp_now, starts, now, roster, rem_caps, pool, abbrev, waiv
                     best = {"gain": round(tp - pts, 1), "plan_pts": round(tp, 1),
                             "add": {k: add[k] for k in ("id", "name", "team", "status")},
                             "drop": {"id": drop["id"], "name": drop["name"]}}
-        out[str(tid)] = {"rem_cap": cap, "plan_pts": round(pts, 1), "starts": games, "naive_pts": round(base_naive, 1),
+        # ---- a second move: the best pair applied, then one more (now), and if-then plans for players who may sit
+        def search(base_players, add_pool, drop_pool, min_sp=None):
+            """For each possible drop, the best add on top of base_players (gain >= MIN_GAIN), best first; adds keep only
+            games from min_sp on (a waiver claim one day later). Which drop is right is a long-run question, so all of
+            them go to stream.live, which judges each and keeps the best."""
+            b_pts, b_games, _, _ = solve(base_players, slots, cap)
+            best_for = {}
+            for add in add_pool:
+                g = add["games"]
+                if min_sp is not None:
+                    first = min_sp + (1 if add["status"] == "WAIVERS" else 0)
+                    g = {sp: v for sp, v in g.items() if sp >= first}
+                if not g:
+                    continue
+                a2 = dict(add, games=g)
+                for drop in drop_pool:
+                    tp, _, _, _ = solve([pl for pl in base_players if pl["id"] != drop["id"]] + [a2], slots, cap)
+                    cur = best_for.get(drop["id"])
+                    if cur is None or tp - b_pts > cur["gain"]:
+                        best_for[drop["id"]] = {"gain": round(tp - b_pts, 1), "add": {k: add[k] for k in ("id", "name", "team", "status")},
+                                                "add_games": len(g), "drop": {"id": drop["id"], "name": drop["name"]},
+                                                "drop_games": len(next(pl for pl in base_players if pl["id"] == drop["id"])["games"])}
+            return b_pts, b_games, sorted([x for x in best_for.values() if x["gain"] >= MIN_GAIN], key=lambda x: -x["gain"])
+
+        ranked_adds = []
+        for x in sorted(trials, key=lambda x: -x["gain"]):
+            if x["add"]["id"] not in [a["id"] for a in ranked_adds]:
+                ranked_adds.append(next(a for a in adds if a["id"] == x["add"]["id"]))
+        now_move, after = None, players
+        if best and best["gain"] >= MIN_GAIN:
+            a1 = next(a for a in adds if a["id"] == best["add"]["id"])
+            after = [pl for pl in players if pl["id"] != best["drop"]["id"]] + [a1]
+            now_move = {"add": best["add"], "drop": best["drop"]}
+        pool2 = [a for a in ranked_adds if not now_move or a["id"] != now_move["add"]["id"]][:SECOND_ADDS]
+        # any healthy player can be the second drop (the streamer just added included)
+        healthy = lambda pl: (pl.get("inj") or "ACTIVE") in ("ACTIVE", "NORMAL")  # noqa: E731
+        drops2 = [pl for pl in after if healthy(pl)]
+        second = []
+        if now_move:
+            _, _, second = search(after, pool2, drops2)
+        _, games_after, _, _ = solve(after, slots, cap)
+        ifthen = []
+        # players who may sit their next game: listed day-to-day/questionable/out but still projected to maybe play,
+        # or under 60% to play (everyone healthy is ~80%)
+        nxt = lambda pl: pl["games"][min(pl["games"])][0]  # noqa: E731
+        unsure = [pl for pl in players if pl["games"] and 0.05 < nxt(pl) < 0.95 and ((pl["inj"] in UNSURE + IR_OK) or nxt(pl) < 0.6)]
+        unsure.sort(key=lambda pl: -pl["games"][min(pl["games"])][0] * pl["games"][min(pl["games"])][1])
+        for pl in unsure[:3]:
+            d = min(pl["games"])
+            p_d, fp_d = pl["games"][d]
+            sat = [dict(x, games={sp: v for sp, v in x["games"].items() if sp != d}) if x["id"] == pl["id"] else x for x in after]
+            s_pts, s_games, moves = search(sat, pool2, [x for x in drops2 if x["id"] != pl["id"]], min_sp=d)
+            ifthen.append({"player": {"id": pl["id"], "name": pl["name"]}, "sp": d, "date": dates[d].isoformat(), "p": round(p_d, 2),
+                           "exp_pts": round(p_d * fp_d, 1), "fp": round(fp_d, 1), "short": int(cap - s_games), "moves": moves})
+
+        out[str(tid)] = {"rem_cap": cap, "short_now": int(cap - games), "short_after": int(cap - games_after),
+                         "now_move": now_move, "second": second, "ifthen": ifthen, "plan_pts": round(pts, 1), "starts": games, "naive_pts": round(base_naive, 1),
                          "days": [{"sp": sp, "date": dates[sp].isoformat()} for sp in days if sp in t["pro_games"]],
                          "players": grid, "pickup": best if best and best["gain"] >= MIN_GAIN else None,
                          # the best few add/drop pairs, for the stream-or-keep verdict (stream.live)

@@ -2394,6 +2394,7 @@
             <a href="#/history/streaming" class="week-chip shrink-0">League history &rarr;</a>
           </div>
           <div class="text-[13px] text-muted mt-2" x-show="!teamStream.pairs.length" x-text="stNone(teamStream)"></div>
+          <div class="text-[13px] text-ink2 mt-2" x-show="stShortTxt(teamStream)" x-text="stShortTxt(teamStream)"></div>
           <div class="space-y-2 mt-3">
             <template x-for="(p, i) in teamStream.pairs" :key="p.add.id + '-' + p.drop.id">
               <div class="rounded-xl p-3 min-w-0" style="background: var(--wash)" :style="i === 0 ? 'outline: 1px solid var(--grid)' : ''">
@@ -2417,22 +2418,53 @@
               </div>
             </template>
           </div>
-          <!-- bench depth -->
-          <div class="mt-4">
-            <div class="label mb-1">What each player still counts for you</div>
-            <div class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
-              <template x-for="r in teamStream.depth" :key="r.id">
-                <div class="flex items-center gap-2 text-[12.5px] min-w-0">
-                  <span class="w-6 shrink-0 text-muted tabular-nums text-right" x-text="r.rank"></span>
-                  <span class="min-w-0 flex-1 truncate font-medium" x-text="r.name"></span>
-                  <div class="relative w-16 sm:w-20 h-2 rounded shrink-0" style="background: var(--grid)">
-                    <div class="absolute inset-y-0 left-0 rounded" :style="`width: ${r.share * 100}%; background: var(--s1)`"></div>
+          <!-- a second move now, on top of the best one -->
+          <template x-if="teamStream.second && teamStream.pairs.length">
+            <div class="flex items-center gap-2.5 mt-2 rounded-xl p-3 min-w-0 text-[12.5px]" style="background: var(--wash)">
+              <img class="hs w-8 h-8 shrink-0" :src="headshot(teamStream.second.add.id)" alt="" loading="lazy" @error="$el.src = silhouette">
+              <div class="min-w-0 flex-1">
+                <div class="truncate"><span class="text-muted">Second move on top:</span> <b x-text="stPairTitle(teamStream.second).replace(/^Add /, 'add ')"></b></div>
+                <div class="text-muted truncate" x-text="stPairSub(teamStream.second)"></div>
+              </div>
+              <div class="text-right shrink-0">
+                <span class="inline-block rounded-full px-2 py-0.5 text-[11.5px] font-bold" :style="`background: color-mix(in srgb, ${stVerdictColor(teamStream.second.verdict)} 22%, transparent)`" x-text="teamStream.second.verdict"></span>
+                <div class="text-[11.5px] font-semibold mt-0.5" :style="`color: ${stVerdictColor(teamStream.second.verdict)}`" x-text="`${stOdds(teamStream.second.net[teamStream.primary])} ${stOddsLabel(teamStream)}`"></div>
+              </div>
+            </div>
+          </template>
+
+          <!-- if someone sits: plan the next drop now -->
+          <template x-if="teamStream.ifthen?.length">
+            <div class="mt-4">
+              <div class="label mb-1">If someone sits</div>
+              <template x-for="x in teamStream.ifthen" :key="x.player.id">
+                <div class="py-2 border-t text-[12.5px]" style="border-color: var(--grid)">
+                  <div class="flex items-start gap-2">
+                    <div class="min-w-0 flex-1">
+                      <div class="font-semibold" x-text="stIfHead(x, teamStream)"></div>
+                      <div class="text-ink2 mt-0.5" x-text="stIfBody(teamStream, x)"></div>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <span class="inline-block rounded-full px-2 py-0.5 text-[11.5px] font-bold" :style="`background: color-mix(in srgb, ${stIfColor(x.verdict)} 22%, transparent)`" x-text="x.verdict"></span>
+                      <div class="text-[11.5px] font-semibold mt-0.5" x-show="x.move" :style="`color: ${stIfColor(x.verdict)}`" x-text="x.move ? `${stOdds(x.move.net[teamStream.primary])} ${stOddsLabel(teamStream)}` : ''"></div>
+                    </div>
                   </div>
-                  <span class="w-16 shrink-0 text-right tabular-nums text-muted" x-text="`${fmt.n(r.counted_pw, 0)}/wk`"></span>
                 </div>
               </template>
             </div>
-            <div class="text-[11.5px] text-muted mt-1.5">Ranked by rest-of-season FP/game. Bar = share of games at that roster spot that count toward the cap (league history); pts/wk = counted points he's expected to add.</div>
+          </template>
+
+          <!-- who's safe to drop -->
+          <div class="mt-4">
+            <div class="label mb-1">Who's safe to drop</div>
+            <template x-for="r in stRosterRows(teamStream)" :key="r.id">
+              <div class="flex items-center gap-2 py-1 text-[12.5px] min-w-0 border-t" style="border-color: var(--grid)">
+                <span class="min-w-0 flex-1 truncate font-medium" x-text="r.name"></span>
+                <span class="shrink-0 text-muted tabular-nums" x-text="`${fmt.n(r.ros, 1)} FP/g`"></span>
+                <span class="shrink-0 rounded-full px-2 py-[1px] text-[11px] font-bold whitespace-nowrap" :style="`background: color-mix(in srgb, ${stTag[r.tag].color} 22%, transparent)`" x-text="stTag[r.tag].label" :title="stKeepWhy(r)"></span>
+              </div>
+            </template>
+            <div class="text-[11.5px] text-muted mt-1.5"><a href="#/history/streaming" class="underline">Why each player →</a> Compared with what's on the waiver wire now; a rival claim and re-adding him after waivers are both counted.</div>
           </div>
         </div>
         </template>
@@ -4061,13 +4093,54 @@
 
       <template x-if="stHead">
       <div class="space-y-4">
-        <!-- the short answer -->
-        <div class="card !py-3 text-[14px] leading-relaxed space-y-2" style="border-left: 4px solid var(--s1)">
-          <div class="font-bold text-[15px]">The short answer: stream more than you think, but not with anyone who still plays for you.</div>
-          <div class="text-ink2" x-text="`Most drops cost almost nothing. In ${stHead.recentLabel}, ${stPct(stHead.zero / stHead.drops)} of the ${stHead.drops} drops cost zero counted points above a waiver player afterward, and only ${stPct(stHead.big / stHead.drops)} cost 100+ (about ${fmt.n(100 / stHead.ppw, 2)} of a win). ${stPct(stHead.quick / stHead.drops)} were even back on the same team within a week.`"></div>
-          <div class="text-ink2" x-text="`But your bench isn't as 'free' as it looks: even a team's 11th–14th best players had ${stPct(stHead.bench)} of their games count toward the cap, because games count in order until the cap is hit, so early-week games count whoever plays them. So the real cost of a drop is how good he is, not how deep you are.`"></div>
-          <div class="text-ink2" x-text="`The rule of thumb: in a close matchup a point this week is worth the same as a point later. Stream when the points you'd add this week beat the points he'd still count for you the rest of the season (table below), and lean harder into it when the week is close and your playoff spot is in play: a win then is worth ${stPct(stHead.bubblePlayoff)} playoff odds on average vs ${stPct(stHead.settledPlayoff)} once things are settled.`"></div>
+        <!-- the answer, in three sentences -->
+        <template x-if="stLessons">
+        <div class="card !py-4 text-[14px] leading-relaxed" style="border-left: 4px solid var(--s1)">
+          <div class="font-bold text-[15px] mb-2">What league history says</div>
+          <ol class="space-y-2 list-decimal pl-5 text-ink2">
+            <li><b class="text-ink">In a close week, a point now is worth about a point later.</b> So a stream pays off when the points it adds this week beat the points the dropped player would still score for you the rest of the season. In a lopsided week (you're under ~15% or over ~85% to win) it almost never does.</li>
+            <li><b class="text-ink">Your bench still plays.</b> <span x-text="`Even a team's 11th–14th best players had ${stPct(stLessons.bench)} of their games count toward the cap` + (stLessons.benchNow != null ? ` (${stPct(stLessons.benchNow)} this season with 14-man rosters).` : '.')"></span> A deep bench doesn't make a player free to drop; only being no better than the waiver wire does.</li>
+            <li x-show="stLessons.claimAll"><b class="text-ink">Rivals grab good drops less than you'd think.</b> <span x-text="`A dropped player as good as the best free agents was claimed by another team within a week ${stPct(stLessons.claimAll?.rate)} of the time` + (stLessons.claimNow ? ` (this season: ${stPct(stLessons.claimNow.rate)}, only ${stLessons.claimNow.n} drops so far).` : '.') + ` When nobody claims him, the team that dropped him re-added him within a week ${stPct(stLessons.claimAll?.readd)} of the time, so a drop often costs a few days, not the season.`"></span></li>
+          </ol>
         </div>
+        </template>
+
+        <!-- who's safe to drop: one roster, from this week's live numbers -->
+        <template x-if="stRoster">
+        <div class="card">
+          <div class="flex items-start justify-between gap-3 flex-wrap">
+            <div class="min-w-0">
+              <h3>Who's safe to drop?</h3>
+              <div class="sub" x-text="`Every healthy player, judged against what's on the waiver wire now (a good free agent projects ~${fmt.n(stLive.best_fa, 0)} FP/g). Updated with the live data.`"></div>
+            </div>
+            <select class="select" @change="stTeam = $event.target.value" aria-label="Team">
+              <template x-for="t in stRosterOpts" :key="t.id"><option :value="t.id" x-text="t.name" :selected="t.id === stRosterTeam"></option></template>
+            </select>
+          </div>
+          <div class="flex flex-wrap gap-1.5 mt-3 text-[12px]">
+            <template x-for="k in ['keep', 'close', 'stream', 'hurt']" :key="k">
+              <span class="rounded-full px-2.5 py-0.5 font-semibold" x-show="stRoster.rows.some((r) => r.tag === k)" :style="`background: color-mix(in srgb, ${stTag[k].color} 20%, transparent)`"
+                    x-text="`${stTag[k].label} · ${stRoster.rows.filter((r) => r.tag === k).length}`"></span>
+            </template>
+          </div>
+          <div class="mt-2">
+            <template x-for="r in stRoster.rows" :key="r.id">
+              <div class="flex items-start gap-2.5 py-2 border-t" style="border-color: var(--grid)">
+                <img class="hs w-9 h-9 shrink-0" :src="headshot(r.id)" alt="" loading="lazy" @error="$el.src = silhouette">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-semibold text-[13.5px]" x-text="r.name"></span>
+                    <span class="rounded-full px-2 py-[1px] text-[11.5px] font-bold" :style="`background: color-mix(in srgb, ${stTag[r.tag].color} 22%, transparent)`" x-text="stTag[r.tag].label"></span>
+                    <span class="text-[12px] text-muted" x-text="`${fmt.n(r.ros, 1)} FP/g`"></span>
+                  </div>
+                  <div class="text-[12.5px] text-ink2 mt-0.5" x-text="stKeepWhy(r)"></div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+        </template>
+        <div class="card text-[13px] text-ink2" x-show="!stRoster">The roster check appears while a matchup week is in progress.</div>
 
         <!-- headline cards -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
@@ -4090,75 +4163,6 @@
             <div class="label">One win is worth</div>
             <div class="text-[24px] font-extrabold leading-tight" x-text="'+' + stPct(stHead.winPlayoff)"></div>
             <div class="text-[12px] text-ink2" x-text="`playoff odds on average · +${stPct(stHead.winTitle, 1)} title odds · ${stPct(stHead.bubblePlayoff)} on the bubble`"></div>
-          </div>
-        </div>
-
-        <div class="grid gap-4 lg:grid-cols-2">
-          <!-- break-even -->
-          <div class="card min-w-0">
-            <div class="flex items-start justify-between gap-3 flex-wrap">
-              <div class="min-w-0">
-                <h3>When is streaming worth it?</h3>
-                <div class="sub">Points you'd need to add this week to justify dropping a player who'd still count for you the rest of the season.</div>
-              </div>
-              <div class="seg shrink-0">
-                <template x-for="m in [[0.5, 'Low stakes'], [1, 'Normal'], [2, 'Big week']]" :key="m[0]">
-                  <button :class="+stMult === m[0] && 'active'" @click="stMult = m[0]" x-text="m[1]"></button>
-                </template>
-              </div>
-            </div>
-            <div class="overflow-x-auto mt-2">
-              <table class="w-full text-[13px] tabular-nums">
-                <thead><tr class="text-muted text-[11.5px]">
-                  <th class="text-left font-semibold py-1.5 pr-2">He'd still count</th>
-                  <th class="text-right font-semibold py-1.5 px-1">Even<br>50%</th>
-                  <th class="text-right font-semibold py-1.5 px-1">30% <span class="font-normal">or</span> 70%</th>
-                  <th class="text-right font-semibold py-1.5 px-1">15% <span class="font-normal">or</span> 85%</th>
-                  <th class="text-right font-semibold py-1.5 pl-1">5% <span class="font-normal">or</span> 95%</th>
-                </tr></thead>
-                <tbody>
-                  <template x-for="r in stBreak" :key="r.lost">
-                    <tr class="border-t" style="border-color: var(--grid)">
-                      <td class="py-1.5 pr-2"><span class="font-semibold" x-text="`${r.lost} pts`"></span> <span class="text-muted text-[11.5px]" x-text="`(${fmt.n(r.wins, 2)} W)`"></span></td>
-                      <template x-for="c in r.cells" :key="c.p">
-                        <td class="text-right py-1.5 px-1">
-                          <div class="font-semibold" :style="c.need == null ? 'color: var(--muted)' : ''" x-text="c.need == null ? 'never' : '+' + c.need"></div>
-                          <div class="text-[11px] text-muted" x-text="stNeedGames(c)"></div>
-                        </td>
-                      </template>
-                    </tr>
-                  </template>
-                </tbody>
-              </table>
-            </div>
-            <div class="text-[12px] text-muted mt-2">Columns = your chance to win this week before the move. "gm" = games of a waiver-level player. Big week = a win now is worth twice an average week (you're on the playoff bubble); low stakes = half (your spot is settled).</div>
-          </div>
-
-          <!-- depth curve -->
-          <div class="card min-w-0">
-            <div class="flex items-start justify-between gap-3 flex-wrap">
-              <div class="min-w-0">
-                <h3>Do bench games count?</h3>
-                <div class="sub">Share of each roster spot's games that counted toward the cap (players ranked by FP/game). Ticks = the team you pick, this season.</div>
-              </div>
-              <select class="select shrink-0" x-model="stTeam">
-                <option value="">Compare a team…</option>
-                <template x-for="t in stTeamOpts" :key="t.id"><option :value="t.id" x-text="t.name" :selected="t.id === stTeamSel"></option></template>
-              </select>
-            </div>
-            <div class="space-y-1 mt-2">
-              <template x-for="(v, i) in stLeagueDepth.slice(0, 14)" :key="i">
-                <div class="flex items-center gap-2 text-[12.5px]">
-                  <span class="w-9 shrink-0 text-muted tabular-nums" x-text="'#' + (i + 1)"></span>
-                  <div class="relative flex-1 h-4 rounded" style="background: var(--wash)">
-                    <div class="absolute inset-y-0 left-0 rounded" :style="`width: ${(v || 0) * 100}%; background: color-mix(in srgb, var(--s1) ${i >= 10 ? 75 : 40}%, transparent)`"></div>
-                    <div class="absolute -top-[2px] w-[3px] h-5 rounded-sm" x-show="stTeamDepth?.[i] != null" :style="`left: calc(${(stTeamDepth?.[i] || 0) * 100}% - 1px); background: var(--ink)`"></div>
-                  </div>
-                  <span class="w-11 shrink-0 text-right tabular-nums font-semibold" x-text="stPct(v)"></span>
-                </div>
-              </template>
-            </div>
-            <div class="text-[12px] text-muted mt-2" x-show="stTeamDepth" x-text="`${stName(stSeasons[0], stTeamSel)} this season: ${stPct(stBenchShare(stTeamDepth))} of 11th–14th-man games counted (league ${stPct(stHead.bench)}).`"></div>
           </div>
         </div>
 
@@ -4730,7 +4734,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=43be5018ee"></script>
+<script src="js/core.js?v=b29e9fbba5"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=2cf6e9220a"></script>
 <script src="js/teams.js?v=7c37f07a70"></script>
@@ -4743,7 +4747,7 @@
 <script src="js/draft.js?v=4b0e80ba25"></script>
 <script src="js/swings.js?v=3b12f1ad51"></script>
 <script src="js/explorer.js?v=b0b9ea3b86"></script>
-<script src="js/stream.js?v=9147d604aa"></script>
+<script src="js/stream.js?v=9757c58170"></script>
 <script src="js/power.js?v=764e9865d2"></script>
 <script src="js/app.js?v=e7ddb1ed73"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
