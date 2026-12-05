@@ -79,17 +79,47 @@ window.Stream = {
   async loadStreamLive() {
     this.stLive = await fetch('data/stream_live.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
   },
-  get teamStream() {
-    const me = this.T;
-    if (!me || !this.stLive || !this.isLiveSeason || this.live?.mp !== this.stLive.mp) return null;
-    return this.stLive.teams?.[me.team_id] || null;
+  get teamStream() { return this.T && this.isLiveSeason ? this.stFor(this.T.team_id) : null; },
+  // a team's verdict, only while it's for the live week
+  stFor(tid) {
+    if (tid == null || !this.stLive || this.live?.mp !== this.stLive.mp || !this.live?.active) return null;
+    return this.stLive.teams?.[tid] || null;
   },
-  stOdds(x, d = 1) { return x == null ? '–' : (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(d) + '%'; },
-  stVerdictColor(v) { return v === 'Stream it' ? 'var(--good)' : v === 'Keep him' ? 'var(--bad)' : 'var(--muted)'; },
+  // the best pair worth showing outside the team page (Waivers, matchup): a stream or free add that moves the needle
+  stTop(tid) {
+    const T = this.stFor(tid), p = T?.pairs?.[0];
+    return p && (p.verdict === 'Stream it' || p.verdict === 'Free add') ? { T, p } : null;
+  },
+  stTeamLink(tid) {
+    const o = this.seasons[this.live?.season]?.teams.find((t) => t.team_id === +tid)?.owner_id;
+    return o ? this.teamHref(o) : '#/teams';
+  },
+  // both sides of a matchup chasing the same free agent
+  stRace(m) {
+    const h = m && this.stTop(m.home.team_id), w = m && this.stTop(m.away.team_id);
+    if (!h || !w || h.p.add.id !== w.p.add.id) return '';
+    return h.p.add.status === 'WAIVERS'
+      ? `Both teams' best stream is ${h.p.add.name}, and he's on waivers: the team higher in waiver order gets him.`
+      : `Both teams' best stream is ${h.p.add.name}: whoever adds him first gets him.`;
+  },
+  stPairTitle(p) { return `Add ${p.add.name} (${p.add.team})` + (p.add.status === 'WAIVERS' ? ' · waiver claim' : ''); },
+  stPairSub(p) {
+    const g = p.add_games != null ? ` · games left ${p.add_games} vs ${p.drop_games}` : '';
+    return `${p.ir_move ? `move ${p.drop.name} to IR` : `drop ${p.drop.name}`} · +${fmt.n(p.gain_pts, 0)} pts${g} · win ${fmt.pct(p.p0, 0)} → ${fmt.pct(p.p1, 0)}`;
+  },
+  stNone(T) {
+    return T.why_none === 'cap_full' ? 'You’ve used every cap game this week, so an add can’t score for you until next week.'
+      : T.why_none === 'week_over' ? 'No games left this week, so there’s nothing to stream.'
+      : 'No add/drop gains 5+ points this week, so there’s nothing worth streaming.';
+  },
+  stOdds(x, d = 1) { if (x == null) return '–'; const t = Math.abs(x * 100).toFixed(d); return (+t === 0 ? '' : x > 0 ? '+' : '−') + t + '%'; },
+  stVerdictColor(v) { return v === 'Stream it' || v === 'Free add' ? 'var(--good)' : v === 'Keep him' ? 'var(--bad)' : 'var(--muted)'; },
   stOddsLabel(T) { return T.primary === 'title' ? 'title' : 'playoff'; },
   // one line on why, in the user's terms
   stWhy(T, p) {
-    const k = T.primary, g = p.gain[k], c = p.cost[k] + p.rival[k];
+    const k = T.primary, g = p.gain[k];
+    const wv = p.add.status === 'WAIVERS' ? ` He's on waivers: he can't play until the claim clears tomorrow, and a team ahead of you in waiver order could take him first.` : '';
+    if (p.ir_move) return `${p.drop.name} is out, and you have an open IR slot: move him there and add ${p.add.name} without dropping anyone. +${fmt.n(p.gain_pts, 0)} pts this week (${this.stOdds(g)} ${k} odds); when ${p.drop.name} is back, cut whoever is weakest then.${wv}`;
     const week = T.decided || Math.abs(p.p1 - p.p0) < 0.01
       ? 'this week is basically decided, so the extra points barely move anything'
       : `+${fmt.n(p.gain_pts, 0)} pts takes you from ${fmt.pct(p.p0, 0)} to ${fmt.pct(p.p1, 0)} to win, worth ${this.stOdds(g)} ${k} odds`;
@@ -98,7 +128,7 @@ window.Stream = {
       : `${p.drop.name} would still count ~${fmt.n(p.loss_pw, 0)} pts a week more than ${p.add.name} (${fmt.pct(p.drop_share, 0)} of games at his roster spot count), ${this.stOdds(p.cost[k])} ${k} odds`;
     const rival = p.claimant != null && Math.abs(p.rival[k]) >= 0.0005
       ? `; ${fmt.pct(p.claim, 0)} chance a rival grabs him (${this.stOdds(p.rival[k])})` : '';
-    return `${week[0].toUpperCase() + week.slice(1)}. ${later[0].toUpperCase() + later.slice(1)}${rival}.`;
+    return `${week[0].toUpperCase() + week.slice(1)}. ${later[0].toUpperCase() + later.slice(1)}${rival}.${wv}`;
   },
   stCause(m) { return m.cause === 'games' ? `roster was ${m.deficit} game${m.deficit === 1 ? '' : 's'} short of the cap` : 'games left on the bench'; },
 };

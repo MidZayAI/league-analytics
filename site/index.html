@@ -583,6 +583,23 @@
       <div class="card text-sm text-ink2" x-show="!waivers">The waiver wire appears while a matchup week is in progress.</div>
       <div class="text-[12px] text-muted" x-show="waivers && !waivers.sleeper_ok">Sleeper projections are unavailable right now; ranking uses our model only.</div>
 
+      <!-- stream or keep: this team's best add/drop this week (full card on the team page) -->
+      <template x-for="x in (wvTeam && stTop(wvTeam) ? [stTop(wvTeam)] : [])" :key="'st' + wvTeam">
+        <a class="card flex items-center gap-3 min-w-0" :href="stTeamLink(wvTeam)">
+          <img class="hs w-10 h-10 shrink-0" :src="headshot(x.p.add.id)" alt="" loading="lazy" @error="$el.src = silhouette">
+          <div class="min-w-0 flex-1 text-[13px]">
+            <div class="label">Stream or keep?</div>
+            <div class="font-semibold truncate" x-text="stPairTitle(x.p)"></div>
+            <div class="text-muted truncate" x-text="stPairSub(x.p)"></div>
+          </div>
+          <div class="text-right shrink-0">
+            <span class="inline-block rounded-full px-2.5 py-0.5 text-[12px] font-bold" :style="`background: color-mix(in srgb, ${stVerdictColor(x.p.verdict)} 22%, transparent)`" x-text="x.p.verdict"></span>
+            <div class="text-[11.5px] font-semibold mt-0.5" :style="`color: ${stVerdictColor(x.p.verdict)}`" x-text="`${stOdds(x.p.net[x.T.primary])} ${stOddsLabel(x.T)}`"></div>
+            <div class="text-[11.5px] text-muted">Why &rarr;</div>
+          </div>
+        </a>
+      </template>
+
       <!-- injury openings (from the injury report): free agents who gain while a starter sits -->
       <div class="card" x-show="injOpenings.length">
         <div class="flex items-center justify-between gap-2">
@@ -929,6 +946,17 @@
             <div :style="`width: ${h2hLive?.away.win_prob * 100}%; background: ${teamColor(h2hLive?.away.team_id)}`"></div>
           </div>
           <div class="text-[13px] text-ink2 mt-2.5 text-center" x-show="favoredWhy(h2hLive)" x-text="favoredWhy(h2hLive)"></div>
+          <template x-for="s in [h2hLive?.home, h2hLive?.away].filter((s) => s && stTop(s.team_id))" :key="'st' + s.team_id">
+            <a class="flex items-center gap-2.5 mt-3 pt-3 border-t min-w-0 text-[12.5px]" style="border-color: var(--grid)" :href="stTeamLink(s.team_id)">
+              <img class="hs w-8 h-8 shrink-0" :src="headshot(stTop(s.team_id).p.add.id)" alt="" loading="lazy" @error="$el.src = silhouette">
+              <div class="min-w-0 flex-1">
+                <div class="truncate"><b x-text="s.name"></b> <span class="text-muted">could stream:</span> <span x-text="stPairTitle(stTop(s.team_id).p).replace(/^Add /, 'add ')"></span></div>
+                <div class="text-muted truncate" x-text="stPairSub(stTop(s.team_id).p)"></div>
+              </div>
+              <span class="shrink-0 rounded-full px-2 py-0.5 text-[11.5px] font-bold" :style="`background: color-mix(in srgb, ${stVerdictColor(stTop(s.team_id).p.verdict)} 22%, transparent)`" x-text="stTop(s.team_id).p.verdict"></span>
+            </a>
+          </template>
+          <div class="text-[12px] text-muted mt-2" x-show="stRace(h2hLive)" x-text="stRace(h2hLive)"></div>
         </div>
 
         <!-- win chance, day by day (was the Swings tab) -->
@@ -2365,15 +2393,15 @@
             </div>
             <a href="#/history/streaming" class="week-chip shrink-0">League history &rarr;</a>
           </div>
-          <div class="text-[13px] text-muted mt-2" x-show="!teamStream.pairs.length">No add/drop gains 5+ points this week, so there's nothing worth streaming.</div>
+          <div class="text-[13px] text-muted mt-2" x-show="!teamStream.pairs.length" x-text="stNone(teamStream)"></div>
           <div class="space-y-2 mt-3">
             <template x-for="(p, i) in teamStream.pairs" :key="p.add.id + '-' + p.drop.id">
               <div class="rounded-xl p-3 min-w-0" style="background: var(--wash)" :style="i === 0 ? 'outline: 1px solid var(--grid)' : ''">
                 <div class="flex items-center gap-3 min-w-0">
                   <img class="hs w-10 h-10 shrink-0" :src="headshot(p.add.id)" alt="" @error="$el.src = silhouette">
                   <div class="min-w-0 flex-1 text-[13px]">
-                    <div class="font-semibold truncate" x-text="`Add ${p.add.name} (${p.add.team})` + (p.add.status === 'WAIVERS' ? ' · waiver claim' : '')"></div>
-                    <div class="text-muted truncate" x-text="`drop ${p.drop.name} · +${fmt.n(p.gain_pts, 0)} pts this week · win ${fmt.pct(p.p0, 0)} → ${fmt.pct(p.p1, 0)}`"></div>
+                    <div class="font-semibold truncate" x-text="stPairTitle(p)"></div>
+                    <div class="text-muted truncate" x-text="stPairSub(p)"></div>
                   </div>
                   <div class="text-right shrink-0">
                     <span class="inline-block rounded-full px-2.5 py-0.5 text-[12px] font-bold" :style="`background: color-mix(in srgb, ${stVerdictColor(p.verdict)} 22%, transparent); color: var(--ink)`" x-text="p.verdict"></span>
@@ -4702,7 +4730,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=4fabd715cc"></script>
+<script src="js/core.js?v=43be5018ee"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=2cf6e9220a"></script>
 <script src="js/teams.js?v=7c37f07a70"></script>
@@ -4715,7 +4743,7 @@
 <script src="js/draft.js?v=4b0e80ba25"></script>
 <script src="js/swings.js?v=3b12f1ad51"></script>
 <script src="js/explorer.js?v=b0b9ea3b86"></script>
-<script src="js/stream.js?v=345dace575"></script>
+<script src="js/stream.js?v=9147d604aa"></script>
 <script src="js/power.js?v=764e9865d2"></script>
 <script src="js/app.js?v=e7ddb1ed73"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>

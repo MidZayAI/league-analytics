@@ -449,14 +449,16 @@ def live(lineup_teams, matchups, rteams, ctx, lt, pool, weeks_left, mp):
             p1 = _norm_cdf((margin + pk["gain"]) / sigma)
             dp = p1 - p0
             gain = {k: dp * v for k, v in per_win.items()}
-            # the rest of the season: his counted points a week vs the streamer's in the same roster spot
-            loss_pw = weekly(d, rank) - weekly(a_row, rank)
+            # the rest of the season: his counted points a week vs the streamer's in the same roster spot.
+            # Moving an injured player to an open IR slot drops no one: when he's back you cut the streamer.
+            ir_move = bool(pk.get("ir_move"))
+            loss_pw = 0.0 if ir_move else weekly(d, rank) - weekly(a_row, rank)
             cost = {k: -loss_pw / 10.0 * (sens.get(k) or 0.0) for k in ("playoff", "title")}
             # a rival claiming him
             pc = claim_rate(d["ros"])
             rival = {"playoff": 0.0, "title": 0.0}
             claimant, rival_pw = None, 0.0
-            if others:
+            if others and not ir_move:
                 worst, o_s, oh = min(others)
                 if d["ros"] > worst:
                     r_rank = 1 + sum(r["ros"] > d["ros"] for r in oh)
@@ -466,8 +468,9 @@ def live(lineup_teams, matchups, rteams, ctx, lt, pool, weeks_left, mp):
                     rival = {k: pc * rival_pw / 10.0 * (on_me.get(k) or 0.0) for k in ("playoff", "title")}
             net = {k: gain[k] + cost[k] + rival[k] for k in ("playoff", "title")}
             v = net[primary]
-            verdict = "Coin flip" if abs(v) < CLOSE[primary] else "Stream it" if v > 0 else "Keep him"
-            pairs.append({"add": pk["add"], "drop": pk["drop"], "gain_pts": pk["gain"], "add_games": pk.get("add_games"),
+            verdict = ("Free add" if ir_move else "Coin flip" if abs(v) < CLOSE[primary]
+                       else "Stream it" if v > 0 else "Keep him")
+            pairs.append({"add": pk["add"], "drop": pk["drop"], "ir_move": ir_move, "drop_inj": d.get("inj"), "gain_pts": pk["gain"], "add_games": pk.get("add_games"),
                           "drop_games": pk.get("drop_games"), "p0": round(p0, 4), "p1": round(p1, 4),
                           "add_ros": round(a_ros, 1), "drop_ros": d["ros"], "drop_rank": rank, "drop_share": round(share(rank), 3),
                           "loss_pw": round(loss_pw, 1), "loss_total": round(loss_pw * len(reg_weeks), 1),
@@ -475,12 +478,15 @@ def live(lineup_teams, matchups, rteams, ctx, lt, pool, weeks_left, mp):
                           "gain": {k: round(x, 4) for k, x in gain.items()}, "cost": {k: round(x, 4) for k, x in cost.items()},
                           "rival": {k: round(x, 4) for k, x in rival.items()}, "net": {k: round(x, 4) for k, x in net.items()},
                           "verdict": verdict})
-        pairs.sort(key=lambda x: -x["net"][primary])
+        pairs.sort(key=lambda x: (not x["ir_move"], -x["net"][primary]))  # a free IR add beats any drop
+        seen = set()  # one row per player you'd add: his best drop
+        pairs = [x for x in pairs if not (x["add"]["id"] in seen or seen.add(x["add"]["id"]))]
         depth = [{"id": r["id"], "name": r["name"], "ros": r["ros"], "rank": rank_of[r["id"]], "share": round(share(rank_of[r["id"]]), 3),
                   "counted_pw": round(weekly(r, rank_of[r["id"]]), 1), "gpw": r["gpw"], "avail": r["avail"]} for r in healthy]
         out[tid_s] = {"p0": round(p0, 4), "margin": round(margin, 1), "sigma": round(sigma, 1), "primary": primary,
                       "playoff": o.get("playoff"), "title": o.get("title"), "per_win": {k: round(x, 4) for k, x in per_win.items()},
-                      "decided": not st, "rem_cap": L.get("rem_cap"), "pairs": pairs[:3], "depth": depth}
+                      "decided": not st, "rem_cap": L.get("rem_cap"), "why_none": L.get("why_none"), "ir_open": L.get("ir_open", 0),
+                      "pairs": pairs[:3], "depth": depth}
     LIVE_OUT.write_text(json.dumps({"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "mp": int(mp),
                                     "weeks_left": len(reg_weeks), "teams": out}, separators=(",", ":"),
                                    default=lambda x: x.item() if hasattr(x, "item") else str(x)), encoding="utf-8")

@@ -31,6 +31,16 @@ IR_SLOT = 13
 ADD_CANDIDATES = 25
 DROP_CANDIDATES = 3
 MIN_GAIN = 5.0
+IR_OK = ("OUT", "INJURY_RESERVE")  # injury statuses ESPN lets sit in an IR slot
+
+
+def ir_slots():
+    """IR slots in this league (rosterSettings.lineupSlotCounts[13]); 0 if the raw league file is missing."""
+    try:
+        league = json.loads((ROOT / "data" / "raw" / str(CURRENT) / "league.json").read_text(encoding="utf-8"))
+        return int(league["settings"]["rosterSettings"]["lineupSlotCounts"].get(str(IR_SLOT), 0))
+    except Exception:
+        return 0
 
 
 def _rows(players, slots):
@@ -90,11 +100,13 @@ def build(proj, t, mp, sp_now, starts, now, roster, rem_caps, pool, abbrev, waiv
         adds.append({"id": r["id"], "name": r["name"], "pro": p.get("pro"), "team": r["team"], "status": r.get("status"),
                      "elig": p.get("slots") or [], "games": games_of(r["id"], p.get("pro"), skip_today=r.get("status") == "WAIVERS")})
 
+    n_ir = ir_slots()
     out = {}
     for team in roster["teams"]:
         tid = team["id"]
         cap = int(rem_caps.get(tid, 0))
         players = []
+        ir_used = sum(1 for e in team["roster"]["entries"] if e.get("lineupSlotId") == IR_SLOT)
         for e in team["roster"]["entries"]:
             pl = e["playerPoolEntry"]["player"]
             if e.get("lineupSlotId") == IR_SLOT:
@@ -126,17 +138,20 @@ def build(proj, t, mp, sp_now, starts, now, roster, rem_caps, pool, abbrev, waiv
         # flag a star whose team is simply done for the week)
         drops = sorted([pl for pl in players if (pl["inj"] or "ACTIVE") in ("ACTIVE", "NORMAL", None)],
                        key=lambda pl: proj.mu(pl["id"]) if pl["id"] in proj.pool else value[pl["id"]])[:DROP_CANDIDATES]
+        # an injured player sitting in an active or bench slot can move to an open IR slot instead: the add costs no one
+        ir_moves = [pl for pl in players if pl["inj"] in IR_OK] if ir_used < n_ir else []
         best, trials = None, []
         for add in adds:
             if not add["games"]:
                 continue
-            for drop in drops:
+            for drop in drops + ir_moves:
                 trial = [pl for pl in players if pl["id"] != drop["id"]] + [add]
                 tp, _, _, _ = solve(trial, slots, cap)
                 trials.append({"gain": round(tp - pts, 1), "add": {k: add[k] for k in ("id", "name", "team", "status")},
                                "add_games": len(add["games"]), "drop": {"id": drop["id"], "name": drop["name"]},
-                               "drop_games": len(next(pl for pl in players if pl["id"] == drop["id"])["games"])})
-                if best is None or tp - pts > best["gain"]:
+                               "drop_games": len(next(pl for pl in players if pl["id"] == drop["id"])["games"]),
+                               "ir_move": drop in ir_moves})
+                if drop not in ir_moves and (best is None or tp - pts > best["gain"]):
                     best = {"gain": round(tp - pts, 1), "plan_pts": round(tp, 1),
                             "add": {k: add[k] for k in ("id", "name", "team", "status")},
                             "drop": {"id": drop["id"], "name": drop["name"]}}
@@ -144,7 +159,10 @@ def build(proj, t, mp, sp_now, starts, now, roster, rem_caps, pool, abbrev, waiv
                          "days": [{"sp": sp, "date": dates[sp].isoformat()} for sp in days if sp in t["pro_games"]],
                          "players": grid, "pickup": best if best and best["gain"] >= MIN_GAIN else None,
                          # the best few add/drop pairs, for the stream-or-keep verdict (stream.live)
-                         "pickups": sorted([x for x in trials if x["gain"] >= MIN_GAIN], key=lambda x: -x["gain"])[:8]}
+                         "pickups": sorted([x for x in trials if x["gain"] >= MIN_GAIN], key=lambda x: -x["gain"])[:8],
+                         # why there may be nothing to stream: no cap games left, or no games left this week
+                         "why_none": "cap_full" if cap <= 0 else "week_over" if not any(sp in t["pro_games"] for sp in days) else None,
+                         "ir_open": max(0, n_ir - ir_used)}
     OUT.write_text(json.dumps({"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "mp": int(mp),
                                "teams": out}, default=float, separators=(",", ":")), encoding="utf-8")
     summary = ", ".join(f"{v['starts']}/{v['rem_cap']} starts, +{v['plan_pts'] - v['naive_pts']:.0f} vs naive"
