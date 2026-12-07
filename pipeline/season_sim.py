@@ -196,6 +196,28 @@ def summarize(teams, out, n_playoff, done_wins, current_games=()):
     return res
 
 
+def game_leverage(teams, out, n_playoff):
+    """Stakes-week games, league-wide: how much each result moves everyone's playoff and title odds
+    (sum over all teams of |odds if A wins - odds if B wins|). The biggest is the game of the week."""
+    n = len(teams)
+    seeds = out["seeds"]
+    sims = seeds.shape[0]
+    seed_of = np.empty_like(seeds)
+    seed_of[np.arange(sims)[:, None], seeds] = np.arange(n)[None, :]
+    made = seed_of < n_playoff
+    champ = out["champ"][:, None] == np.arange(n)[None, :]
+    games = []
+    for (a, b), a_wins in out["cur_win"].items():
+        p = float(a_wins.mean())
+        if not (MIN_BRANCH <= p <= 1 - MIN_BRANCH):
+            continue
+        d_po = np.abs(made[a_wins].mean(axis=0) - made[~a_wins].mean(axis=0))
+        d_ti = np.abs(champ[a_wins].mean(axis=0) - champ[~a_wins].mean(axis=0))
+        games.append({"a": int(a), "b": int(b), "p_a": round(p, 4),
+                      "lev_playoff": round(float(d_po.sum()), 4), "lev_title": round(float(d_ti.sum()), 4)})
+    return sorted(games, key=lambda g: -(g["lev_playoff"] + g["lev_title"]))
+
+
 def clinch_flags(teams, wins_now, games_left, n_playoff):
     """Exact (conservative) clinch/elimination: ties count against the team."""
     out = {}
@@ -231,6 +253,7 @@ class Context:
         rng = np.random.default_rng(seed)
         out = simulate(self.teams, self.done, self.future, exp, self.rounds, self.n_playoff, self.params,
                        sims or self.sims, rng, current=self.current, stakes_mp=self.stakes_mp)
+        self.games_lev = game_leverage(self.teams, out, self.n_playoff)
         return {r["team_id"]: r for r in summarize(self.teams, out, self.n_playoff, None)}
 
     def weekly(self, exp, tid):

@@ -254,6 +254,21 @@ def write_odds(t, mp, sp_now, team_out, cur_draws, names, rng, avail, ros=None):
     for r in res:
         r.update(flags[r["team_id"]], w=wins_now[r["team_id"]], l=losses_now[r["team_id"]], name=names.get(r["team_id"]))
 
+    # remaining schedule strength: remaining opponents' expected weekly points vs the league average
+    opps = {tid: set() for tid in teams}
+    for m_, a_, b_ in future:
+        if a_ in opps:
+            opps[a_].add((m_, b_))
+        if b_ in opps:
+            opps[b_].add((m_, a_))
+    ev = lambda tid, m_: exp.get((tid, m_)) if (tid, m_) in exp else ctx.weekly(exp, tid)
+    allv = [ev(o, m_) for tid in teams for m_, o in opps[tid]]
+    lg_avg = float(np.mean(allv)) if allv else 0.0
+    for r in res:
+        o_ = opps.get(r["team_id"]) or set()
+        r["weeks_left"] = len({m_ for m_, _ in o_})
+        r["sos"] = round(float(np.mean([ev(o, m_) for m_, o in o_])) - lg_avg, 1) if o_ else None
+
     hist_path = SNAP_DIR / f"odds_{CURRENT}.json"
     hist = json.loads(hist_path.read_text(encoding="utf-8")) if hist_path.exists() else {}
     hist[str(mp)] = {str(r["team_id"]): {k: round(r[k], 4) for k in ("playoff", "bye", "title")} for r in res}
@@ -262,6 +277,7 @@ def write_odds(t, mp, sp_now, team_out, cur_draws, names, rng, avail, ros=None):
     ODDS_OUT.write_text(json.dumps({
         "season": CURRENT, "mp": mp, "stakes_mp": stakes_mp, "sp_now": sp_now, "n_playoff": n_po, "sims": SIMS, "params": params,
         "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "teams": res,
+        "games": getattr(ctx, "games_lev", []),
     }, default=float, separators=(",", ":")), encoding="utf-8")
     print("odds: " + ", ".join(f"{r['name']} {r['playoff']:.0%}/{r['title']:.0%}" for r in sorted(res, key=lambda r: -r["title"])))
     return ctx, players, exp

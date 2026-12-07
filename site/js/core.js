@@ -88,6 +88,7 @@ const SECTIONS = [
 const SUBNAV = {
   league: [
     { id: 'standings', label: 'Standings', href: '#/league/standings', pages: ['standings'] },
+    { id: 'race', label: 'Playoff race', href: '#/league/race', pages: ['race'] },
     { id: 'power', label: 'Power rankings', href: '#/league/power', pages: ['power'] },
     { id: 'deep', label: 'Deep stats', href: '#/league/deep', pages: ['deep'] },
   ],
@@ -213,7 +214,11 @@ window.Core = {
       if (target !== this.season) await this.selectSeason(target);
       Object.assign(this, { section: 'live', page: 'matchups', weekSel: b ? +b : this.defaultWeek });
     } else if (sec === 'league') {
-      if (a === 'power') {
+      if (a === 'race') {
+        await this.seasonWithResults();
+        Object.assign(this, { section: 'league', page: 'race' });
+        if (!this.odds) this.loadOdds();
+      } else if (a === 'power') {
         Object.assign(this, { section: 'league', page: 'power' });
         this.loadPower();
       } else {

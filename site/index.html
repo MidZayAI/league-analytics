@@ -54,6 +54,59 @@
   .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--wash); color: var(--ink2); white-space: nowrap; }
   .chip.accent { background: var(--accent-wash); color: var(--ink); }
   .up { color: var(--good); } .down { color: var(--bad); }
+
+  /* ---------- Playoff race */
+  .rc-card { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+  .rc-kicker { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .rc-big { font-size: 34px; line-height: 1; font-weight: 900; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .rc-logo { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; background: var(--wash); flex-shrink: 0; }
+  .rc-tile { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); border-left: 5px solid var(--tc); }
+  .rc-tile.mine { box-shadow: 0 0 0 2px color-mix(in srgb, var(--s1) 60%, transparent); }
+  .rc-bar { height: 5px; border-radius: 99px; background: var(--wash); overflow: hidden; }
+  .rc-bar > i { display: block; height: 100%; border-radius: 99px; background: var(--tc); }
+  .rc-swipe { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+  .rc-swipe > * { flex: 0 0 86%; scroll-snap-align: start; }
+  @media (min-width: 768px) { .rc-swipe { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; } .rc-swipe > * { flex: none; } }
+  @media (min-width: 1200px) { .rc-swipe { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .share-sheet { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .share-sheet .card { width: min(440px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
+  .share-prev { display: block; margin: 0 auto; max-height: 52vh; max-width: 100%; border-radius: 10px; border: 1px solid var(--border); }
+  /* share frame: always dark, fixed pixel layout (1080 wide), rendered offscreen */
+  .share-stage { position: fixed; left: -20000px; top: 0; pointer-events: none; }
+  .sf { --page: #0d0d0d; --surface: #1a1a19; --raised: #222221; --ink: #f0efec; --ink2: #c3c2b7; --muted: #9a988f;
+    --grid: #2c2c2a; --border: rgba(255,255,255,.12); --wash: rgba(255,255,255,.07);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+    --good: #2fc25b; --bad: #ff6b6b;
+    background: radial-gradient(1200px 700px at 85% -10%, rgba(57,135,229,.28), transparent 60%), radial-gradient(900px 600px at -10% 110%, rgba(217,89,38,.20), transparent 60%), #0d0d0d;
+    color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; display: flex; flex-direction: column; padding: 64px 64px 48px; box-sizing: border-box; overflow: hidden; }
+  .sf-story { padding: 120px 64px 96px; }
+  .sf-league { font-size: 24px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--s1); }
+  .sf-title { font-size: 76px; font-weight: 900; letter-spacing: -.03em; line-height: 1.02; margin-top: 10px; }
+  .sf-sub { font-size: 28px; color: var(--ink2); margin-top: 12px; }
+  .sf-body { flex: 1; display: flex; flex-direction: column; gap: 14px; margin-top: 40px; min-height: 0; }
+  .sf-foot { display: flex; justify-content: space-between; align-items: center; font-size: 22px; color: var(--muted); margin-top: 32px; padding-top: 22px; border-top: 2px solid var(--border); }
+  .sf-foot b { color: var(--ink2); font-weight: 700; }
+  .sf-row { flex: 1; display: flex; align-items: center; gap: 24px; padding: 0 28px; border-radius: 22px; background: var(--surface); border-left: 10px solid var(--tc); min-height: 0; }
+  .sf-row.mine { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--s1) 70%, transparent); }
+  .sf-rank { width: 44px; font-size: 34px; font-weight: 800; color: var(--muted); text-align: center; }
+  .sf-logo { width: 76px; height: 76px; border-radius: 18px; object-fit: cover; background: var(--wash); flex-shrink: 0; }
+  .sf-name { font-size: 36px; font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sf-meta { font-size: 24px; color: var(--ink2); margin-top: 6px; }
+  .sf-pct { font-size: 64px; font-weight: 900; letter-spacing: -.03em; font-variant-numeric: tabular-nums; text-align: right; line-height: 1; }
+  .sf-dlt { font-size: 22px; font-weight: 700; text-align: right; margin-top: 6px; }
+  .sf-tier { font-size: 22px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 8px 0 -4px 4px; }
+  .sf-card { border-radius: 26px; background: var(--surface); padding: 32px 36px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .sf-card .k { font-size: 22px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .sf-card .h { font-size: 36px; font-weight: 800; line-height: 1.15; }
+  .sf-card .b { font-size: 25px; color: var(--ink2); line-height: 1.4; }
+  .sf-card .big { font-size: 72px; font-weight: 900; letter-spacing: -.03em; line-height: 1; white-space: nowrap; }
+  .sf-card .bs { font-size: 24px; color: var(--ink2); }
+  .sf-hero { flex: 1; justify-content: center; gap: 28px; padding: 56px; }
+  .sf-hero .k { font-size: 28px; } .sf-hero .h { font-size: 60px; } .sf-hero .big { font-size: 180px; } .sf-hero .bs { font-size: 34px; } .sf-hero .b { font-size: 34px; }
+  .sf-hero .sf-logo { width: 140px; height: 140px; border-radius: 30px; }
+  .sf-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; min-height: 0; }
+  .sf-story .sf-grid { grid-template-columns: 1fr; }
+  .sf-grid .sf-card { justify-content: center; }
   .tile-value { font-size: 26px; font-weight: 650; letter-spacing: -.01em; line-height: 1.15; }
   .label { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 600; }
   .chart { width: 100%; }
@@ -3275,6 +3328,97 @@
     </section>
     </template>
 
+    <!-- ============ PLAYOFF RACE ============ -->
+    <template x-if="section === 'league' && page === 'race'">
+    <section class="space-y-5">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight flex items-center gap-2">Playoff race
+            <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the odds work">i</button><span class="pop" x-show="o" x-text="glossary.odds"></span></span></h1>
+          <div class="text-[12.5px] text-muted mt-0.5" x-show="raceOk"
+            x-text="`${raceWeekTxt} · ${fmt.n(odds?.sims)} simulated seasons · top ${odds?.n_playoff} make the playoffs, top 2 get a bye`"></div>
+        </div>
+        <div class="flex gap-2" x-show="raceOk">
+          <a class="btn-ghost" href="#/league/standings">Seed odds table</a>
+          <button class="btn-ghost !text-ink font-semibold" @click="shareStart({ kind: 'insights', slug: 'key-insights', title: 'Playoff race' })">Share insights</button>
+        </div>
+      </div>
+      <div class="card text-sm text-ink2" x-show="!raceOk">Playoff odds appear once the season is underway.</div>
+
+      <template x-if="raceOk">
+      <div class="space-y-6">
+        <!-- key insights -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-lg font-extrabold tracking-tight">Key insights</h2>
+            <span class="text-[11.5px] text-muted md:hidden">Swipe &rarr;</span>
+          </div>
+          <div class="rc-swipe">
+            <template x-for="c in raceInsights" :key="c.id">
+              <div class="card rc-card">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="rc-kicker" x-text="c.kicker"></div>
+                  <button class="text-[11.5px] text-muted hover:text-ink shrink-0 -mt-0.5" @click="shareStart({ kind: 'insight', id: c.id, slug: c.id, title: c.kicker.split(' · ')[0] })" aria-label="Share this card">Share</button>
+                </div>
+                <div class="flex items-center gap-2.5 mt-1">
+                  <div class="flex -space-x-2 shrink-0">
+                    <template x-for="tid in c.teams.slice(0, 3)" :key="tid"><img class="rc-logo !w-9 !h-9 ring-2 ring-[var(--surface)]" :src="raceLogo(tid)" alt=""></template>
+                  </div>
+                  <div class="font-bold text-[15px] leading-snug" x-text="c.head"></div>
+                </div>
+                <div class="flex items-baseline gap-2 mt-1">
+                  <div class="rc-big" :style="raceToneStyle(c.tone)" x-text="c.big"></div>
+                  <div class="text-[12.5px] text-ink2" x-text="c.bigSub"></div>
+                </div>
+                <div class="text-[13px] text-ink2 leading-relaxed" x-text="c.body"></div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- title odds board -->
+        <div>
+          <div class="flex flex-wrap items-end justify-between gap-2 mb-2">
+            <div>
+              <h2 class="text-lg font-extrabold tracking-tight">Title odds</h2>
+              <div class="text-[12px] text-muted" x-text="`Chance to win the championship. Arrows: change ${raceMoveTxt}, in percentage points.`"></div>
+            </div>
+            <button class="btn-ghost !text-ink font-semibold" @click="shareStart({ kind: 'board', slug: 'title-odds', title: 'Title odds' })">Share</button>
+          </div>
+          <div class="space-y-4">
+            <template x-for="g in raceTiers" :key="g.name">
+              <div>
+                <div class="flex items-baseline gap-2 mb-1.5">
+                  <div class="rc-kicker !text-ink2" x-text="g.name"></div>
+                  <div class="text-[11.5px] text-muted" x-text="raceTierNote[g.name]"></div>
+                </div>
+                <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                  <template x-for="r in g.rows" :key="r.team_id">
+                    <a class="rc-tile hover:bg-[var(--raised)]" :class="isMine(r.team_id, raceSeason) && 'mine'" :style="`--tc: ${raceColor(r.team_id)}`"
+                      :href="`#/team/${encodeURIComponent(team(r.team_id, raceSeason)?.owner_id || '')}`">
+                      <div class="text-[13px] font-bold text-muted w-4 text-center" x-text="r.rank"></div>
+                      <img class="rc-logo" :src="raceLogo(r.team_id)" alt="">
+                      <div class="min-w-0 flex-1">
+                        <div class="font-bold text-[14px] truncate" x-text="r.name"></div>
+                        <div class="text-[11.5px] text-muted" x-text="`${r.w}–${r.l} · Playoffs ${oddsPct(r.playoff, r.clinched_playoffs, r.eliminated)} · Bye ${oddsPct(r.bye, r.clinched_bye)}`"></div>
+                        <div class="rc-bar mt-1.5"><i :style="`width: ${Math.max(2, r.title / raceBoard[0].title * 100)}%`"></i></div>
+                      </div>
+                      <div class="text-right shrink-0">
+                        <div class="text-[22px] font-black tabular-nums leading-none" x-text="oddsPct(r.title)"></div>
+                        <div class="text-[11.5px] font-bold mt-1 tabular-nums" :style="raceArrow(r.dTitle).style" x-text="raceArrow(r.dTitle).txt"></div>
+                      </div>
+                    </a>
+                  </template>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+      </template>
+    </section>
+    </template>
+
     <!-- ============ PLAYOFF ODDS ============ -->
     <template x-if="section === 'league' && page === 'standings' && odds && odds.season === season">
     <section class="space-y-3">
@@ -3284,7 +3428,10 @@
             <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the odds work">i</button><span class="pop" x-show="o" x-text="glossary.odds"></span></span></h2>
           <div class="text-[12px] text-muted">Chance of finishing at each seed, and how each team&rsquo;s playoff odds have moved.</div>
         </div>
-        <div class="text-[12px] text-muted" x-show="odds" x-text="`${fmt.n(odds?.sims)} simulated seasons`"></div>
+        <div class="flex items-center gap-3">
+          <div class="text-[12px] text-muted" x-show="odds" x-text="`${fmt.n(odds?.sims)} simulated seasons`"></div>
+          <a class="btn-ghost !text-ink font-semibold" href="#/league/race">Playoff race &rarr;</a>
+        </div>
       </div>
 
       <div class="card !p-0 overflow-hidden" x-show="odds">
@@ -4936,10 +5083,99 @@
   <footer class="text-[12px] text-muted pt-2">Data from ESPN Fantasy · refreshed automatically.</footer>
 </div>
 </main>
+<!-- ============ SHARE SHEET + OFFSCREEN FRAME ============ -->
+<template x-if="share">
+<div>
+  <div class="share-sheet" @click.self="shareClose()" @keydown.escape.window="shareClose()">
+    <div class="card space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="!text-[16px] font-extrabold" x-text="`Share · ${share.title}`"></h3>
+        <button class="btn-ghost" @click="shareClose()">Close</button>
+      </div>
+      <div class="flex gap-1.5">
+        <button class="week-chip" :class="shareFmt === 'post' && 'active'" @click="shareSetFmt('post')">Post 4:5</button>
+        <button class="week-chip" :class="shareFmt === 'story' && 'active'" @click="shareSetFmt('story')">Story 9:16</button>
+      </div>
+      <div class="min-h-[200px] flex items-center justify-center">
+        <div class="text-sm text-muted" x-show="shareBusy">Making the image&hellip;</div>
+        <div class="text-sm text-bad" x-show="shareErr" x-text="shareErr"></div>
+        <img class="share-prev" x-show="shareImg && !shareBusy" :src="shareImg || ''" alt="Share preview">
+      </div>
+      <div class="flex gap-2">
+        <button class="week-chip active flex-1 justify-center" :disabled="!shareImg" @click="shareDownload()">Download</button>
+        <button class="week-chip flex-1 justify-center" x-show="shareCanNative" :disabled="!shareBlob" @click="shareNative()">Share&hellip;</button>
+      </div>
+    </div>
+  </div>
+  <div class="share-stage" aria-hidden="true">
+    <div id="share-frame" class="sf" :class="'sf-' + shareFmt" :style="`width: ${shareDims[0]}px; height: ${shareDims[1]}px`">
+      <div>
+        <div class="sf-league" x-text="meta?.league_name || 'League'"></div>
+        <div class="sf-title" x-text="share.kind === 'insight' ? share.title : share.kind === 'board' ? 'Title odds' : 'Playoff race'"></div>
+        <div class="sf-sub" x-text="`${raceWeekTxt} · ${fmt.seasonLabel(raceSeason)} season`"></div>
+      </div>
+      <div class="sf-body">
+        <!-- title odds board -->
+        <template x-if="share.kind === 'board'">
+          <div class="contents">
+            <template x-for="r in raceBoard" :key="r.team_id">
+              <div class="sf-row" :class="isMine(r.team_id, raceSeason) && 'mine'" :style="`--tc: ${raceColor(r.team_id)}`">
+                <div class="sf-rank" x-text="r.rank"></div>
+                <img class="sf-logo" crossorigin="anonymous" :src="raceLogo(r.team_id)" alt="">
+                <div style="flex: 1; min-width: 0">
+                  <div class="sf-name" x-text="r.name"></div>
+                  <div class="sf-meta" x-text="`${r.w}–${r.l} · ${r.tier} · Playoffs ${oddsPct(r.playoff, r.clinched_playoffs, r.eliminated)}`"></div>
+                </div>
+                <div>
+                  <div class="sf-pct" x-text="oddsPct(r.title)"></div>
+                  <div class="sf-dlt" :style="raceArrow(r.dTitle).style" x-text="raceArrow(r.dTitle).txt"></div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </template>
+        <!-- one insight, hero layout -->
+        <template x-for="c in (share.kind === 'insight' && raceInsight(share.id) ? [raceInsight(share.id)] : [])" :key="c.id">
+          <div class="sf-card sf-hero">
+            <div class="k" x-show="c.kicker.includes(' · ')" x-text="c.kicker.split(' · ').slice(1).join(' · ')"></div>
+            <div style="display: flex; gap: 22px">
+              <template x-for="tid in c.teams.slice(0, 3)" :key="tid"><img class="sf-logo" crossorigin="anonymous" :src="raceLogo(tid)" alt=""></template>
+            </div>
+            <div class="h" x-text="c.head"></div>
+            <div class="big" :style="raceToneStyle(c.tone)" x-text="c.big"></div>
+            <div class="bs" x-text="c.bigSub"></div>
+            <div class="b" x-text="c.body"></div>
+          </div>
+        </template>
+        <!-- all insights -->
+        <template x-if="share.kind === 'insights'">
+          <div class="sf-grid">
+            <template x-for="c in raceInsights" :key="c.id">
+              <div class="sf-card">
+                <div class="k" x-text="c.kicker"></div>
+                <div style="display: flex; align-items: center; gap: 14px">
+                  <template x-for="tid in c.teams.slice(0, 2)" :key="tid"><img class="sf-logo" style="width: 56px; height: 56px; border-radius: 14px" crossorigin="anonymous" :src="raceLogo(tid)" alt=""></template>
+                  <div class="h" style="font-size: 30px" x-text="c.head"></div>
+                </div>
+                <div style="display: flex; align-items: baseline; gap: 14px">
+                  <div class="big" style="font-size: 60px" :style="raceToneStyle(c.tone)" x-text="c.big"></div>
+                  <div class="bs" style="font-size: 22px" x-text="c.bigSub"></div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+      <div class="sf-foot"><span><b>midzayai.github.io/league-analytics</b></span><span x-text="`${fmt.n(odds?.sims)} simulated seasons`"></span></div>
+    </div>
+  </div>
+</div>
+</template>
+
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=8056e58ac1"></script>
+<script src="js/core.js?v=bf918f2b28"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=2cb792f2b6"></script>
 <script src="js/teams.js?v=a7bb8de332"></script>
@@ -4954,8 +5190,10 @@
 <script src="js/explorer.js?v=b8102576dd"></script>
 <script src="js/luckstudy.js?v=73d77b532f"></script>
 <script src="js/stream.js?v=3487b4ddb5"></script>
+<script src="js/race.js?v=4ea4cd6867"></script>
+<script src="js/share.js?v=9ebbb7db9f"></script>
 <script src="js/power.js?v=764e9865d2"></script>
-<script src="js/app.js?v=1e921b9fff"></script>
+<script src="js/app.js?v=e67b48c8c3"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>
