@@ -234,9 +234,11 @@ def write_odds(t, mp, sp_now, team_out, cur_draws, names, rng, avail, ros=None):
         return p, base_mu
 
     params = {**season_sim.DEFAULTS, **{k: pj.PARAMS[k] for k in ("week_cv", "odds_drift", "odds_shrink") if k in pj.PARAMS}}
+    # stakes + rooting guide: this week's games, or during a bye week the next week with games
+    stakes_mp = mp if cur_draws else (min(f[0] for f in future) if future else None)
     ctx = season_sim.Context(teams, done, future, later, [r for r in rounds if r in caps.index], caps, t["pro_games"],
                              sp_now, n_po, params, SIMS, value,
-                             current={"mp": mp, "draws": cur_draws} if cur_draws else None)
+                             current={"mp": mp, "draws": cur_draws} if cur_draws else None, stakes_mp=stakes_mp)
     exp = ctx.expected(players, seed=int(rng.integers(1 << 30)))
     by_team = ctx.run(exp, seed=int(rng.integers(1 << 30)))
     res = [by_team[tid] for tid in teams]
@@ -258,27 +260,33 @@ def write_odds(t, mp, sp_now, team_out, cur_draws, names, rng, avail, ros=None):
     hist_path.write_text(json.dumps(hist, separators=(",", ":")), encoding="utf-8")
 
     ODDS_OUT.write_text(json.dumps({
-        "season": CURRENT, "mp": mp, "sp_now": sp_now, "n_playoff": n_po, "sims": SIMS, "params": params,
+        "season": CURRENT, "mp": mp, "stakes_mp": stakes_mp, "sp_now": sp_now, "n_playoff": n_po, "sims": SIMS, "params": params,
         "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "teams": res,
     }, default=float, separators=(",", ":")), encoding="utf-8")
     print("odds: " + ", ".join(f"{r['name']} {r['playoff']:.0%}/{r['title']:.0%}" for r in sorted(res, key=lambda r: -r["title"])))
     return ctx, players, exp
 
 
-def next_week_preview(t, mp, ctx, players, exp, names):
+def next_week_preview(t, mp, ctx, players, exp, names, nmp=None):
     """Next matchup week's games with projected scores and win chances, from the season simulation's
     expected scores (same shrink and week-to-week spread). The site shows it from the Saturday before."""
     from math import erf, sqrt
     from datetime import timedelta
-    nmp = mp + 1
+    nmp = nmp or mp + 1
     caps = t["caps"].set_index("mp")
     if nmp not in caps.index:
         return None
     m = t["matchups"]
     games = m[(m.mp == nmp) & m.opp_id.notna() & (m.team_id < m.opp_id)]
-    if games.empty:
-        return None
     c = caps.loc[nmp]
+    if games.empty:
+        if not len(m[m.mp == nmp]):
+            return None
+        # every team is on a bye that week: say so, no games to preview
+        dates = dict(zip(t["calendar"].sp, t["calendar"].date))
+        start = dates[int(c.sp_start)]
+        return {"mp": nmp, "bye": True, "start": start.isoformat(), "end": dates[int(c.sp_end)].isoformat(),
+                "show_from": (start - timedelta(days=2)).isoformat(), "matchups": []}
     lam, cv = ctx.params.get("odds_shrink", 1.0), ctx.params["week_cv"]
     vals = [v for (tid, wk), v in exp.items() if wk == nmp]
     mean = float(np.mean(vals)) if vals else 0.0
@@ -316,6 +324,8 @@ def main():
     caps = t["caps"].set_index("mp")
     mp = status.get("currentMatchupPeriod")
     sp_now = status.get("latestScoringPeriod")
+    if os.environ.get("LIVE_FORCE_MP"):  # testing only: pretend a later week has started (e.g. a bye week)
+        mp, sp_now = int(os.environ["LIVE_FORCE_MP"]), int(os.environ.get("LIVE_FORCE_SP") or sp_now)
     if not mp or mp not in caps.index or t["complete"]:
         OUT.write_text(json.dumps({"active": False}), encoding="utf-8")
         print("live: no matchup in progress")
@@ -449,13 +459,13 @@ def main():
 
     snaps_path = SNAP_DIR / f"winprob_{CURRENT}.json"
     snaps = json.loads(snaps_path.read_text(encoding="utf-8")) if snaps_path.exists() else []
-    matchups, snap, cur_draws = [], {}, {}
+    matchups, snap, cur_draws, byes = [], {}, {}, []
     live_games = {}  # team -> every player's games this week vs projection (site/data/games_live.json)
     for m in league["schedule"]:
-        if m.get("matchupPeriodId") != mp or not m.get("away"):
+        if m.get("matchupPeriodId") != mp:
             continue
         sides = []
-        for key in ("home", "away"):
+        for key in (("home", "away") if m.get("away") else ("home",)):
             s = m[key]
             tid = s["teamId"]
             live = s.get("cumulativeScoreLive") or s.get("cumulativeScore") or {}
@@ -498,6 +508,10 @@ def main():
                           "proj": float(final.mean()), "p10": float(np.percentile(final, 10)),
                           "p90": float(np.percentile(final, 90)), "_final": final, "expected_so_far": so_far,
                           "players": sorted(team_out[tid]["grid"], key=lambda g: -g["mu"])})
+        if len(sides) == 1:  # a bye: the team still scores, but there's nothing to win
+            sides[0].pop("_final")
+            byes.append(sides[0])
+            continue
         a, b = sides
         fa, fb = a.pop("_final"), b.pop("_final")
         cur_draws[a["team_id"]], cur_draws[b["team_id"]] = fa, fb
@@ -522,7 +536,8 @@ def main():
         "espn_cap": int(cap_row.espn_cap), "cap_note": cap_row.cap_note if isinstance(cap_row.cap_note, str) else None,
         "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "days": [{"sp": sp, "date": dates[sp].isoformat(), "game_day": sp in t["pro_games"]} for sp in week],
-        "matchups": matchups, "params": P, "sims": SIMS,
+        "matchups": matchups, "byes": sorted(byes, key=lambda s: -s["pts"]), "bye_week": bool(byes) and not matchups,
+        "params": P, "sims": SIMS,
         "snapshots": [s for s in snaps if s["mp"] == mp],
     }
     OUT.write_text(json.dumps(out, default=float, separators=(",", ":")), encoding="utf-8")
@@ -537,13 +552,18 @@ def main():
     ctx, players, exp = write_odds(t, int(mp), sp_now, team_out, cur_draws, names, rng, avail,
                                    {pid: v["ros"] for pid, v in lt.items()})
     write_injuries(avail, roster, abbrev, sp_now)
+    # a bye week has nothing to play for: advice and the preview are for the next week with games
+    bye_week = out["bye_week"]
+    plan_mp = int(ctx.stakes_mp) if bye_week and ctx.stakes_mp else int(mp)
+    out["plan_mp"] = plan_mp
+    nxt = None
     try:
-        nxt = next_week_preview(t, int(mp), ctx, players, exp, names)
+        nxt = next_week_preview(t, int(mp), ctx, players, exp, names, nmp=plan_mp if bye_week else None)
         if nxt:
             out["next"] = nxt
-            OUT.write_text(json.dumps(out, default=float, separators=(",", ":")), encoding="utf-8")
     except Exception as e:
         print(f"next-week preview skipped: {e}")
+    OUT.write_text(json.dumps(out, default=float, separators=(",", ":")), encoding="utf-8")
     roster_rows, cap_avg = {}, 0.0
     try:
         roster_rows, cap_avg = rosters.build(ctx, players, exp, lt, proj, team_out, roster, pool or {}, abbrev, names)
@@ -558,20 +578,34 @@ def main():
             fa = waivers.build(pool, abbrev, proj, t, int(mp), sp_now, starts, now, roster, lt)
         except Exception as e:  # never fail the live forecast over the waiver list
             print(f"waivers skipped: {e}")
-        rem_caps = {s["team_id"]: s["rem_cap"] for m in matchups for s in (m["home"], m["away"])}
+        rem_caps = {s["team_id"]: s["rem_cap"] for m in matchups for s in (m["home"], m["away"])} | {s["team_id"]: s["rem_cap"] for s in byes}
         try:
             today.build(proj, pool, abbrev, roster, t, sp_now, starts, now, rem_caps, team_out)
         except Exception as e:
             print(f"today skipped: {e}")
         lineup_teams = None
+        plan_matchups = matchups
         try:
-            lineup_teams = lineups.build(proj, t, int(mp), sp_now, starts, now, roster, rem_caps, pool, abbrev, fa, week, team_out)
+            if bye_week and plan_mp in caps.index:
+                pc = caps.loc[plan_mp]
+                pweek = list(range(int(pc.sp_start), int(pc.sp_end) + 1))
+                lineup_teams = lineups.build(proj, t, int(mp), pweek[0], starts, now, roster, {tid: int(pc.cap) for tid in team_out},
+                                             pool, abbrev, fa, pweek, team_out, plan_mp=plan_mp)
+                # that week's games from the preview, with the same spread the season sim uses
+                cv = ctx.params["week_cv"]
+                sd_side = lambda x: dict(x, p10=x["proj"] * (1 - 1.2816 * cv), p90=x["proj"] * (1 + 1.2816 * cv))  # noqa: E731
+                plan_matchups = [{"home": sd_side(g["home"]), "away": sd_side(g["away"])} for g in (nxt or {}).get("matchups", [])]
+            else:
+                lineup_teams = lineups.build(proj, t, int(mp), sp_now, starts, now, roster, rem_caps, pool, abbrev, fa, week, team_out)
         except Exception as e:
+            import traceback
+            traceback.print_exc()
             print(f"lineups skipped: {e}")
         if lineup_teams and roster_rows:
             try:  # stream or keep: is this week's best add/drop worth it? never fails the refresh
                 import stream
-                stream.live(lineup_teams, matchups, roster_rows, ctx, lt, pool or {}, None, int(mp))
+                stream.live(lineup_teams, plan_matchups, roster_rows, ctx, lt, pool or {}, None, int(mp),
+                            plan_mp=plan_mp if bye_week else None)
             except Exception as e:
                 import traceback
                 traceback.print_exc()
@@ -584,8 +618,9 @@ def main():
         import traceback
         traceback.print_exc()
         print(f"power skipped: {e}")
-    print(f"live: week {mp}, day {sp_now}: " + ", ".join(
-        f"{x['home']['name']} {x['home']['win_prob']:.0%} vs {x['away']['name']}" for x in matchups))
+    print(f"live: week {mp}, day {sp_now}: " + (", ".join(
+        f"{x['home']['name']} {x['home']['win_prob']:.0%} vs {x['away']['name']}" for x in matchups) or
+        f"bye week ({len(byes)} teams), planning for week {plan_mp}"))
 
 
 if __name__ == "__main__":

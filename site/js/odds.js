@@ -83,6 +83,8 @@ window.Odds = {
     const i = h.after.findIndex((w) => w === this.odds.mp - 1);
     return i >= 0 ? r[key] - h[key][i] : null;
   },
+  // the week stakes and the rooting guide are for: this week, or the next week with games during a bye
+  get stakesWeekTxt() { return this.odds?.stakes_mp && this.odds.stakes_mp !== this.odds.mp ? `week ${this.odds.stakes_mp}` : 'this week'; },
   rootingFor(teamId, n = 3) {
     return (this.oddsFor(teamId)?.rooting || []).filter((g) => g.playoff_swing + g.title_swing >= 0.005).slice(0, n)
       .map((g) => ({ ...g, other: g.root_for === g.a ? g.b : g.a }));

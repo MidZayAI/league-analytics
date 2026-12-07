@@ -168,6 +168,11 @@ window.Teams = {
   },
   rankClass(r) { return r.rank <= 2 ? 'up' : r.rank >= r.of - 1 ? 'down' : 'text-ink2'; },
 
+  // this team's score during a bye week (nothing counts; just for fun)
+  get teamBye() {
+    const me = this.T;
+    return me && this.isLiveSeason ? (this.live.byes || []).find((s) => s.team_id === me.team_id) || null : null;
+  },
   get teamLive() {
     const me = this.T;
     if (!me || !this.isLiveSeason) return null;

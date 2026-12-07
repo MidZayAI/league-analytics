@@ -61,11 +61,13 @@ def expected_scores(players, weeks, caps, games, sp_now, rng, avail):
     return out
 
 
-def simulate(teams, done, future_games, exp, rounds, n_playoff, params, sims, rng, current=None):
+def simulate(teams, done, future_games, exp, rounds, n_playoff, params, sims, rng, current=None, stakes_mp=None):
     """teams: list of team ids. done: completed games [(a, b, pts_a, pts_b)].
     future_games: [(mp, a, b)] still to play (regular season), in week order.
     exp: {(team, mp): expected score} for future + playoff periods.
     current: optional {"mp": mp, "draws": {team: array[sims]}} for the week in progress.
+    stakes_mp: the week whose games get stakes and the rooting guide (default: the week in progress; during a bye
+    week, the next week with games).
     Returns per-sim arrays: seeds [sims, n] (team index at each seed), champion, finalist, wins, etc."""
     n = len(teams)
     idx = {t: i for i, t in enumerate(teams)}
@@ -115,7 +117,7 @@ def simulate(teams, done, future_games, exp, rounds, n_playoff, params, sims, rn
         h2h[:, j, i] += ~a_wins
         pf[:, i] += sa
         pf[:, j] += sb
-        if current and mp == current["mp"]:
+        if mp == (current["mp"] if current else stakes_mp):
             cur_win[(a, b)] = a_wins
 
     # standings: wins, then head-to-head among teams tied on wins, then points for
@@ -214,8 +216,9 @@ class Context:
     their random numbers, so differences between them come from the change, not from noise."""
 
     def __init__(self, teams, done, future, later, rounds, caps, games, sp_now, n_playoff, params, sims,
-                 avail, current=None):
+                 avail, current=None, stakes_mp=None):
         self.teams, self.done, self.future, self.later, self.rounds = teams, done, future, later, rounds
+        self.stakes_mp = stakes_mp
         self.caps, self.games, self.sp_now, self.n_playoff = caps, games, sp_now, n_playoff
         self.params, self.sims, self.avail, self.current = params, sims, avail, current
 
@@ -227,7 +230,7 @@ class Context:
     def run(self, exp, seed=11, sims=None):
         rng = np.random.default_rng(seed)
         out = simulate(self.teams, self.done, self.future, exp, self.rounds, self.n_playoff, self.params,
-                       sims or self.sims, rng, current=self.current)
+                       sims or self.sims, rng, current=self.current, stakes_mp=self.stakes_mp)
         return {r["team_id"]: r for r in summarize(self.teams, out, self.n_playoff, None)}
 
     def weekly(self, exp, tid):

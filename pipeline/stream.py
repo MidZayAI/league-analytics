@@ -420,7 +420,7 @@ STREAM_AVAIL = 0.9      # a streamer's assumed chance to play each future game (
 CLOSE = {"playoff": 0.01, "title": 0.0025}   # |net| under this = coin flip
 
 
-def live(lineup_teams, matchups, rteams, ctx, lt, pool, weeks_left, mp):
+def live(lineup_teams, matchups, rteams, ctx, lt, pool, weeks_left, mp, plan_mp=None):
     """For each team: the best add/drop now, a second move, if-then plans for players who may sit, and a keep verdict
     for every healthy player. Each move is judged on
          gain  = change in this week's win chance x what a win is worth now (odds.json stakes)
@@ -613,6 +613,7 @@ def live(lineup_teams, matchups, rteams, ctx, lt, pool, weeks_left, mp):
                       "short_now": L.get("short_now"), "short_after": L.get("short_after"),
                       "pairs": pairs[:3], "second": second[0] if second else None, "ifthen": ifthen, "depth": keep}
     LIVE_OUT.write_text(json.dumps({"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "mp": int(mp),
+                                    "plan_mp": int(plan_mp) if plan_mp else None, "bye": bool(plan_mp),
                                     "weeks_left": len(reg_weeks), "best_fa": round(best_fa, 1), "best_fa_id": bar_id, "wire_top": [{"id": a, "ros": round(r, 1)} for r, a in fa[:5]],
                                     "wire": wire, "teams": out}, separators=(",", ":"),
                                    default=lambda x: x.item() if hasattr(x, "item") else str(x)), encoding="utf-8")

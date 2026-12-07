@@ -81,7 +81,9 @@ def naive(players, slots, cap):
     return total
 
 
-def build(proj, t, mp, sp_now, starts, now, roster, rem_caps, pool, abbrev, waiver_rows, week, team_out):
+def build(proj, t, mp, sp_now, starts, now, roster, rem_caps, pool, abbrev, waiver_rows, week, team_out, plan_mp=None):
+    """plan_mp: during a bye week, plan for that later week instead (week = its days, rem_caps = its cap); roster
+    players' games then come from the game projections, and a waiver claim made now clears before it starts."""
     slots = t["slots"]
     days = [sp for sp in week if sp >= sp_now]
     dates = proj.dates
@@ -100,7 +102,7 @@ def build(proj, t, mp, sp_now, starts, now, roster, rem_caps, pool, abbrev, waiv
     for r in [r for r in waiver_rows if not r.get("stash")][:ADD_CANDIDATES]:
         p = pool.get(r["id"]) or {}
         adds.append({"id": r["id"], "name": r["name"], "pro": p.get("pro"), "team": r["team"], "status": r.get("status"),
-                     "elig": p.get("slots") or [], "games": games_of(r["id"], p.get("pro"), skip_today=r.get("status") == "WAIVERS")})
+                     "elig": p.get("slots") or [], "games": games_of(r["id"], p.get("pro"), skip_today=r.get("status") == "WAIVERS" and not plan_mp)})
 
     n_ir = ir_slots()
     out = {}
@@ -117,9 +119,10 @@ def build(proj, t, mp, sp_now, starts, now, roster, rem_caps, pool, abbrev, waiv
             # the live predictor's own numbers for these games (play chance from his history, same fp)
             c = team_out[tid]["cands"]
             mine = c[c.player_id == aid]
+            games = (games_of(aid, pro) if plan_mp else
+                     {int(r.sp): (float(r.p), float(r.mu)) for r in mine.itertuples() if r.sp in days})
             players.append({"id": aid, "name": pl.get("fullName"), "pro": pro, "inj": pl.get("injuryStatus"),
-                            "elig": pl.get("eligibleSlots") or [],
-                            "games": {int(r.sp): (float(r.p), float(r.mu)) for r in mine.itertuples() if r.sp in days}})
+                            "elig": pl.get("eligibleSlots") or [], "games": games})
         pts, games, assign, rows = solve(players, slots, cap)
         base_naive = naive(players, slots, cap)
         start = {(rows.loc[i, "player_id"], rows.loc[i, "sp"]): SLOT_NAME.get(s, str(s)) for i, s in assign.items()}
@@ -204,7 +207,7 @@ def build(proj, t, mp, sp_now, starts, now, roster, rem_caps, pool, abbrev, waiv
         nxt = lambda pl: pl["games"][min(pl["games"])][0]  # noqa: E731
         unsure = [pl for pl in players if pl["games"] and 0.05 < nxt(pl) < 0.95 and ((pl["inj"] in UNSURE + IR_OK) or nxt(pl) < 0.6)]
         unsure.sort(key=lambda pl: -pl["games"][min(pl["games"])][0] * pl["games"][min(pl["games"])][1])
-        for pl in unsure[:3]:
+        for pl in ([] if plan_mp else unsure[:3]):  # a week away nobody's status is known yet
             d = min(pl["games"])
             p_d, fp_d = pl["games"][d]
             sat = [dict(x, games={sp: v for sp, v in x["games"].items() if sp != d}) if x["id"] == pl["id"] else x for x in after]
@@ -222,6 +225,7 @@ def build(proj, t, mp, sp_now, starts, now, roster, rem_caps, pool, abbrev, waiv
                          "why_none": "cap_full" if cap <= 0 else "week_over" if not any(sp in t["pro_games"] for sp in days) else None,
                          "ir_open": max(0, n_ir - ir_used)}
     OUT.write_text(json.dumps({"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "mp": int(mp),
+                               "plan_mp": int(plan_mp) if plan_mp else None,
                                "teams": out}, default=float, separators=(",", ":")), encoding="utf-8")
     summary = ", ".join(f"{v['starts']}/{v['rem_cap']} starts, +{v['plan_pts'] - v['naive_pts']:.0f} vs naive"
                         + (f", pickup +{v['pickup']['gain']:.0f}" if v["pickup"] else "") for v in out.values())

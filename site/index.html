@@ -260,7 +260,7 @@
            x-effect="void weekSel; void season; $nextTick(() => $el.querySelector('.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }))">
         <template x-for="w in weekList" :key="w.mp">
           <a :href="`#/live/${season}/${w.mp}`" role="tab" :aria-selected="w.mp === weekSel" class="week-chip" :class="[w.mp === weekSel && 'active', w.live && 'is-current']">
-            <span x-show="w.live" class="live-dot" :class="w.mp !== weekSel && 'pulse'"></span><span x-text="(w.playoff ? 'P' : 'Wk ') + w.mp"></span><span x-show="w.next" class="text-[12px] opacity-70 ml-0.5">next</span>
+            <span x-show="w.live" class="live-dot" :class="w.mp !== weekSel && 'pulse'"></span><span x-text="(w.playoff ? 'P' : 'Wk ') + w.mp"></span><span x-show="w.bye" class="text-[12px] opacity-70 ml-0.5">bye</span><span x-show="w.next" class="text-[12px] opacity-70 ml-0.5">next</span>
           </a>
         </template>
       </div>
@@ -275,7 +275,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <a x-show="live?.active && !isLiveWeek" :href="`#/live/${live?.season}/${live?.mp}`" class="chip accent font-semibold !text-[12.5px] !py-1"><span class="live-dot pulse"></span>Back to live week</a>
-          <span class="chip !text-[12.5px] !py-1" :class="weekHeader?.note && 'accent'"><span x-text="`${weekHeader?.cap}-game cap` + (weekHeader?.note ? ' · league agreement' : '')"></span>
+          <span class="chip !text-[12.5px] !py-1" :class="weekHeader?.note && 'accent'"><span x-text="weekHeader?.bye ? 'Bye week · nothing counts' : `${weekHeader?.cap}-game cap` + (weekHeader?.note ? ' · league agreement' : '')"></span>
             <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop.prevent="o = !o" @click.outside="o = false" aria-label="About the games cap">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="weekHeader?.note ? `${weekHeader.note} Projections, lineup advice and grades use ${weekHeader.cap}; scores are ESPN's. ${glossary.agreedCap}` : glossary.cap"></span></span></span>
         </div>
       </div>
@@ -351,9 +351,37 @@
         </template>
       </div>
 
-      <!-- next week (preview from the Saturday before) -->
-      <div class="grid md:grid-cols-2 gap-3 md:gap-4" x-show="isNextWeek">
-        <template x-for="m in (isNextWeek ? nextWeek.matchups.slice().sort((x, y) => hasMine(y) - hasMine(x)) : [])" :key="m.matchup_id">
+      <!-- bye week: nothing counts; a just-for-fun scoreboard, then the next real week -->
+      <template x-if="isLiveWeek && live.bye_week">
+        <div class="space-y-3">
+          <div class="card !py-3 text-[14px]" style="border-left: 4px solid var(--s1)">
+            <div class="font-bold text-[15px]" x-text="`Week ${live.mp} is a bye for everyone`"></div>
+            <div class="text-ink2 mt-0.5" x-text="`No wins, no losses, no points-for. Scores below are just for fun. ${nextWeek && !nextWeek.bye ? `Week ${nextWeek.mp} starts ${fmt.date(nextWeek.start)}; its matchups are below, and lineup and stream advice on team pages is already planning for it.` : ''}`"></div>
+          </div>
+          <div class="card">
+            <h3>Bye-week scoreboard</h3>
+            <div class="sub mb-1">Just for fun: points so far and where each roster is headed this week.</div>
+            <template x-for="(s, i) in liveByes" :key="s.team_id">
+              <a class="flex items-center gap-3 py-2 border-t min-w-0" style="border-color: var(--grid)" :href="stTeamLink(s.team_id)">
+                <span class="w-5 text-right text-muted tabular-nums text-[13px] shrink-0" x-text="i + 1"></span>
+                <img class="logo w-9 h-9 shrink-0" :src="logoOf(s.team_id)" :style="`--ring: ${teamColor(s.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(s.team_id)">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5 min-w-0"><span class="font-semibold text-[14.5px] truncate" x-text="s.name"></span><span class="you shrink-0" x-show="isMine(s.team_id)">YOU</span></div>
+                  <div class="text-[12px] text-muted" x-text="`${fmt.n(s.gp_used)} game${s.gp_used === 1 ? '' : 's'} played · proj ${fmt.n(s.proj)}`"></div>
+                </div>
+                <div class="text-[20px] font-extrabold tabular-nums shrink-0" x-text="fmt.n(s.pts)"></div>
+              </a>
+            </template>
+          </div>
+          <div class="label pt-1" x-show="previewGames.length" x-text="`Up next · week ${nextWeek?.mp} preview`"></div>
+        </div>
+      </template>
+      <div class="card text-[14px] text-ink2" x-show="isNextWeek && nextWeek?.bye" x-text="`Week ${nextWeek?.mp} is a bye for everyone: no matchups, and nothing counts (no wins, losses or points-for).`"></div>
+      <div class="card text-[14px] text-ink2" x-show="!isLiveWeek && !isNextWeek && weekHeader?.bye" x-text="`Week ${weekSel} was a bye for everyone: no matchups were played.`"></div>
+
+      <!-- next week (preview from the Saturday before; all week during a bye) -->
+      <div class="grid md:grid-cols-2 gap-3 md:gap-4" x-show="previewGames.length">
+        <template x-for="m in previewGames" :key="m.matchup_id">
           <div class="game !p-4" :class="hasMine(m) && 'mine'">
             <template x-for="s in [m.home, m.away]" :key="s.team_id">
               <div class="flex items-center gap-3 py-1.5">
@@ -378,7 +406,7 @@
           </div>
         </template>
       </div>
-      <div class="text-[12px] text-muted" x-show="isNextWeek">Projected from each roster&rsquo;s per-game projections, the NBA schedule and next week&rsquo;s cap. Rosters can still change before Monday; the live forecast takes over when the week starts.</div>
+      <div class="text-[12px] text-muted" x-show="previewGames.length">Projected from each roster&rsquo;s per-game projections, the NBA schedule and next week&rsquo;s cap. Rosters can still change before Monday; the live forecast takes over when the week starts.</div>
 
       <!-- past week -->
       <div class="grid md:grid-cols-2 gap-3 md:gap-4" x-show="!isLiveWeek && !isNextWeek">
@@ -569,7 +597,7 @@
 
     <!-- ============ WAIVER WIRE ============ -->
     <template x-if="page === 'waivers'">
-    <section class="space-y-4" x-effect="if (!wvTeam && myOwner && myTeamId(meta?.current_season) != null) wvTeam = String(myTeamId(meta.current_season))">
+    <section class="space-y-4" x-effect="if (!wvTeam && myOwner && myTeamId(meta?.current_season) != null) wvTeam = String(myTeamId(meta.current_season)); if (live?.bye_week && !wvByeSet) { wvSort = 'next'; wvByeSet = true }">
       <div class="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Waiver wire
@@ -581,6 +609,7 @@
         </select>
       </div>
       <div class="card text-sm text-ink2" x-show="!waivers">The waiver wire appears while a matchup week is in progress.</div>
+      <div class="card !py-2.5 text-[13px] text-ink2" x-show="waivers && live?.bye_week" x-text="`Week ${live?.mp} is a bye, so games this week don't count. Rankings default to week ${live?.plan_mp}; pick up players for it any time this week.`"></div>
       <div class="text-[12px] text-muted" x-show="waivers && !waivers.sleeper_ok">Sleeper projections are unavailable right now; ranking uses our model only.</div>
 
       <!-- stream or keep: this team's best add/drop this week (full card on the team page) -->
@@ -627,6 +656,7 @@
       </div>
       <!-- today: betting lines only -->
       <div x-show="waivers && wvMode === 'today'" class="space-y-3">
+        <div class="card !py-2.5 text-[13px] text-ink2" x-show="live?.bye_week">Bye week: today's games don't count for anyone, so start/sit doesn't matter.</div>
         <div class="card text-sm text-ink2" x-show="!today || !today.free.length">No lines posted yet for today's games. Sportsbooks post player props about a day ahead; check back closer to tip-off.</div>
 
         <template x-if="today && wvTeam && today.teams[wvTeam]">
@@ -2312,7 +2342,7 @@
         <div class="card" x-data="{ di: 0 }">
           <div class="flex flex-wrap items-start justify-between gap-2 mb-1">
             <div>
-              <h3 class="flex items-center gap-2" x-text="`Best lineup · rest of week ${lineups.mp}`"></h3>
+              <h3 class="flex items-center gap-2" x-text="lineups.plan_mp ? `Best lineup · week ${lineups.plan_mp} (planning ahead)` : `Best lineup · rest of week ${lineups.mp}`"></h3>
               <div class="sub" x-text="`${teamLineup.starts} of ${teamLineup.rem_cap} cap games left · ~${fmt.n(teamLineup.plan_pts, 0)} projected pts` + (teamLineup.plan_pts - teamLineup.naive_pts >= 1 ? ` · +${fmt.n(teamLineup.plan_pts - teamLineup.naive_pts, 0)} vs starting your best every day` : '')"></div>
             </div>
             <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the lineup plan works">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="glossary.lineup"></span></span>
@@ -2389,7 +2419,8 @@
             <div class="min-w-0">
               <h3 class="flex items-center gap-2">Stream or keep?
                 <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the stream verdict works">i</button><span class="pop" x-show="o" x-text="glossary.streamLive"></span></span></h3>
-              <div class="sub" x-text="teamStream.decided ? `You're ${fmt.pct(teamStream.p0, 0)} to win this week: it looks decided, so a stream mostly just costs the player.` : `You're ${fmt.pct(teamStream.p0, 0)} to win this week · a win is worth ${stOdds(teamStream.per_win.playoff)} playoff, ${stOdds(teamStream.per_win.title)} title odds`"></div>
+              <div class="sub" x-text="stHeadTxt(teamStream)"></div>
+              <div class="text-[12px] mt-1" style="color: var(--warn)" x-show="stLive?.bye">Adds during the bye cost nothing this week, but a rival can claim anyone you drop before week <span x-text="stLive?.plan_mp"></span> starts.</div>
             </div>
             <a href="#/history/streaming" class="week-chip shrink-0">League history &rarr;</a>
           </div>
@@ -2547,7 +2578,7 @@
           <div class="card lg:col-span-2" x-show="season === odds?.season">
             <h3 class="flex items-center gap-1.5">Rooting guide
               <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="About the rooting guide">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="glossary.rooting"></span></span></h3>
-            <div class="sub mb-2">Other games this week, by how much they move your odds.</div>
+            <div class="sub mb-2" x-text="`Other games ${stakesWeekTxt}, by how much they move your odds.`"></div>
             <template x-for="g in rootingFor(T.team_id)" :key="g.a + '-' + g.b">
               <div class="flex items-center gap-2.5 py-2 border-t" style="border-color: var(--grid)">
                 <img class="logo w-8 h-8" :src="logoOf(g.root_for)" :style="`--ring: ${teamColor(g.root_for)}`" alt="" @error="$el.src = avatarOf(g.root_for)">
@@ -2561,10 +2592,16 @@
                 </div>
               </div>
             </template>
-            <div class="text-sm text-muted py-2" x-show="!rootingFor(T.team_id).length">No other open games this week move your odds much.</div>
+            <div class="text-sm text-muted py-2" x-show="!rootingFor(T.team_id).length" x-text="`No other open games ${stakesWeekTxt} move your odds much.`"></div>
           </div>
         </div>
 
+        <template x-if="teamBye">
+          <div class="card !py-3 flex items-center gap-3 text-[13.5px]">
+            <span class="chip !py-0.5 shrink-0">BYE</span>
+            <div class="min-w-0 flex-1 text-ink2" x-text="`No matchup in week ${live.mp}; nothing counts. Just for fun: ${fmt.n(teamBye.pts)} pts so far, ${fmt.n(teamBye.proj)} projected.`"></div>
+          </div>
+        </template>
         <a x-show="teamLive" class="game flex items-center gap-3" :href="teamLive ? matchupHref(teamLive.matchup_id, live.mp) : '#'">
           <span class="pill-live shrink-0"><span class="live-dot"></span>THIS WEEK</span>
           <template x-for="s in teamLive ? [teamLive.home, teamLive.away] : []" :key="s.team_id">
@@ -4734,20 +4771,20 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=b29e9fbba5"></script>
+<script src="js/core.js?v=ce67f95dc8"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
-<script src="js/matchups.js?v=2cf6e9220a"></script>
-<script src="js/teams.js?v=7c37f07a70"></script>
+<script src="js/matchups.js?v=8d591de316"></script>
+<script src="js/teams.js?v=a7bb8de332"></script>
 <script src="js/league.js?v=9e0c212d95"></script>
 <script src="js/history.js?v=31b6fc2237"></script>
-<script src="js/odds.js?v=a0c617d49a"></script>
+<script src="js/odds.js?v=4fd4b072b3"></script>
 <script src="js/injuries.js?v=41d2d133dc"></script>
-<script src="js/waivers.js?v=55cd8fbbe8"></script>
+<script src="js/waivers.js?v=5edb42870e"></script>
 <script src="js/trades.js?v=24635f0591"></script>
 <script src="js/draft.js?v=4b0e80ba25"></script>
 <script src="js/swings.js?v=3b12f1ad51"></script>
 <script src="js/explorer.js?v=b0b9ea3b86"></script>
-<script src="js/stream.js?v=9757c58170"></script>
+<script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/power.js?v=764e9865d2"></script>
 <script src="js/app.js?v=e7ddb1ed73"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>

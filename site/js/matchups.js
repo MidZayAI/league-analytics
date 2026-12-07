@@ -14,17 +14,33 @@ window.Matchups = {
   get nextWeek() {
     const n = this.live?.next;
     if (!this.isLiveSeason || !n) return null;
-    return new Date().toLocaleDateString('en-CA') >= n.show_from ? n : null;
+    // during a bye week the next real week is shown all week
+    return this.live.bye_week || new Date().toLocaleDateString('en-CA') >= n.show_from ? n : null;
   },
+  // a week where nobody has an opponent (the live week, or a past one in the season file)
+  isByeWeek(mp) {
+    if (this.isLiveSeason && this.live.mp === mp) return !!this.live.bye_week;
+    const rows = (this.S?.weeks || []).filter((w) => w.mp === mp);
+    return rows.length > 0 && rows.every((w) => w.opp_id == null) && !rows[0].playoff;
+  },
+  // next week's games: on its own chip, or under the bye banner all bye week
+  get previewGames() {
+    const n = this.nextWeek;
+    if (!n || n.bye || !(this.isNextWeek || (this.isLiveWeek && this.live.bye_week))) return [];
+    return n.matchups.slice().sort((x, y) => this.hasMine(y) - this.hasMine(x));
+  },
+  get liveByes() { return this.isLiveWeek ? (this.live.byes || []).slice().sort((x, y) => y.pts - x.pts || y.proj - x.proj) : []; },
   get isNextWeek() { return !!this.nextWeek && this.weekSel === this.nextWeek.mp; },
   get weekList() {
     if (!this.S) return [];
     const played = new Set(this.S.weeks.filter((w) => w.result).map((w) => w.mp));
     if (this.isLiveSeason) played.add(this.live.mp);
     if (this.nextWeek) played.add(this.nextWeek.mp);
+    const upTo = this.isLiveSeason ? this.live.mp : Infinity;  // past bye weeks keep a chip
+    this.S.caps.forEach((c) => { if (c.mp < upTo && !played.has(c.mp) && this.isByeWeek(c.mp)) played.add(c.mp); });
     return this.S.caps.filter((c) => played.has(c.mp))
       .map((c) => ({ mp: c.mp, playoff: c.playoff, live: this.isLiveSeason && c.mp === this.live.mp,
-                     next: !!this.nextWeek && c.mp === this.nextWeek.mp, dates: `${fmt.date(c.start)} – ${fmt.date(c.end)}` }));
+                     next: !!this.nextWeek && c.mp === this.nextWeek.mp, bye: this.isByeWeek(c.mp) || (!!this.nextWeek?.bye && c.mp === this.nextWeek.mp), dates: `${fmt.date(c.start)} – ${fmt.date(c.end)}` }));
   },
   get liveDayLabel() {
     const D = this.live?.days || [];
@@ -66,7 +82,8 @@ window.Matchups = {
   get weekGames() { return this.isLiveWeek || this.isNextWeek ? [] : this.gamesFor(this.weekSel); },
   get weekHeader() {
     const c = this.cap(this.weekSel);
-    return c ? { title: `Week ${c.mp}${c.playoff ? ' · Playoffs' : ''}`, dates: `${fmt.date(c.start)} – ${fmt.date(c.end)}`, cap: c.cap, note: c.cap_note || null, espn: c.espn_cap } : null;
+    const bye = c && (this.isByeWeek(c.mp) || (!!this.nextWeek?.bye && c.mp === this.nextWeek.mp));
+    return c ? { bye, title: `Week ${c.mp}${c.playoff ? ' · Playoffs' : bye ? ' · Bye' : ''}`, dates: `${fmt.date(c.start)} – ${fmt.date(c.end)}`, cap: c.cap, note: c.cap_note || null, espn: c.espn_cap } : null;
   },
   matchupHref(id, mp = this.weekSel) { return `#/matchup/${this.season}/${mp}/${id}`; },
 

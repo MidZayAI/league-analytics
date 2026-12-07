@@ -175,18 +175,25 @@ window.Stream = {
   stNone(T) {
     return T.why_none === 'cap_full' ? 'You’ve used every cap game this week, so an add can’t score for you until next week.'
       : T.why_none === 'week_over' ? 'No games left this week, so there’s nothing to stream.'
-      : 'No add/drop gains 5+ points this week, so there’s nothing worth streaming.';
+      : `No add/drop gains 5+ points ${this.stLive?.bye ? 'in ' : ''}${this.stWk}, so there’s nothing worth streaming.`;
   },
   stOdds(x, d = 1) { if (x == null) return '–'; const t = Math.abs(x * 100).toFixed(d); return (+t === 0 ? '' : x > 0 ? '+' : '−') + t + '%'; },
   stVerdictColor(v) { return v === 'Stream it' || v === 'Free add' ? 'var(--good)' : v === 'Keep him' ? 'var(--bad)' : 'var(--muted)'; },
   stOddsLabel(T) { return T.primary === 'title' ? 'title' : 'playoff'; },
+  // the week the verdicts are for: this week, or the next week with games during a bye
+  get stWk() { return this.stLive?.bye ? `week ${this.stLive.plan_mp}` : 'this week'; },
+  stHeadTxt(T) {
+    const wk = this.stWk, pre = this.stLive?.bye ? `Week ${this.live?.mp} is a bye, so this plans for week ${this.stLive.plan_mp}. ` : '';
+    return pre + (T.decided ? `You're ${fmt.pct(T.p0, 0)} to win ${wk}: it looks decided, so a stream mostly just costs the player.`
+      : `You're ${fmt.pct(T.p0, 0)} to win ${wk} · a win is worth ${this.stOdds(T.per_win.playoff)} playoff, ${this.stOdds(T.per_win.title)} title odds`);
+  },
   // one line on why, in the user's terms
   stWhy(T, p) {
     const k = T.primary, g = p.gain[k];
     const wv = p.add.status === 'WAIVERS' ? ` He's on waivers: he can't play until the claim clears tomorrow, and a team ahead of you in waiver order could take him first.` : '';
     if (p.ir_move) return `${p.drop.name} is out, and you have an open IR slot: move him there and add ${p.add.name} without dropping anyone. +${fmt.n(p.gain_pts, 0)} pts this week (${this.stOdds(g)} ${k} odds); when ${p.drop.name} is back, cut whoever is weakest then.${wv}`;
     const week = T.decided || Math.abs(p.p1 - p.p0) < 0.01
-      ? 'this week is basically decided, so the extra points barely move anything'
+      ? `${this.stWk} is basically decided, so the extra points barely move anything`
       : `+${fmt.n(p.gain_pts, 0)} pts takes you from ${fmt.pct(p.p0, 0)} to ${fmt.pct(p.p1, 0)} to win, worth ${this.stOdds(g)} ${k} odds`;
     const later = p.loss_pw <= 0
       ? `${p.add.name} also projects to count as much or more the rest of the way, so there's no long-run cost`

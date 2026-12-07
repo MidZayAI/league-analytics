@@ -2,7 +2,7 @@
    quality what matters), for the games left this week and next week, in league scoring. */
 
 window.Waivers = {
-  waivers: null, today: null, wvSort: 'fpg', wvPos: 'All', wvTeam: '', wvOpen: null, wvMode: 'week',
+  waivers: null, today: null, wvSort: 'fpg', wvPos: 'All', wvTeam: '', wvOpen: null, wvMode: 'week', wvByeSet: false,
 
   async loadWaivers() {
     const get = (f) => fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
@@ -47,7 +47,9 @@ window.Waivers = {
   },
   wvWeekLabel(w) {
     const x = this.waivers?.weeks?.[w];
-    return x ? `${w === 'this' ? 'Rest of week' : 'Week'} ${x.mp}` : '';
+    if (!x) return '';
+    if (w === 'this' && this.live?.bye_week && x.mp === this.live.mp) return `Week ${x.mp} · bye`;
+    return `${w === 'this' ? 'Rest of week' : 'Week'} ${x.mp}`;
   },
   wvInj(r) {
     const t = String(r.inj || r.sleeper_inj || '').toUpperCase().replace(/[- ]/g, '_');
