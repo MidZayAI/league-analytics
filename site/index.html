@@ -275,6 +275,14 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <a x-show="live?.active && !isLiveWeek" :href="`#/live/${live?.season}/${live?.mp}`" class="chip accent font-semibold !text-[12.5px] !py-1"><span class="live-dot pulse"></span>Back to live week</a>
+          <span class="chip !text-[12.5px] !py-1" x-show="!isNextWeek && history?.luck_scale?.length"><span>Luck in wins</span>
+            <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop.prevent="o = !o" @click.outside="o = false" aria-label="How luck converts to wins">i</button><span class="pop" style="position: fixed; top: 110px; left: 50%; width: min(320px, 90vw)" x-show="o" @click.stop>
+              <span class="block mb-1.5" x-text="glossary.playerluck"></span>
+              <span class="block font-bold mb-1">What a player-luck week is worth</span>
+              <span class="grid grid-cols-3 gap-x-2 text-[12px]"><span class="text-muted">Percentile</span><span class="text-muted text-right">Luck pts</span><span class="text-muted text-right">Wins</span>
+                <template x-for="b in history?.luck_scale || []" :key="b.band"><span class="contents"><span x-text="b.band"></span><span class="text-right" x-text="fmt.signed(b.pts, 0)"></span><span class="text-right font-bold" x-text="`${fmt.signed(b.w, 2)} W`"></span></span></template></span>
+              <span class="block mt-1.5 text-muted text-[12px]" x-text="glossary.matchupluck"></span>
+            </span></span></span>
           <span class="chip !text-[12.5px] !py-1" :class="weekHeader?.note && 'accent'"><span x-text="weekHeader?.bye ? 'Bye week · nothing counts' : `${weekHeader?.cap}-game cap` + (weekHeader?.note ? ' · league agreement' : '')"></span>
             <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop.prevent="o = !o" @click.outside="o = false" aria-label="About the games cap">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="weekHeader?.note ? `${weekHeader.note} Projections, lineup advice and grades use ${weekHeader.cap}; scores are ESPN's. ${glossary.agreedCap}` : glossary.cap"></span></span></span>
         </div>
@@ -304,7 +312,7 @@
                   <img class="logo w-11 h-11" :src="logoOf(s.team_id)" :style="`--ring: ${teamColor(s.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(s.team_id)">
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5 min-w-0"><span class="font-bold text-[15.5px] truncate" :class="s.pts < (s === m.home ? m.away : m.home).pts && 'text-ink2'" x-text="s.name"></span><span class="you shrink-0" x-show="isMine(s.team_id)">YOU</span></div>
-                    <div class="text-[12px] text-muted"><span x-text="`${fmt.n(s.gp_used)}/${s.cap} games · proj ${fmt.n(s.proj)}`"></span><span class="inline-flex items-center rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" style="background: rgba(239,68,68,.15); color: #f87171" x-show="s.over_cap > 0" title="Used more games than the agreed cap. The score is ESPN's, unchanged." x-text="`Over the cap +${s.over_cap}`"></span><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" x-show="luckVerdict(s.expected_so_far?.pct?.luck)" :style="luckVerdict(s.expected_so_far?.pct?.luck) ? `background: ${luckVerdict(s.expected_so_far.pct.luck).bg}; color: ${luckVerdict(s.expected_so_far.pct.luck).color}` : ''" :title="'Player luck percentile: injuries/rest plus players vs their projections. Schedule not included.'" x-text="luckVerdict(s.expected_so_far?.pct?.luck) ? `Player luck · ${luckVerdict(s.expected_so_far.pct.luck).word} ${luckVerdict(s.expected_so_far.pct.luck).n}` : ''"></span></div>
+                    <div class="text-[12px] text-muted"><span x-text="`${fmt.n(s.gp_used)}/${s.cap} games · proj ${fmt.n(s.proj)}`"></span><span class="inline-flex items-center rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" style="background: rgba(239,68,68,.15); color: #f87171" x-show="s.over_cap > 0" title="Used more games than the agreed cap. The score is ESPN's, unchanged." x-text="`Over the cap +${s.over_cap}`"></span><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" x-show="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)" :style="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.style" :title="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.title" x-text="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.txt"></span></div>
                   </div>
                   <div class="score-live" :class="s.pts < (s === m.home ? m.away : m.home).pts && 'text-ink2'" x-text="fmt.n(s.pts)"></div>
                 </div>
@@ -319,7 +327,7 @@
                   <div class="min-w-0">
                     <div class="flex items-center gap-1.5 min-w-0" :class="i === 1 && 'justify-end'"><span class="font-bold text-[17px] truncate" x-text="s.name"></span><span class="you shrink-0" x-show="isMine(s.team_id)">YOU</span></div>
                     <div class="score-xl my-1" :class="s.pts < (i ? m.home : m.away).pts && 'text-ink2'" x-text="fmt.n(s.pts)"></div>
-                    <div class="text-[12.5px] text-muted"><span x-text="`${fmt.n(s.gp_used)}/${s.cap} games · proj ${fmt.n(s.proj)}`"></span><span class="inline-flex items-center rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" style="background: rgba(239,68,68,.15); color: #f87171" x-show="s.over_cap > 0" title="Used more games than the agreed cap. The score is ESPN's, unchanged." x-text="`Over the cap +${s.over_cap}`"></span><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" x-show="luckVerdict(s.expected_so_far?.pct?.luck)" :style="luckVerdict(s.expected_so_far?.pct?.luck) ? `background: ${luckVerdict(s.expected_so_far.pct.luck).bg}; color: ${luckVerdict(s.expected_so_far.pct.luck).color}` : ''" :title="'Player luck percentile: injuries/rest plus players vs their projections. Schedule not included.'" x-text="luckVerdict(s.expected_so_far?.pct?.luck) ? `Player luck · ${luckVerdict(s.expected_so_far.pct.luck).word} ${luckVerdict(s.expected_so_far.pct.luck).n}` : ''"></span></div>
+                    <div class="text-[12.5px] text-muted"><span x-text="`${fmt.n(s.gp_used)}/${s.cap} games · proj ${fmt.n(s.proj)}`"></span><span class="inline-flex items-center rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" style="background: rgba(239,68,68,.15); color: #f87171" x-show="s.over_cap > 0" title="Used more games than the agreed cap. The score is ESPN's, unchanged." x-text="`Over the cap +${s.over_cap}`"></span><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" x-show="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)" :style="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.style" :title="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.title" x-text="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.txt"></span></div>
                   </div>
                 </div>
               </template>
@@ -421,11 +429,9 @@
                     <span class="text-[12px] font-extrabold up shrink-0" x-show="s.result === 'W'">W</span></div>
                   <div class="text-[12px] text-muted" x-show="s.e4 != null" x-text="`${fmt.n(s.e4)} at season-average play`"></div>
                   <div class="flex flex-wrap gap-1 mt-1">
-                    <span class="rounded-md px-1.5 py-[1px] text-[11.5px] font-bold" x-show="luckVerdict(s.pct?.luck)" title="Player luck percentile: injuries/rest plus players vs their projections. Schedule not included."
-                          :style="luckVerdict(s.pct?.luck) ? `background: ${luckVerdict(s.pct.luck).bg}; color: ${luckVerdict(s.pct.luck).color}; white-space: nowrap` : ''"
-                          x-text="luckVerdict(s.pct?.luck) ? `Player luck · ${luckVerdict(s.pct.luck).word} ${luckVerdict(s.pct.luck).n}` : ''"></span>
-                    <span class="rounded-md px-1.5 py-[1px] text-[11.5px] font-bold" x-show="matchupLuck(s)" :title="glossary.matchupluck"
-                          :style="matchupLuck(s) ? `background: ${matchupLuck(s).bg}; color: ${matchupLuck(s).color}; white-space: nowrap` : ''"
+                    <span class="rounded-md px-1.5 py-[1px] text-[11.5px] font-bold" x-show="luckChip(s.luck_w, s.pct?.luck)" :style="luckChip(s.luck_w, s.pct?.luck)?.style" :title="luckChip(s.luck_w, s.pct?.luck)?.title" x-text="luckChip(s.luck_w, s.pct?.luck)?.txt"></span>
+                    <span class="rounded-md px-1.5 py-[1px] text-[11.5px] font-bold" x-show="matchupLuck(s)" :title="matchupLuck(s)?.title"
+                          :style="matchupLuck(s)?.style"
                           x-text="matchupLuck(s) ? `Matchup luck ${fmt.signed(matchupLuck(s).val, 1)} W` : ''"></span>
                   </div>
                 </div>
@@ -971,7 +977,7 @@
                 <div class="score-xl" :class="s.pts < (i ? h2hLive?.home : h2hLive?.away)?.pts && 'text-ink2'" x-text="fmt.n(s.pts)"></div>
                 <div class="text-[12.5px] text-muted">proj <b class="text-ink" x-text="fmt.n(s.proj)"></b> <span x-text="`(${fmt.n(s.p10)}–${fmt.n(s.p90)})`"></span></div>
                 <div class="text-[12.5px] text-muted"><b class="text-ink" x-text="`${fmt.n(s.gp_used)}/${s.cap}`"></b> games · <b class="text-ink" x-text="s.rem_cap"></b> left<span class="inline-flex items-center rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" style="background: rgba(239,68,68,.15); color: #f87171" x-show="s.over_cap > 0" title="Used more games than the agreed cap. The score is ESPN's, unchanged." x-text="`Over the cap +${s.over_cap}`"></span></div>
-                <div><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold" x-show="luckVerdict(s.expected_so_far?.pct?.luck)" :style="luckVerdict(s.expected_so_far?.pct?.luck) ? `background: ${luckVerdict(s.expected_so_far.pct.luck).bg}; color: ${luckVerdict(s.expected_so_far.pct.luck).color}` : ''" :title="'Player luck percentile: injuries/rest plus players vs their projections. Schedule not included.'" x-text="luckVerdict(s.expected_so_far?.pct?.luck) ? `Player luck · ${luckVerdict(s.expected_so_far.pct.luck).word} ${luckVerdict(s.expected_so_far.pct.luck).n}` : ''"></span></div>
+                <div><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold" x-show="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)" :style="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.style" :title="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.title" x-text="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.txt"></span></div>
               </div>
             </template>
             <div class="order-2 flex flex-col items-center pt-16 text-muted font-bold text-[13px]">vs</div>
@@ -1027,10 +1033,10 @@
                   <div class="text-[12px] text-muted" x-text="`${bd.days_done} days done · ` + sfSource(bd)"></div>
                   <div class="text-[12px] text-muted" x-show="bd.open_games" x-text="`${bd.open_games} cap game${bd.open_games > 1 ? 's' : ''} still open`"></div>
                 </div>
-                <template x-if="luckVerdict(bd.pct?.luck)">
-                  <div class="shrink-0 rounded-xl px-3 py-2 text-center min-w-[92px]" :style="`background: ${luckVerdict(bd.pct.luck).bg}`">
-                    <div class="text-[30px] font-extrabold leading-none" :style="`color: ${luckVerdict(bd.pct.luck).color}`" x-text="luckVerdict(bd.pct.luck).n"></div>
-                    <div class="text-[12px] font-bold mt-0.5" :style="`color: ${luckVerdict(bd.pct.luck).color}`" x-text="luckVerdict(bd.pct.luck).word"></div>
+                <template x-if="bd.luck_w != null">
+                  <div class="shrink-0 rounded-xl px-3 py-2 text-center min-w-[92px]" :style="`background: ${luckTone(bd.luck_w).bg}`" :title="luckChip(bd.luck_w, bd.pct?.luck)?.title">
+                    <div class="text-[30px] font-extrabold leading-none whitespace-nowrap" :style="`color: ${luckTone(bd.luck_w).color}`" x-text="`${fmt.signed(bd.luck_w, 1)} W`"></div>
+                    <div class="text-[12px] font-bold mt-0.5" :style="`color: ${luckTone(bd.luck_w).color}`" x-text="bd.weeks > 1 ? (luckVerdict(bd.pct?.luck)?.word || '') : luckTone(bd.luck_w).word"></div>
                     <div class="text-[11px] text-muted">player luck</div>
                   </div>
                 </template>
@@ -1284,7 +1290,7 @@
                 <div class="stat" x-show="pregameP(season, s.mp, s.team_id) != null">pregame <b x-text="fmt.pct(pregameP(season, s.mp, s.team_id), 0)"></b></div>
                 <div class="stat" x-show="s.e4 != null">at season level <b x-text="fmt.n(s.e4)"></b></div>
                 <div class="stat"><b x-text="`${fmt.n(s.gp)}/${s.cap}`"></b> games · coaching <b x-text="fmt.pct(s.efficiency, 0)"></b><span class="inline-flex items-center rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" style="background: rgba(239,68,68,.15); color: #f87171" x-show="(s.gp - s.cap) > 0" title="Used more games than the agreed cap. The score is ESPN's, unchanged." x-text="`Over the cap +${(s.gp - s.cap)}`"></span></div>
-                <div><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold" x-show="luckVerdict(s.pct?.luck)" :style="luckVerdict(s.pct?.luck) ? `background: ${luckVerdict(s.pct.luck).bg}; color: ${luckVerdict(s.pct.luck).color}` : ''" :title="'Player luck percentile: injuries/rest plus players vs their projections. Schedule not included.'" x-text="luckVerdict(s.pct?.luck) ? `Player luck · ${luckVerdict(s.pct.luck).word} ${luckVerdict(s.pct.luck).n}` : ''"></span></div>
+                <div><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold" x-show="luckChip(s.luck_w, s.pct?.luck)" :style="luckChip(s.luck_w, s.pct?.luck)?.style" :title="luckChip(s.luck_w, s.pct?.luck)?.title" x-text="luckChip(s.luck_w, s.pct?.luck)?.txt"></span></div>
               </div>
             </template>
           </div>
@@ -1328,10 +1334,10 @@
                     <div class="text-[12px] text-muted" x-text="sfSource(bd)"></div>
                     <div class="text-[12px] text-muted" x-show="bd.open_games" x-text="`${bd.open_games} cap game${bd.open_games > 1 ? 's' : ''} still open`"></div>
                   </div>
-                  <template x-if="luckVerdict(bd.pct?.luck)">
-                    <div class="shrink-0 rounded-xl px-3 py-2 text-center min-w-[92px]" :style="`background: ${luckVerdict(bd.pct.luck).bg}`">
-                      <div class="text-[30px] font-extrabold leading-none" :style="`color: ${luckVerdict(bd.pct.luck).color}`" x-text="luckVerdict(bd.pct.luck).n"></div>
-                      <div class="text-[12px] font-bold mt-0.5" :style="`color: ${luckVerdict(bd.pct.luck).color}`" x-text="luckVerdict(bd.pct.luck).word"></div>
+                  <template x-if="bd.luck_w != null">
+                    <div class="shrink-0 rounded-xl px-3 py-2 text-center min-w-[92px]" :style="`background: ${luckTone(bd.luck_w).bg}`" :title="luckChip(bd.luck_w, bd.pct?.luck)?.title">
+                      <div class="text-[30px] font-extrabold leading-none whitespace-nowrap" :style="`color: ${luckTone(bd.luck_w).color}`" x-text="`${fmt.signed(bd.luck_w, 1)} W`"></div>
+                      <div class="text-[12px] font-bold mt-0.5" :style="`color: ${luckTone(bd.luck_w).color}`" x-text="bd.weeks > 1 ? (luckVerdict(bd.pct?.luck)?.word || '') : luckTone(bd.luck_w).word"></div>
                       <div class="text-[11px] text-muted">player luck</div>
                     </div>
                   </template>
@@ -2644,10 +2650,10 @@
                   <div class="text-[12px] text-muted" x-text="`${bd.weeks} weeks · ` + sfSource(bd, 'season')"></div>
                   <div class="text-[12px] text-muted" x-show="bd.open_games" x-text="`${bd.open_games} cap game${bd.open_games > 1 ? 's' : ''} still open`"></div>
                 </div>
-                <template x-if="luckVerdict(bd.pct?.luck)">
-                  <div class="shrink-0 rounded-xl px-3 py-2 text-center min-w-[92px]" :style="`background: ${luckVerdict(bd.pct.luck).bg}`">
-                    <div class="text-[30px] font-extrabold leading-none" :style="`color: ${luckVerdict(bd.pct.luck).color}`" x-text="luckVerdict(bd.pct.luck).n"></div>
-                    <div class="text-[12px] font-bold mt-0.5" :style="`color: ${luckVerdict(bd.pct.luck).color}`" x-text="luckVerdict(bd.pct.luck).word"></div>
+                <template x-if="bd.luck_w != null">
+                  <div class="shrink-0 rounded-xl px-3 py-2 text-center min-w-[92px]" :style="`background: ${luckTone(bd.luck_w).bg}`" :title="luckChip(bd.luck_w, bd.pct?.luck)?.title">
+                    <div class="text-[30px] font-extrabold leading-none whitespace-nowrap" :style="`color: ${luckTone(bd.luck_w).color}`" x-text="`${fmt.signed(bd.luck_w, 1)} W`"></div>
+                    <div class="text-[12px] font-bold mt-0.5" :style="`color: ${luckTone(bd.luck_w).color}`" x-text="bd.weeks > 1 ? (luckVerdict(bd.pct?.luck)?.word || '') : luckTone(bd.luck_w).word"></div>
                     <div class="text-[11px] text-muted">player luck</div>
                   </div>
                 </template>
@@ -4546,9 +4552,7 @@
                                 <span class="w-24 text-muted" x-text="rkRound(x, k, r.report.playoffs)"></span>
                                 <span class="font-extrabold w-5" :class="x.result === 'W' ? 'up' : 'down'" x-text="x.result"></span>
                                 <span class="flex-1 min-w-[150px]" x-text="`${fmt.n(x.pts)}–${fmt.n(x.opp_pts)} vs ${x.opp || ''} (${fmt.signed((x.pts || 0) - (x.opp_pts || 0), 0)})`"></span>
-                                <span class="rounded-md px-1.5 py-[1px] text-[12px] font-bold" x-show="luckVerdict(x.luck)"
-                                      :style="luckVerdict(x.luck) ? `background: ${luckVerdict(x.luck).bg}; color: ${luckVerdict(x.luck).color}` : ''"
-                                      x-text="luckVerdict(x.luck) ? `Player luck · ${luckVerdict(x.luck).word} ${luckVerdict(x.luck).n}` : ''"></span>
+                                <span class="rounded-md px-1.5 py-[1px] text-[12px] font-bold" x-show="luckChip(x.luck_w, x.luck)" :style="luckChip(x.luck_w, x.luck)?.style" :title="luckChip(x.luck_w, x.luck)?.title" x-text="luckChip(x.luck_w, x.luck)?.txt"></span>
                                 <span class="text-[12px] text-muted" x-text="`decisions ${fmt.signed(x.decisions, 0)}`"></span>
                               </div>
                             </template>
@@ -4779,9 +4783,9 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=74c79caf97"></script>
+<script src="js/core.js?v=ec47932a10"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
-<script src="js/matchups.js?v=b4a72d7fea"></script>
+<script src="js/matchups.js?v=57a0aed9bf"></script>
 <script src="js/teams.js?v=a7bb8de332"></script>
 <script src="js/league.js?v=9e0c212d95"></script>
 <script src="js/history.js?v=31b6fc2237"></script>

@@ -346,6 +346,28 @@ def step_percentiles(w, hist):
     return {k: percentile(hist[k], v) for k, v in step_values(w).items()}
 
 
+def luck_mean_pg(hist):
+    """Average per-game player luck (who played + vs projection) on record: the 'average week' baseline."""
+    v = hist.get("luck") or []
+    return float(sum(v) / len(v)) if v else 0.0
+
+
+def allplay(x, others, sds=None):
+    """Share of the other teams this score beats (ties half). With sds: smoothed, P(x beats o) = Phi((x - o) / sd)."""
+    if not others:
+        return None
+    from math import erf, sqrt
+    if sds is None:
+        return sum(1.0 if x > o else 0.5 if x == o else 0.0 for o in others) / len(others)
+    return sum(0.5 * (1 + erf((x - o) / max(sd, 1.0) / sqrt(2))) for o, sd in zip(others, sds)) / len(others)
+
+
+def player_luck_w(pts, luck_pts, others, sds=None):
+    """Wins added by player luck: the all-play share with the luck points minus without them."""
+    a, b = allplay(pts, others, sds), allplay(pts - luck_pts, others, sds)
+    return None if a is None else round(a - b, 3)
+
+
 def percentile(sorted_vals, v):
     if not sorted_vals or v is None or v != v:
         return None

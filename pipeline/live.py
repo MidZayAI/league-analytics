@@ -521,6 +521,20 @@ def main():
                          "proj_margin": a["proj"] - b["proj"], "margin_hist": histogram(fa - fb)})
         snap[str(m["id"])] = {str(a["team_id"]): round(pa, 4), str(b["team_id"]): round(1 - pa, 4)}
 
+    # player luck in wins so far: all-play share of the projected final with vs without the luck points,
+    # smoothed by each pair's final-score spread (the week isn't over), centered on the average week
+    mu_luck = expected.luck_mean_pg(step_hist)
+    every = [x for m_ in matchups for x in (m_["home"], m_["away"])] + byes
+    sd_of = lambda x: max((x.get("p90", x["proj"]) - x.get("p10", x["proj"])) / 2.563, 1.0)
+    for x in every:
+        e_ = x.get("expected_so_far") or {}
+        if not e_.get("games_used"):
+            continue
+        rest = [y for y in every if y is not x]
+        lp = float(e_.get("availability", 0)) + float(e_.get("perf2", 0)) - mu_luck * float(e_["games_used"])
+        e_["luck_w"] = expected.player_luck_w(float(x["proj"]), lp, [float(y["proj"]) for y in rest],
+                                              [(sd_of(x) ** 2 + sd_of(y) ** 2) ** 0.5 for y in rest])
+
     # keep one point per SNAP_MIN_GAP window; a rerun inside the window replaces the latest point
     point = {"ts": now, "sp": sp_now, "mp": int(mp), "probs": snap}
     anchor = snaps[-1].get("anchor", snaps[-1]["ts"]) if snaps else None

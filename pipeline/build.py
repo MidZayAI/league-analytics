@@ -168,6 +168,7 @@ def _num(v):
     return None if v is None or (isinstance(v, float) and math.isnan(v)) else v
 
 
+MU, LUCK_SCALE = 0.0, []  # average per-game player luck; percentile -> wins table (set by add_breakdown_percentiles)
 RANK_FIELDS = ("availability", "pickups", "lineup2", "unused", "perf2", "unused_games", "gp")
 
 
@@ -646,7 +647,7 @@ def add_reports(built, seasons):
                 pct = pw.get("pct") if isinstance(pw.get("pct"), dict) else {}
                 run.append({"mp": int(pw["mp"]), "tier": pw.get("tier"), "opp_id": _num(pw.get("opp_id")),
                             "opp": names.get(pw.get("opp_id")), "pts": _num(pw.get("pts")), "opp_pts": _num(pw.get("opp_pts")),
-                            "result": pw.get("result"), "luck": pct.get("luck"),
+                            "result": pw.get("result"), "luck": pct.get("luck"), "luck_w": _num(pw.get("luck_w")),
                             "decisions": round(float((pw.get("pickups") or 0) + (pw.get("lineup2") or 0) + (pw.get("unused") or 0)), 1),
                             "talent": round(float(pw["talent"]), 1) if _ok(pw.get("talent")) else None,
                             "opp_talent": round(float(opp.talent.iloc[0]), 1) if len(opp) and _ok(opp.talent.iloc[0]) else None})
@@ -793,6 +794,9 @@ def add_breakdown_percentiles(built):
         reg = w[~w.playoff & w.result.notna() & w.pickups.notna()]
         weeks += reg[list(RANK_FIELDS)].to_dict("records")
     H = expected.step_history(weeks)
+    global MU, LUCK_SCALE
+    MU = expected.luck_mean_pg(H)
+    scale_rows = []
 
     seasons_rows = []
     for s, b in built.items():
@@ -803,9 +807,32 @@ def add_breakdown_percentiles(built):
         w["pct"] = [(expected.step_percentiles(r, H) if all(_ok(r.get(k)) for k in RANK_FIELDS) and r["gp"] > 0
                      and r.get("counts", True) is not False else None)
                     for r in w.to_dict("records")]
+        # player luck in wins: all-play share with vs without the luck points (centered on the average week)
+        lw = []
+        for r in w.to_dict("records"):
+            ok = r.get("result") is not None and r.get("result") == r.get("result") and _ok(r.get("availability")) and _ok(r.get("perf2")) and _ok(r.get("pts"))
+            if not ok or not r.get("gp"):
+                lw.append(None)
+                continue
+            others = [float(o) for o in w[(w.mp == r["mp"]) & (w.team_id != r["team_id"]) & w.result.notna()].pts if _ok(o)]
+            lp = float(r["availability"]) + float(r["perf2"]) - MU * float(r["gp"])
+            lw.append(expected.player_luck_w(float(r["pts"]), lp, others))
+        w["luck_w"] = lw
         reg = w[~w.playoff & w.result.notna() & w.pickups.notna()]
         for tid, g in reg.groupby("team_id"):
             seasons_rows.append((s, tid, g))
+        for r in reg.to_dict("records"):
+            p_ = (r.get("pct") or {}).get("luck") if isinstance(r.get("pct"), dict) else None
+            if p_ is not None and r.get("luck_w") is not None:
+                scale_rows.append((p_, float(r["availability"]) + float(r["perf2"]) - MU * float(r["gp"]), r["luck_w"]))
+    bands = [(0, .05, "Bottom 5%"), (.05, .15, "5–15th"), (.15, .4, "15–40th"), (.4, .6, "40–60th"),
+             (.6, .85, "60–85th"), (.85, .95, "85–95th"), (.95, 1.01, "Top 5%")]
+    LUCK_SCALE = []
+    for lo, hi, lab in bands:
+        b_ = [x for x in scale_rows if lo <= x[0] < hi]
+        if b_:
+            LUCK_SCALE.append({"band": lab, "n": len(b_), "pts": round(sum(x[1] for x in b_) / len(b_)),
+                               "w": round(sum(x[2] for x in b_) / len(b_), 2)})
     # season roll-up and its percentile vs every team-season
     tot = [{k: float(g[k].sum()) for k in RANK_FIELDS} for _, _, g in seasons_rows]
     HS = expected.step_history(tot)
@@ -845,6 +872,7 @@ def add_breakdown_percentiles(built):
             "players": sorted([{**p, "pts": round(p["pts"], 1), "proj": round(p["proj"], 1), "bench_pts": round(p["bench_pts"], 1)}
                                for p in perf.values()], key=lambda p: -p["pts"]),
             "pct": expected.step_percentiles(t, HS),
+            "luck_w": round(float(pd.to_numeric(g["luck_w"], errors="coerce").fillna(0).sum()), 2),
         }
     for s, b in built.items():
         rows = b[2]
@@ -875,7 +903,7 @@ def main():
                  "e0", "e1", "e2", "e3", "e4", "opp_e4", "availability", "moves", "lineup", "breakouts", "hot_cold", "actual",
                  "x_result", "flipped", "hot", "cold",
                  "missed", "added", "dropped", "benched", "players", "pct", "lined_games", "games_used",
-                 "e0x", "pickups", "lineup2", "unused", "unused_games", "perf2", "repl", "talent"]
+                 "e0x", "pickups", "lineup2", "unused", "unused_games", "perf2", "repl", "talent", "luck_w"]
     team_cols = ["team_id", "owner_id", "name", "abbrev", "logo", "seed", "rank_final", "w", "l", "t", "pf", "pa",
                  "exp_w", "luck", "allplay_pct", "pa_vs_avg", "bad_beats", "lucky_wins", "efficiency",
                  "bench_lost", "coaching_losses", "over_cap_weeks", "cap_deficit", "opp_cap_deficit",
@@ -943,6 +971,7 @@ def main():
         "elo": _safe(franchises.elo, weekly_all, _pregame_probs()),
         "team_stats": stat_rows,
         "pools": _pools(stat_rows),
+        "luck_scale": LUCK_SCALE,
     })
 
     cur = built.get(CURRENT, built[max(built)])[0]

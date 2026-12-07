@@ -8,7 +8,7 @@ const GLOSSARY = {
   agreedCap: 'When ESPN\'s cap can\'t be changed, the league can agree on a lower one for a week; the site then projects and grades with the agreed cap and tags any team that goes over it.',
   start: 'How often this game makes the lineup in the simulations, given the remaining cap and better options that day.',
   upset: 'Upset: the winner had under a 35% chance before the week started.',
-  playerluck: 'Player luck: injuries/rest (who played vs expected) plus how the players who did play scored vs their projections, ranked against every week since 2022 (50 = average). The schedule is not included.',
+  playerluck: 'Player luck, in wins: points gained or lost to injuries/rest and to players beating or missing their projections (vs an average week), turned into how many more or fewer teams that score beats. +0.4 W ≈ your luck moved you past about 3 of the 7 other teams. Schedule not included; that’s matchup luck.',
   matchupluck: 'Matchup luck: your result (win = 1, loss = 0) minus the share of the league your score would have beaten that week. +0.9 W = won with a score most teams beat; −0.9 W = lost with a score that beat almost everyone.',
   badbeat: 'Bad beat: lost while scoring in the top half of the league that week.',
   flipped: 'Hot/cold flip: with every player at his season average, the other team would have won.',

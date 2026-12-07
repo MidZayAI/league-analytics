@@ -169,12 +169,27 @@ window.Matchups = {
     const c = p < 0.4 ? '--bad' : p > 0.6 ? '--good' : '--ink2';
     return { n, word, color: `var(${c})`, bg: `color-mix(in srgb, var(${c}) ${p < 0.15 || p > 0.85 ? 26 : p < 0.4 || p > 0.6 ? 16 : 8}%, var(--wash))` };
   },
+  // luck chips, both in wins: color from the size (|W| >= 0.25 counts as lucky/unlucky)
+  luckTone(v) {
+    const c = v >= 0.25 ? '--good' : v <= -0.25 ? '--bad' : '--ink2';
+    const word = v >= 0.4 ? 'Very lucky' : v >= 0.25 ? 'Lucky' : v <= -0.4 ? 'Very unlucky' : v <= -0.25 ? 'Unlucky' : 'About even';
+    return { word, color: `var(${c})`, bg: `color-mix(in srgb, var(${c}) ${Math.abs(v) >= 0.25 ? 18 : 8}%, var(--wash))` };
+  },
+  // player luck in wins (w = luck_w), with the percentile and its word kept for the hover text
+  luckChip(w, p, live = false) {
+    if (w == null) return null;
+    const lv = this.luckVerdict(p), t = this.luckTone(w);
+    const why = lv ? `${lv.word}: luckier than ${lv.n}% of weeks since 2022. ` : '';
+    return { val: w, txt: `Player luck ${fmt.signed(w, 1)} W`, color: t.color, bg: t.bg, style: `background: ${t.bg}; color: ${t.color}; white-space: nowrap`,
+      title: `${why}Wins gained or lost to injuries/rest and players beating or missing projections: how many more (or fewer) teams your ${live ? 'projected ' : ''}score beats with that luck vs an average week. Schedule not included.` };
+  },
   // matchup luck: the result vs the share of the league this score would have beaten (all-play)
   matchupLuck(w) {
     if (!w || !w.result || w.allplay_w == null) return null;
     const val = (w.result === 'W' ? 1 : w.result === 'T' ? 0.5 : 0) - w.allplay_w;
-    const c = val > 0.4 ? '--good' : val < -0.4 ? '--bad' : '--ink2';
-    return { val, color: `var(${c})`, bg: `color-mix(in srgb, var(${c}) ${Math.abs(val) > 0.4 ? 18 : 8}%, var(--wash))` };
+    const t = this.luckTone(val);
+    const tot = w.luck_w != null ? ` Total luck this week (player + matchup): ${fmt.signed(val + w.luck_w, 1)} W.` : '';
+    return { val, ...t, style: `background: ${t.bg}; color: ${t.color}; white-space: nowrap`, title: this.glossary.matchupluck + tot };
   },
   sfPctText(st, unit = 'weeks') {
     if (st.pct == null) return '';
