@@ -71,6 +71,46 @@
   .share-sheet { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
   .share-sheet .card { width: min(440px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
   .share-prev { display: block; margin: 0 auto; max-height: 52vh; max-width: 100%; border-radius: 10px; border: 1px solid var(--border); }
+
+  .rb-grid { display: grid; gap: 14px; }
+  @media (min-width: 900px) { .rb-grid { grid-template-columns: 1.05fr 1fr 1fr; } }
+  .rb-col { display: flex; flex-direction: column; justify-content: space-around; gap: 10px; }
+  .rb-box { border: 1px solid var(--border); border-radius: 14px; padding: 8px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
+  .rb-box.champ { border-color: color-mix(in srgb, var(--s4) 60%, transparent); background: color-mix(in srgb, var(--s4) 9%, var(--surface)); }
+  .rb-lbl { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 0 4px; }
+  .rb-slot { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 10px; background: var(--wash); border-left: 4px solid var(--tc, var(--border)); min-width: 0; }
+  .rb-slot.tbd { border-left-style: dashed; border-left-color: var(--axis); background: transparent; }
+  .rb-seed { font-size: 11px; font-weight: 800; color: var(--muted); width: 14px; text-align: center; flex-shrink: 0; }
+  .sf-rb { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .sf-rb .rb-box { border-radius: 22px; padding: 16px; gap: 10px; background: var(--surface); border: none; }
+  .sf-rb .rb-box.champ { background: color-mix(in srgb, var(--s4) 14%, var(--surface)); box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--s4) 55%, transparent); }
+  .sf-rb .rb-lbl { font-size: 20px; padding: 0 6px; }
+  .sf-rb .rb-slot { gap: 16px; padding: 12px 16px; border-radius: 16px; border-left-width: 8px; }
+  .sf-rb .rb-seed { font-size: 24px; width: 30px; }
+
+  .sfb { flex: 1; display: flex; flex-direction: column; gap: 22px; min-height: 0; }
+  .sfb { justify-content: space-between; }
+  .sfb-story .sfb-row { padding: 18px 18px 18px 12px; }
+  .sfb-story .sfb-row .sf-logo { width: 66px !important; height: 66px !important; }
+  .sfb-story .sfb-vs { padding: 26px 22px; }
+  .sfb-sec { display: flex; flex-direction: column; gap: 12px; }
+  .sfb-lbl { font-size: 21px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding-left: 4px; }
+  .sfb-lbl i { font-style: normal; font-weight: 600; letter-spacing: .04em; text-transform: none; }
+  .sfb-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  .sfb-card { position: relative; background: var(--surface); border-radius: 22px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .sfb-row { display: flex; align-items: center; gap: 14px; padding: 8px 14px 8px 10px; border-radius: 14px; background: var(--wash); border-left: 7px solid var(--tc); min-width: 0; }
+  .sfb-seed { font-size: 22px; font-weight: 800; color: var(--muted); width: 22px; text-align: center; flex-shrink: 0; }
+  .sfb-name { flex: 1; min-width: 0; font-size: 25px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sfb-pct { font-size: 30px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .sfb-vs { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 10px 12px; padding: 16px 18px; }
+  .sfb-v { font-size: 24px; font-weight: 800; color: var(--muted); }
+  .sfb-sub { font-size: 19px; color: var(--ink2); width: 100%; }
+  .sfb-final { flex-direction: row; justify-content: space-between; align-items: center; padding: 20px 24px; gap: 90px; }
+  .sfb-fin { display: flex; align-items: center; gap: 18px; min-width: 0; flex: 1; border-left: 8px solid var(--tc); padding-left: 16px; }
+  .sfb-fin + .sfb-fin { flex-direction: row-reverse; text-align: right; border-left: none; border-right: 8px solid var(--tc); padding: 0 16px 0 0; }
+  .sfb-fin .sfb-sub { width: auto; }
+  .sfb-champ { display: flex; align-items: center; gap: 16px; font-size: 25px; padding: 14px 22px; border-radius: 18px; background: color-mix(in srgb, var(--s4) 14%, var(--surface)); box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--s4) 50%, transparent); }
+  .sfb-champ span { color: var(--ink2); flex: 1; }
   /* share frame: always dark, fixed pixel layout (1080 wide), rendered offscreen */
   .share-stage { position: fixed; left: -20000px; top: 0; pointer-events: none; }
   .sf { --page: #0d0d0d; --surface: #1a1a19; --raised: #222221; --ink: #f0efec; --ink2: #c3c2b7; --muted: #9a988f;
@@ -3376,6 +3416,64 @@
           </div>
         </div>
 
+        <!-- projected bracket -->
+        <template x-if="raceBracket">
+        <div>
+          <div class="flex flex-wrap items-end justify-between gap-2 mb-2">
+            <div>
+              <h2 class="text-lg font-extrabold tracking-tight">Projected bracket</h2>
+              <div class="text-[12px] text-muted">Seeds by each team&rsquo;s average finish across the simulations. Top 2 get a bye; no reseeding. Right side: title odds.</div>
+            </div>
+            <button class="btn-ghost !text-ink font-semibold" @click="shareStart({ kind: 'bracket', slug: 'projected-bracket', title: 'Projected bracket' })">Share</button>
+          </div>
+          <div class="rb-grid">
+            <template x-for="col in raceBracket.cols" :key="col.name">
+              <div class="rb-col">
+                <div class="rc-kicker" x-text="col.name"></div>
+                <template x-for="(bx, bi) in col.boxes" :key="bi">
+                  <div class="rb-box" :class="bx.champ && 'champ'">
+                    <div class="rb-lbl" x-text="bx.label"></div>
+                    <template x-for="(sl, si) in bx.slots" :key="si">
+                      <div class="rb-slot" :class="[sl.kind === 'tbd' && 'tbd', isMine(sl.tid, raceSeason) && 'ring-2 ring-[var(--s1)]']" :style="sl.kind === 'team' ? `--tc: ${raceColor(sl.tid)}; opacity: ${sl.faded ? .75 : 1}` : ''">
+                        <template x-if="sl.kind === 'team'"><div class="contents">
+                          <span class="rb-seed" x-text="sl.seed"></span>
+                          <img class="rc-logo !w-8 !h-8 !rounded-lg" :src="raceLogo(sl.tid)" alt="">
+                          <div class="min-w-0 flex-1"><div class="font-bold text-[13.5px] truncate" x-text="sl.name"></div><div class="text-[11px] text-muted truncate" x-text="sl.sub"></div></div>
+                          <div class="text-right shrink-0"><div class="font-black text-[16px] tabular-nums leading-none" x-text="sl.right"></div><div class="text-[10px] text-muted mt-0.5" x-text="sl.rightSub"></div></div>
+                        </div></template>
+                        <template x-if="sl.kind === 'tbd'"><div class="contents">
+                          <div class="flex -space-x-2 shrink-0"><template x-for="t in sl.tids" :key="t"><img class="rc-logo !w-7 !h-7 !rounded-lg ring-2 ring-[var(--surface)] opacity-80" :src="raceLogo(t)" alt=""></template></div>
+                          <div class="min-w-0 flex-1"><div class="font-bold text-[13px] text-ink2" x-text="sl.label"></div><div class="text-[11px] text-muted truncate" x-text="sl.sub"></div></div>
+                        </div></template>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+          <div class="mt-3">
+            <div class="rc-kicker mb-1.5">On the outside</div>
+            <div class="grid gap-2 sm:grid-cols-2">
+              <template x-for="(sl, si) in raceBracket.outside" :key="si">
+                <div class="rb-slot" :class="[sl.kind === 'tbd' && 'tbd', isMine(sl.tid, raceSeason) && 'ring-2 ring-[var(--s1)]']" :style="sl.kind === 'team' ? `--tc: ${raceColor(sl.tid)}; opacity: ${sl.faded ? .75 : 1}` : ''">
+                        <template x-if="sl.kind === 'team'"><div class="contents">
+                          <span class="rb-seed" x-text="sl.seed"></span>
+                          <img class="rc-logo !w-8 !h-8 !rounded-lg" :src="raceLogo(sl.tid)" alt="">
+                          <div class="min-w-0 flex-1"><div class="font-bold text-[13.5px] truncate" x-text="sl.name"></div><div class="text-[11px] text-muted truncate" x-text="sl.sub"></div></div>
+                          <div class="text-right shrink-0"><div class="font-black text-[16px] tabular-nums leading-none" x-text="sl.right"></div><div class="text-[10px] text-muted mt-0.5" x-text="sl.rightSub"></div></div>
+                        </div></template>
+                        <template x-if="sl.kind === 'tbd'"><div class="contents">
+                          <div class="flex -space-x-2 shrink-0"><template x-for="t in sl.tids" :key="t"><img class="rc-logo !w-7 !h-7 !rounded-lg ring-2 ring-[var(--surface)] opacity-80" :src="raceLogo(t)" alt=""></template></div>
+                          <div class="min-w-0 flex-1"><div class="font-bold text-[13px] text-ink2" x-text="sl.label"></div><div class="text-[11px] text-muted truncate" x-text="sl.sub"></div></div>
+                        </div></template>
+                      </div>
+              </template>
+            </div>
+          </div>
+        </div>
+        </template>
+
         <!-- odds race chart -->
         <div>
           <div class="flex flex-wrap items-end justify-between gap-2 mb-2">
@@ -5177,6 +5275,88 @@
             </div>
           </div>
         </template>
+        <!-- projected bracket (compact share layout) -->
+        <template x-if="share.kind === 'bracket' && raceSeeds.length >= 6">
+          <div class="sfb" :class="shareFmt === 'story' && 'sfb-story'">
+            <div class="sfb-sec">
+              <div class="sfb-lbl">Quarterfinals <i>· title odds at right</i></div>
+              <div class="sfb-2">
+                <template x-for="pr in [[3, 6], [4, 5]]" :key="pr[0]">
+                  <div class="sfb-card">
+                    <template x-for="k in pr" :key="k">
+                      <div class="sfb-row" :style="`--tc: ${raceColor(raceSeeds[k - 1].team_id)}`">
+                    <span class="sfb-seed" x-text="raceSeeds[k - 1].seed"></span>
+                    <img class="sf-logo" style="width: 54px; height: 54px; border-radius: 13px" crossorigin="anonymous" :src="raceLogo(raceSeeds[k - 1].team_id)" alt="">
+                    <span class="sfb-name" x-text="raceSeeds[k - 1].name"></span>
+                    <span class="sfb-pct" x-text="oddsPct(raceSeeds[k - 1].title)"></span>
+                  </div>
+                    </template>
+                  </div>
+                </template>
+              </div>
+            </div>
+            <div class="sfb-sec">
+              <div class="sfb-lbl">Byes to the semifinals</div>
+              <div class="sfb-2">
+                <template x-for="k in [1, 2]" :key="k">
+                  <div class="sfb-card"><div class="sfb-row" :style="`--tc: ${raceColor(raceSeeds[k - 1].team_id)}`">
+                    <span class="sfb-seed" x-text="raceSeeds[k - 1].seed"></span>
+                    <img class="sf-logo" style="width: 54px; height: 54px; border-radius: 13px" crossorigin="anonymous" :src="raceLogo(raceSeeds[k - 1].team_id)" alt="">
+                    <span class="sfb-name" x-text="raceSeeds[k - 1].name"></span>
+                    <span class="sfb-pct" x-text="oddsPct(raceSeeds[k - 1].title)"></span>
+                  </div></div>
+                </template>
+              </div>
+            </div>
+            <div class="sfb-sec">
+              <div class="sfb-lbl">Semifinals</div>
+              <div class="sfb-2">
+                <template x-for="sf in [[1, 4, 5], [2, 3, 6]]" :key="sf[0]">
+                  <div class="sfb-card sfb-vs">
+                    <img class="sf-logo" style="width: 64px; height: 64px; border-radius: 15px" crossorigin="anonymous" :src="raceLogo(raceSeeds[sf[0] - 1].team_id)" alt="">
+                    <span class="sfb-v">vs</span>
+                    <img class="sf-logo" style="width: 46px; height: 46px; border-radius: 12px; opacity: .85" crossorigin="anonymous" :src="raceLogo(raceSeeds[sf[1] - 1].team_id)" alt="">
+                    <span class="sfb-v" style="font-size: 20px">/</span>
+                    <img class="sf-logo" style="width: 46px; height: 46px; border-radius: 12px; opacity: .85" crossorigin="anonymous" :src="raceLogo(raceSeeds[sf[2] - 1].team_id)" alt="">
+                    <span class="sfb-sub" x-text="`#${sf[0]} vs ${sf[1]}/${sf[2]} winner`"></span>
+                  </div>
+                </template>
+              </div>
+            </div>
+            <template x-for="b in [raceBracket]" :key="1">
+              <div class="sfb-sec">
+                <div class="sfb-lbl">Likeliest final</div>
+                <div class="sfb-card sfb-final">
+                  <template x-for="(sl, si) in b.cols[2].boxes[0].slots" :key="si">
+                    <div class="sfb-fin" :style="`--tc: ${raceColor(sl.tid)}`">
+                      <img class="sf-logo" style="width: 92px; height: 92px; border-radius: 20px" crossorigin="anonymous" :src="raceLogo(sl.tid)" alt="">
+                      <div style="min-width: 0"><div class="sfb-name" style="font-size: 30px" x-text="sl.name"></div><div class="sfb-sub" x-text="`#${sl.seed} · ${sl.sub.toLowerCase()}`"></div></div>
+                    </div>
+                  </template>
+                  <span class="sfb-v" style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%)">vs</span>
+                </div>
+                <div class="sfb-champ" x-show="b.cols[2].boxes[1].slots[0]">
+                  <span>🏆 Title favorite</span>
+                  <b x-text="b.cols[2].boxes[1].slots[0].name"></b>
+                  <b style="color: var(--s4)" x-text="b.cols[2].boxes[1].slots[0].right"></b>
+                </div>
+              </div>
+            </template>
+            <div class="sfb-sec" x-show="shareFmt === 'story'">
+              <div class="sfb-lbl">On the outside <i>· playoff odds at right</i></div>
+              <div class="sfb-2">
+                <template x-for="r in raceSeeds.slice(6)" :key="r.team_id">
+                  <div class="sfb-card"><div class="sfb-row" :style="`--tc: ${raceColor(r.team_id)}; opacity: .8`">
+                    <span class="sfb-seed" x-text="r.seed"></span>
+                    <img class="sf-logo" style="width: 54px; height: 54px; border-radius: 13px" crossorigin="anonymous" :src="raceLogo(r.team_id)" alt="">
+                    <span class="sfb-name" x-text="r.name"></span>
+                    <span class="sfb-pct" x-text="oddsPct(r.playoff)"></span>
+                  </div></div>
+                </template>
+              </div>
+            </div>
+          </div>
+        </template>
         <!-- one insight, hero layout -->
         <template x-for="c in (share.kind === 'insight' && raceInsight(share.id) ? [raceInsight(share.id)] : [])" :key="c.id">
           <div class="sf-card sf-hero">
@@ -5233,7 +5413,7 @@
 <script src="js/explorer.js?v=b8102576dd"></script>
 <script src="js/luckstudy.js?v=73d77b532f"></script>
 <script src="js/stream.js?v=3487b4ddb5"></script>
-<script src="js/race.js?v=76b7028ce9"></script>
+<script src="js/race.js?v=c94d9c9b8d"></script>
 <script src="js/share.js?v=6f5739d6d3"></script>
 <script src="js/power.js?v=764e9865d2"></script>
 <script src="js/app.js?v=e67b48c8c3"></script>

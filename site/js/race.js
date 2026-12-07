@@ -224,4 +224,44 @@ window.Race = {
       return ch.getDataURL({ type: 'png', pixelRatio: 1, backgroundColor: 'transparent' });
     } finally { ch.dispose(); div.remove(); }
   },
+
+  // ---------- projected bracket (Stage 3): seeds by expected seed from the seed-odds grid; no reseeding
+  get raceSeeds() {
+    if (!this.raceOk) return [];
+    const es = (r) => r.seeds.reduce((a, p, i) => a + p * (i + 1), 0);
+    return [...this.odds.teams].sort((a, b) => es(a) - es(b) || b.playoff - a.playoff)
+      .map((r, i) => ({ ...r, seed: i + 1, pSeed: r.seeds[i] || 0 }));
+  },
+  raceSlot(r, o = {}) {
+    return { kind: 'team', tid: r.team_id, seed: r.seed, name: r.name, sub: o.sub ?? `${this.oddsPct(r.pSeed)} to finish ${fmt.ord(r.seed)}`,
+      right: o.right ?? this.oddsPct(r.title), rightSub: o.rightSub ?? 'title', faded: !!o.faded };
+  },
+  raceTbd(label, rs) { return { kind: 'tbd', label, tids: rs.map((r) => r.team_id), sub: rs.map((r) => `#${r.seed} ${r.name}`).join(' or ') }; },
+  get raceBracket() {
+    const S = this.raceSeeds;
+    if (S.length < 6 || (this.odds.n_playoff || 6) < 6) return null;
+    const s = (k) => S[k - 1];
+    const fav = (rs, key) => [...rs].sort((a, b) => b[key] - a[key])[0];
+    const top = fav([s(1), s(4), s(5)], 'final'), bot = fav([s(2), s(3), s(6)], 'final');
+    const champ = fav(S.slice(0, 6), 'title');
+    return {
+      cols: [
+        { name: 'Quarterfinals', boxes: [
+          { label: 'Bye', slots: [this.raceSlot(s(1))] },
+          { label: '4 vs 5', slots: [this.raceSlot(s(4)), this.raceSlot(s(5))] },
+          { label: 'Bye', slots: [this.raceSlot(s(2))] },
+          { label: '3 vs 6', slots: [this.raceSlot(s(3)), this.raceSlot(s(6))] },
+        ] },
+        { name: 'Semifinals', boxes: [
+          { label: '1 vs 4/5 winner', slots: [this.raceSlot(s(1), { sub: `Final ${this.oddsPct(s(1).final)}` }), this.raceTbd('4/5 winner', [s(4), s(5)])] },
+          { label: '2 vs 3/6 winner', slots: [this.raceSlot(s(2), { sub: `Final ${this.oddsPct(s(2).final)}` }), this.raceTbd('3/6 winner', [s(3), s(6)])] },
+        ] },
+        { name: 'Final', boxes: [
+          { label: 'Likeliest final', slots: [this.raceSlot(top, { sub: `Reaches final ${this.oddsPct(top.final)}` }), this.raceSlot(bot, { sub: `Reaches final ${this.oddsPct(bot.final)}` })] },
+          { label: 'Title favorite', champ: true, slots: [this.raceSlot(champ, { sub: `Seed #${champ.seed} · playoffs ${this.oddsPct(champ.playoff)}` })] },
+        ] },
+      ],
+      outside: S.slice(6).map((r) => this.raceSlot(r, { right: this.oddsPct(r.playoff, r.clinched_playoffs, r.eliminated), rightSub: 'playoffs', faded: true })),
+    };
+  },
 };
