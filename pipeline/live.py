@@ -530,14 +530,21 @@ def main():
         luck_scale = []
     every = [x for m_ in matchups for x in (m_["home"], m_["away"])] + byes
     sd_of = lambda x: max((x.get("p90", x["proj"]) - x.get("p10", x["proj"])) / 2.563, 1.0)
+
+    def lp_of(x):  # luck points so far, centered on the average week (0 before any games count)
+        e_ = x.get("expected_so_far") or {}
+        if not e_.get("games_used"):
+            return 0.0
+        return float(e_.get("availability", 0)) + float(e_.get("perf2", 0)) - mu_luck * float(e_["games_used"])
     for x in every:
         e_ = x.get("expected_so_far") or {}
         if not e_.get("games_used"):
             continue
         rest = [y for y in every if y is not x]
-        lp = float(e_.get("availability", 0)) + float(e_.get("perf2", 0)) - mu_luck * float(e_["games_used"])
+        lp = lp_of(x)
         e_["luck_w"] = expected.player_luck_w(float(x["proj"]), lp, [float(y["proj"]) for y in rest],
-                                              [(sd_of(x) ** 2 + sd_of(y) ** 2) ** 0.5 for y in rest])
+                                              [(sd_of(x) ** 2 + sd_of(y) ** 2) ** 0.5 for y in rest],
+                                              others_free=[float(y["proj"]) - lp_of(y) for y in rest])
         u_ = expected.usual_luck_w((e_.get("pct") or {}).get("luck"), luck_scale)
         e_["luck_lev"] = round(e_["luck_w"] - u_, 3) if u_ is not None and e_["luck_w"] is not None else None
 

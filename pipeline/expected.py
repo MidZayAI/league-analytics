@@ -362,9 +362,11 @@ def allplay(x, others, sds=None):
     return sum(0.5 * (1 + erf((x - o) / max(sd, 1.0) / sqrt(2))) for o, sd in zip(others, sds)) / len(others)
 
 
-def player_luck_w(pts, luck_pts, others, sds=None):
-    """Wins added by player luck: the all-play share with the luck points minus without them."""
-    a, b = allplay(pts, others, sds), allplay(pts - luck_pts, others, sds)
+def player_luck_w(pts, luck_pts, others, sds=None, others_free=None):
+    """Wins added by player luck: the all-play share with the luck points minus without them. With
+    others_free (everyone else's scores minus their own luck), the luck-free score is compared with the
+    other luck-free scores, so it counts luck relative to the league and sums to ~0 across teams."""
+    a, b = allplay(pts, others, sds), allplay(pts - luck_pts, others_free if others_free is not None else others, sds)
     return None if a is None else round(a - b, 3)
 
 

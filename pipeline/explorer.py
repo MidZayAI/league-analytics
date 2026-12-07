@@ -20,6 +20,7 @@ STATS = [
     ("win", "Win %", "Results", "result", 1, "pct", "Regular-season win share (ties count half)."),
     ("pf_pw", "Points / wk", "Results", "result", 1, "n0", "Points scored per regular-season week."),
     ("pa_pw", "Points against / wk", "Results", "luck", -1, "n0", "Points opponents scored per week (lower = luckier)."),
+    ("fair_w", "Luck-free wins", "Results", "result", 1, "n1", "Wins minus total luck: roughly your record with neutral luck all season."),
     ("allplay", "All-play %", "Results", "result", 1, "pct", "Share of teams your weekly scores would have beaten."),
     ("exp_w", "Expected wins", "Results", "result", 1, "n1", "Wins your weekly scores earned in all-play."),
     ("finish", "Final finish", "Results", "result", -1, "ord", "Final league placement (1 = champion)."),
@@ -37,8 +38,11 @@ STATS = [
     ("pickup_val", "Pickup value / wk", "Skill", "skill", 1, "s0", "Waiver adds' points above replacement, per week."),
     ("build", "Roster build / wk", "Skill", "skill", 1, "s0", "All roster sources above replacement, minus unused games, per week."),
     ("react", "Injury response", "Skill", "skill", 1, "pct", "Share of times a top-8 scorer went down that the team added someone within 3 days."),
-    ("luck_w", "Luck (wins)", "Luck", "luck", 1, "s1", "Wins gained or lost to injuries, hot/cold games and the schedule."),
-    ("sched", "Schedule luck", "Luck", "luck", 1, "s1", "Wins vs what your scores earned in all-play."),
+    ("luck_w", "Total luck (W)", "Luck", "luck", 1, "s1", "Player luck + matchup luck in wins: your record minus what neutral luck would have given you."),
+    ("pl_w", "Player luck (W)", "Luck", "luck", 1, "s1", "Injuries/rest and players beating or missing projections, as wins: how many more (or fewer) teams your scores beat because of it."),
+    ("sched", "Matchup luck (W)", "Luck", "luck", 1, "s1", "Wins vs what your scores earned in all-play (who you happened to face)."),
+    ("timing", "Luck timing (W)", "Luck", "luck", 1, "s1", "Player luck in wins minus what its percentiles usually mean. + = your luck landed in weeks when scores were bunched near yours."),
+    ("luck_net", "Won − lost by luck", "Luck", "luck", 1, "s0", "Matchups where player luck was bigger than the final margin: wins it handed you minus losses it cost you."),
     ("who", "Who played", "Luck", "luck", 1, "s0", "Points gained or lost from players sitting out or playing more than expected."),
     ("perf", "vs projection", "Luck", "luck", 1, "s0", "Points in counted games vs their pregame projections."),
     ("opp_luck", "Opponents' luck", "Luck", "luck", 1, "s0", "Opponents vs their pregame expectation, from your side (+ = they ran cold)."),
@@ -176,7 +180,9 @@ def build():
             "bench_pw": round(h["bench_lost"] / g, 1) if h.get("bench_lost") is not None else None,
             "depth": t.get("depth_drop"), "draft": x.get("draft"), "pickup_val": x.get("pickup_val"), "build": x.get("build"),
             "react": tn.get("react_fast") if (tn.get("react_n") or 0) >= 3 else None,
-            "luck_w": r.get("luck_w"), "sched": rep.get("sched"),
+            "luck_w": r.get("luck_w"), "sched": rep.get("sched"), "pl_w": r.get("pl_w"), "timing": r.get("timing"),
+            "luck_net": (r["won_luck"] - r["lost_luck"]) if r.get("won_luck") is not None else None,
+            "fair_w": round(h["w"] + 0.5 * h["t"] - r["luck_w"], 1) if r.get("luck_w") is not None else None,
             "who": round(r["availability"] / wk, 1) if r and wk else None,
             "perf": round(r["perf2"] / wk, 1) if r and wk else None,
             "opp_luck": t.get("opp_luck"), "vs_odds": t.get("vs_odds_total"),
@@ -191,7 +197,8 @@ def build():
         rows.append({"season": s, "team_id": tid, "owner_id": o, "name": h["name"], "logo": h.get("logo"),
                      "w": h["w"], "l": h["l"], "t": h["t"], "finish": fin, "complete": bool(h.get("complete")),
                      "playoffs": bool(h.get("playoffs")), "champion": bool(h.get("champion")),
-                     "inactive": bool(r.get("inactive")), "v": v})
+                     "inactive": bool(r.get("inactive")), "weeks": r.get("weeks") or g,
+                     "won_luck": r.get("won_luck"), "lost_luck": r.get("lost_luck"), "v": v})
 
     pool = [x for x in rows if x["complete"] and not x["inactive"]]
     for key, *_rest in STATS:

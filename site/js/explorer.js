@@ -2,9 +2,9 @@
    Each stat column shows value + percentile on a heat scale; pick columns per header, filter, sort. */
 
 const EX_PRESETS = [
-  { id: 'overview', label: 'Overview', cols: ['win', 'pf_pw', 'talent', 'decisions', 'luck_w', 'coaching', 'process', 'elo'] },
+  { id: 'overview', label: 'Overview', cols: ['win', 'fair_w', 'pf_pw', 'talent', 'decisions', 'luck_w', 'coaching', 'process', 'elo'] },
   { id: 'skill', label: 'Skill', cols: ['talent', 'decisions', 'pickups', 'lineup', 'unused', 'process', 'coaching', 'depth', 'react'] },
-  { id: 'luck', label: 'Luck', cols: ['luck_w', 'sched', 'who', 'perf', 'opp_luck', 'vs_odds', 'bad_beats', 'lucky_wins'] },
+  { id: 'luck', label: 'Luck', cols: ['luck_w', 'pl_w', 'sched', 'timing', 'luck_net', 'who', 'perf', 'opp_luck', 'vs_odds'] },
   { id: 'moves', label: 'Moves & draft', cols: ['draft', 'pickup_val', 'build', 'react', 'adds_pw', 'kept', 'trades', 'cut', 'draft_share'] },
   { id: 'style', label: 'Style', cols: ['boom', 'top2', 'adds_pw', 'kept', 'trades', 'cut', 'draft_share', 'opp_str', 'cap_use'] },
   { id: 'classic', label: 'Classic ranks', cols: ['talent', 'allplay', 'sched', 'who', 'pickups', 'lineup', 'unused', 'perf', 'luck_w', 'decisions'] },

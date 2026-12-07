@@ -226,12 +226,17 @@ def _playoff_rows(w):
 def _roll(rows):
     """Season totals for one team from its week rows (any mix of regular season and playoffs)."""
     res_v = {"W": 1.0, "T": 0.5, "L": 0.0}
-    t = {k: 0.0 for k in RANK_FIELDS} | {"weeks": 0, "lined": 0, "luck_w": 0.0, "tal": 0.0, "tal_n": 0, "pts_a": 0.0,
+    t = {k: 0.0 for k in RANK_FIELDS} | {"weeks": 0, "lined": 0, "luck_w": 0.0, "pl_w": 0.0, "ml_w": 0.0, "timing": 0.0, "won_luck": 0, "lost_luck": 0, "tal": 0.0, "tal_n": 0, "pts_a": 0.0,
                                           "ap": 0.0, "ap_n": 0, "sch": 0.0, "po_weeks": 0, "po_w": 0, "po_l": 0, "po_t": 0}
     for r in rows:
         for k in RANK_FIELDS:
             t[k] += float(r[k])
         t["luck_w"] += r["luck_w"]
+        t["pl_w"] += r.get("pl_w", 0.0)
+        t["ml_w"] += r.get("ml_w", 0.0)
+        t["timing"] += r.get("luck_lev", 0.0)
+        t["won_luck"] += r.get("won_luck", 0)
+        t["lost_luck"] += r.get("lost_luck", 0)
         t["weeks"] += 1
         t["lined"] += int(r.get("lined_games") or 0) if _ok(r.get("lined_games")) else 0
         if _ok(r.get("talent")) and _ok(r.get("actual")) and (r.get("cap") or 0) > 0:  # per cap game: 2-week rounds
@@ -255,6 +260,8 @@ def _season_row(s, row, t, complete, inactive, bad_weeks):
             "runner_up": bool(row.get("runner_up")), "complete": complete,
             **{k: round(t[k], 1) for k in RANK_FIELDS}, "weeks": t["weeks"], "lined": t["lined"],
             "luck_w": round(t["luck_w"], 2), "luck_w_pw": round(t["luck_w"] / max(t["weeks"], 1), 4),
+            "pl_w": round(t["pl_w"], 2), "ml_w": round(t["ml_w"], 2), "timing": round(t["timing"], 2),
+            "won_luck": t["won_luck"], "lost_luck": t["lost_luck"],
             "po_weeks": t["po_weeks"], "po_w": t["po_w"], "po_l": t["po_l"], "po_t": t["po_t"],
             "small": 0 < t["po_weeks"] <= 2,
             "_tal": t["tal"] / t["tal_n"] if t["tal_n"] else None, "_pts": t["pts_a"] / t["tal_n"] if t["tal_n"] else None,
@@ -497,9 +504,19 @@ def write_ranks(built):
         res_v = {"W": 1.0, "T": 0.5, "L": 0.0}
         act_luck = [r["availability"] + r["perf2"] for r in good if int(r["team_id"]) not in inactive]
         mean_luck = float(np.mean(act_luck)) if act_luck else 0.0
+        # total luck in wins = player luck (all-play share with vs without the luck points, from
+        # add_breakdown_percentiles) + matchup luck (result minus all-play share). Adds up to: record minus
+        # what the luck-free scores would have earned
         for r in good + po_good:
             ap = r.get("allplay_w")
-            r["luck_w"] = (r["availability"] + r["perf2"] - mean_luck) / ppw + ((res_v.get(r["result"], 0.5) - ap) if _ok(ap) else 0.0)
+            pl = float(r["luck_w"]) if _ok(r.get("luck_w")) else 0.0
+            ml = (res_v.get(r["result"], 0.5) - float(ap)) if _ok(ap) else 0.0
+            r["pl_w"], r["ml_w"], r["luck_w"] = pl, ml, pl + ml
+            r["luck_lev"] = float(r["luck_lev"]) if _ok(r.get("luck_lev")) else 0.0
+            lc = float(r["availability"]) + float(r["perf2"]) - MU * float(r["gp"])
+            margin = float(r["pts"]) - float(r["opp_pts"]) if _ok(r.get("opp_pts")) else 0.0
+            r["won_luck"] = int(r["result"] == "W" and 0 < margin < lc)
+            r["lost_luck"] = int(r["result"] == "L" and lc < margin < 0)
         act_t = [r for r in good if int(r["team_id"]) not in inactive and _ok(r.get("talent")) and _ok(r.get("actual")) and (r.get("cap") or 0) > 0]
         if act_t:
             lg[s] = (float(np.mean([r["talent"] / r["cap"] for r in act_t])), float(np.mean([r["actual"] / r["cap"] for r in act_t])))
@@ -507,7 +524,7 @@ def write_ranks(built):
             po = bool(r.get("playoff"))
             (weeks_po if po else weeks).append({
                 "season": s, "mp": int(r["mp"]), "team_id": int(r["team_id"]), "owner_id": owner.get(r["team_id"]),
-                "luck_w": round(r["luck_w"], 3), "luck_w_pw": round(r["luck_w"], 3),
+                "luck_w": round(r["luck_w"], 3), "luck_w_pw": round(r["luck_w"], 3), "pl_w": round(r["pl_w"], 3), "ml_w": round(r["ml_w"], 3),
                 "inactive": int(r["team_id"]) in inactive, "po": po, "tier": r.get("tier") if po else None,
                 "name": name.get(r["team_id"]), "opp_id": int(r["opp_id"]) if _ok(r.get("opp_id")) else None,
                 "matchup_id": int(r["matchup_id"]), "pts": r["pts"], "opp_pts": r["opp_pts"], "result": r["result"],
@@ -703,9 +720,9 @@ def _story(r):
             parts.append(f"got the most out of it ({fmt_signed(rep['split']['decisions'])}/wk vs avg from decisions)")
     lw = rep.get("luck_w")
     if lw is not None and lw >= 1.5:
-        parts.append(f"lucky (+{lw:.1f} wins from health, hot weeks and schedule)")
+        parts.append(f"lucky (+{lw:.1f} wins from health, hot weeks and matchups)")
     elif lw is not None and lw <= -1.5:
-        parts.append(f"unlucky (−{abs(lw):.1f} wins from injuries, cold weeks and schedule)")
+        parts.append(f"unlucky (−{abs(lw):.1f} wins from injuries, cold weeks and matchups)")
     rec = f"{r['w']}-{r['l']}" + (f"-{r['t']}" if r.get("t") else "")
     line = ", ".join(parts) + f"; went {rec}"
     if r.get("seed"):
@@ -814,9 +831,13 @@ def add_breakdown_percentiles(built):
             if not ok or not r.get("gp"):
                 lw.append(None)
                 continue
-            others = [float(o) for o in w[(w.mp == r["mp"]) & (w.team_id != r["team_id"]) & w.result.notna()].pts if _ok(o)]
+            og = w[(w.mp == r["mp"]) & (w.team_id != r["team_id"]) & w.result.notna()].to_dict("records")
+            others = [float(o["pts"]) for o in og if _ok(o.get("pts"))]
+            free = [float(o["pts"]) - ((float(o["availability"]) + float(o["perf2"]) - MU * float(o["gp"]))
+                                       if _ok(o.get("availability")) and _ok(o.get("perf2")) and o.get("gp") else 0.0)
+                    for o in og if _ok(o.get("pts"))]
             lp = float(r["availability"]) + float(r["perf2"]) - MU * float(r["gp"])
-            lw.append(expected.player_luck_w(float(r["pts"]), lp, others))
+            lw.append(expected.player_luck_w(float(r["pts"]), lp, others, others_free=free))
         w["luck_w"] = lw
         reg = w[~w.playoff & w.result.notna() & w.pickups.notna()]
         for tid, g in reg.groupby("team_id"):
