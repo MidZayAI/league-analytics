@@ -1,7 +1,23 @@
 /* Playoff race page: key insight cards and the title odds board, built from odds.json + odds_history.json.
    Everything here is shareable through window.Share (share.js). */
 
+const RACE_DARK = { ink: '#f0efec', ink2: '#c3c2b7', muted: '#9a988f', grid: '#2c2c2a', axis: '#383835', surface: '#1a1a19',
+  s: [null, '#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'] };
+const RACE_KEYS = { playoff: 'Playoff', bye: 'Bye', title: 'Title' };
+const raceImgCache = new Map();
+// logos drawn into a canvas chart must load with CORS so the share image can be exported
+function raceLoadImg(url) {
+  if (!raceImgCache.has(url)) {
+    raceImgCache.set(url, new Promise((ok) => {
+      const i = new Image(); i.crossOrigin = 'anonymous';
+      i.onload = () => ok(i); i.onerror = () => ok(null); i.src = url;
+    }));
+  }
+  return raceImgCache.get(url);
+}
+
 window.Race = {
+  raceKey: 'playoff', raceFocus: null, raceChartImg: null,
   get raceOk() { return !!this.odds?.teams?.length; },
   get raceSeason() { return this.odds?.season; },
   // during a bye the odds don't move, so movers compare against the week before the last results
@@ -111,5 +127,101 @@ window.Race = {
   raceToneStyle(tone) {
     const c = tone === 'up' ? '--good' : tone === 'down' ? '--bad' : tone === 'accent' ? '--s1' : '--ink2';
     return `color: var(${c})`;
+  },
+
+  // ---------- odds race chart (Stage 2)
+  get raceKeys() { return RACE_KEYS; },
+  get raceKeyLabel() { return RACE_KEYS[this.raceKey]; },
+  // per team: [[week, odds], ...] from odds_history, ending at the current odds
+  raceLines(key = this.raceKey) {
+    if (!this.raceOk) return [];
+    const mp = this.odds.mp;
+    return this.odds.teams.map((r) => {
+      const h = this.oddsSeries(r.team_id, this.raceSeason);
+      const pts = h ? h.after.map((w, i) => [w, h[key][i]]).filter(([w]) => w <= mp) : [];
+      if (pts.length && pts[pts.length - 1][0] === mp) pts[pts.length - 1] = [mp, r[key]]; else pts.push([mp, r[key]]);
+      return { tid: r.team_id, name: r.name, pts, last: r[key] };
+    });
+  },
+  raceToggleFocus(tid) { this.raceFocus = this.raceFocus === tid ? null : tid; },
+  raceHot(tid) { return this.raceFocus != null ? this.raceFocus === tid : this.isMine(tid, this.raceSeason); },
+  // opts: { share, width, height, imgs: {tid: HTMLImageElement} }; page charts are a fixed 360px tall
+  raceChartOption(opts = {}) {
+    void this.themeTick;
+    const share = !!opts.share, key = this.raceKey, lines = this.raceLines(key);
+    if (!lines.length) return null;
+    const P = share ? RACE_DARK : { ink: TOK('--ink'), ink2: TOK('--ink2'), muted: TOK('--muted'), grid: TOK('--grid'), axis: TOK('--axis'), surface: TOK('--surface') };
+    const color = (tid) => {
+      if (!share) return this.swColor(tid, this.raceSeason);
+      const slot = this.profile(this.team(tid, this.raceSeason)?.owner_id).color_slot;
+      return RACE_DARK.s[slot] || RACE_DARK.muted;
+    };
+    const k = share ? 2.4 : 1;  // scale for the 1080-wide image
+    const H = opts.height || 360, grid = { left: 44 * k, right: 96 * k, top: 14 * k, bottom: 30 * k };
+    const weeks = [...new Set(lines.flatMap((l) => l.pts.map((p) => p[0])))].sort((a, b) => a - b);
+    const maxV = key === 'title' ? Math.min(1, Math.ceil(Math.max(...lines.flatMap((l) => l.pts.map((p) => p[1]))) * 10 + 0.5) / 10) : 1;
+    // spread the end labels so logos never overlap: pixel offsets from each line's last point
+    const plotH = H - grid.top - grid.bottom, gap = 22 * k;
+    const ends = lines.map((l) => ({ tid: l.tid, y: (1 - l.last / maxV) * plotH })).sort((a, b) => a.y - b.y);
+    const adj = ends.map((e) => e.y);
+    for (let i = 1; i < adj.length; i++) adj[i] = Math.max(adj[i], adj[i - 1] + gap);
+    const over = adj[adj.length - 1] - plotH - 8 * k;
+    if (over > 0) for (let i = adj.length - 1; i >= 0; i--) { adj[i] -= over; if (i && adj[i - 1] + gap > adj[i]) adj[i - 1] = adj[i] - gap; else break; }
+    const offY = Object.fromEntries(ends.map((e, i) => [e.tid, adj[i] - e.y]));
+    const wl = (w) => (w === this.odds.mp ? 'Now' : w === 0 ? 'Start' : `Wk ${w}`);
+    const hasFocus = lines.some((l) => this.raceHot(l.tid));
+    const series = lines.map((l) => {
+      const c = color(l.tid), hot = this.raceHot(l.tid), dim = hasFocus && !hot;
+      const img = opts.imgs ? opts.imgs[l.tid] : this.raceLogo(l.tid);
+      return {
+        type: 'line', name: l.name, id: String(l.tid), data: l.pts.map(([w, v]) => [weeks.indexOf(w), v]),
+        smooth: 0.3, smoothMonotone: 'x', symbol: 'circle', symbolSize: (hot ? 7 : 5) * k, showSymbol: weeks.length <= 20, z: hot ? 5 : 2,
+        lineStyle: { width: (hot ? 4.5 : 2.4) * k, color: c, opacity: dim ? 0.22 : 1 },
+        itemStyle: { color: c, borderColor: P.surface, borderWidth: 1.5 * k, opacity: dim ? 0.22 : 1 },
+        emphasis: { focus: 'series', lineStyle: { width: 4.5 * k } },
+        blur: { lineStyle: { opacity: 0.15 }, itemStyle: { opacity: 0.15 } },
+        endLabel: {
+          show: true, offset: [6 * k, offY[l.tid] || 0], opacity: dim ? 0.45 : 1,
+          formatter: () => `{logo|}{v|${this.oddsPct(l.last)}}`,
+          rich: {
+            logo: { width: 18 * k, height: 18 * k, borderRadius: 4 * k, backgroundColor: img ? { image: img } : c },
+            v: { color: hot || !hasFocus ? P.ink : P.muted, fontSize: 12 * k, fontWeight: 800, padding: [0, 0, 0, 5 * k] },
+          },
+        },
+      };
+    });
+    return {
+      animation: !share, textStyle: { fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', color: P.ink2 },
+      grid: { ...grid, containLabel: false },
+      tooltip: share ? { show: false } : { ...base().tooltip, trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: P.axis } },
+        formatter: (ps) => {
+          const w = weeks[ps[0].dataIndex];
+          const rows = ps.filter((p) => p.value).sort((a, b) => b.value[1] - a.value[1]);
+          return `<b>${w === this.odds.mp ? 'Now' : w === 0 ? 'Before week 1' : 'After week ' + w} · ${RACE_KEYS[key]} odds</b>`
+            + rows.map((p) => `<div style="display:flex;justify-content:space-between;gap:14px${this.raceHot(+p.seriesId) ? ';font-weight:800' : ''}"><span>${p.marker}${esc(p.seriesName)}</span><span>${this.oddsPct(p.value[1])}</span></div>`).join('');
+        } },
+      xAxis: { type: 'category', data: weeks.map(wl), boundaryGap: false, axisLine: { lineStyle: { color: P.axis } }, axisTick: { show: false },
+        axisLabel: { color: P.muted, fontSize: 11 * k, margin: 10 * k, hideOverlap: true } },
+      yAxis: { type: 'value', min: 0, max: maxV, interval: key === 'title' ? (maxV > 0.4 ? 0.1 : 0.05) : 0.25,
+        splitLine: { lineStyle: { color: P.grid, width: k } },
+        axisLabel: { color: P.muted, fontSize: 11 * k, formatter: (v) => Math.round(v * 100) + '%' } },
+      series,
+    };
+  },
+  async racePrep(fmt) { this.raceChartImg = await this.raceChartImage(fmt); },
+  raceChart() { const o = this.raceChartOption(); return o ? { option: o } : null; },
+  // renders the chart to a PNG data URL at share size (canvas, dark palette, CORS-loaded logos)
+  async raceChartImage(fmt) {
+    const W = 952, H = fmt === 'story' ? 1080 : 700;
+    const imgs = {};
+    await Promise.all(this.odds.teams.map(async (r) => { imgs[r.team_id] = await raceLoadImg(new URL(this.raceLogo(r.team_id), location.href).href); }));
+    const div = document.createElement('div');
+    div.style.cssText = `position:fixed;left:-30000px;top:0;width:${W}px;height:${H}px`;
+    document.body.appendChild(div);
+    const ch = echarts.init(div, null, { renderer: 'canvas', width: W, height: H, devicePixelRatio: 1 });
+    try {
+      ch.setOption(this.raceChartOption({ share: true, height: H, imgs }));
+      return ch.getDataURL({ type: 'png', pixelRatio: 1, backgroundColor: 'transparent' });
+    } finally { ch.dispose(); div.remove(); }
   },
 };

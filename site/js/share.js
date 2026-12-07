@@ -39,6 +39,7 @@ window.Share = {
     this.shareBusy = true; this.shareErr = ''; this.shareImg = null; this.shareBlob = null;
     try {
       await loadShareLib();
+      if (this.share?.prep) await this[this.share.prep](this.shareFmt);
       await this.$nextTick();
       await new Promise((r) => setTimeout(r, 80)); // let Alpine/Tailwind finish the frame
       const el = document.getElementById('share-frame');

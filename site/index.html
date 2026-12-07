@@ -3376,6 +3376,33 @@
           </div>
         </div>
 
+        <!-- odds race chart -->
+        <div>
+          <div class="flex flex-wrap items-end justify-between gap-2 mb-2">
+            <div>
+              <h2 class="text-lg font-extrabold tracking-tight" x-text="`${raceKeyLabel} odds race`"></h2>
+              <div class="text-[12px] text-muted">Every team&rsquo;s odds, week by week. Tap a team to follow its line.</div>
+            </div>
+            <div class="flex gap-1.5 items-center">
+              <template x-for="(lbl, k) in raceKeys" :key="k">
+                <button class="week-chip !py-1 !px-3" :class="raceKey === k && 'active'" @click="raceKey = k" x-text="lbl === 'Playoff' ? 'Playoffs' : lbl"></button>
+              </template>
+              <button class="btn-ghost !text-ink font-semibold ml-1" @click="shareStart({ kind: 'race', slug: `${raceKey}-odds-race`, title: `${raceKeyLabel} odds race`, prep: 'racePrep' })">Share</button>
+            </div>
+          </div>
+          <div class="card !px-2 !py-3">
+            <div class="chart" style="height: 360px" x-chart="raceChart()"></div>
+            <div class="flex flex-wrap gap-1.5 px-2 pt-2">
+              <template x-for="l in [...raceLines()].sort((a, b) => b.last - a.last)" :key="l.tid">
+                <button class="chip !py-1 transition-opacity" :style="`box-shadow: inset 3px 0 0 ${raceColor(l.tid)}; ${raceFocus != null && raceFocus !== l.tid ? 'opacity: .45' : ''}`"
+                  :class="raceHot(l.tid) && '!text-ink font-bold'" @click="raceToggleFocus(l.tid)">
+                  <img class="w-4 h-4 rounded object-cover" :src="raceLogo(l.tid)" alt=""><span x-text="l.name"></span>
+                </button>
+              </template>
+            </div>
+          </div>
+        </div>
+
         <!-- title odds board -->
         <div>
           <div class="flex flex-wrap items-end justify-between gap-2 mb-2">
@@ -5111,7 +5138,7 @@
     <div id="share-frame" class="sf" :class="'sf-' + shareFmt" :style="`width: ${shareDims[0]}px; height: ${shareDims[1]}px`">
       <div>
         <div class="sf-league" x-text="meta?.league_name || 'League'"></div>
-        <div class="sf-title" x-text="share.kind === 'insight' ? share.title : share.kind === 'board' ? 'Title odds' : 'Playoff race'"></div>
+        <div class="sf-title" x-text="share.kind === 'board' ? 'Title odds' : share.kind === 'insights' ? 'Playoff race' : share.title"></div>
         <div class="sf-sub" x-text="`${raceWeekTxt} · ${fmt.seasonLabel(raceSeason)} season`"></div>
       </div>
       <div class="sf-body">
@@ -5132,6 +5159,22 @@
                 </div>
               </div>
             </template>
+          </div>
+        </template>
+        <!-- odds race chart -->
+        <template x-if="share.kind === 'race'">
+          <div style="display: flex; flex-direction: column; gap: 28px; flex: 1">
+            <img :src="raceChartImg || ''" alt="" style="width: 952px; display: block">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px 28px">
+              <template x-for="l in [...raceLines()].sort((a, b) => b.last - a.last)" :key="l.tid">
+                <div :style="`display: flex; align-items: center; gap: 14px; font-size: 26px; opacity: ${raceFocus != null && raceFocus !== l.tid ? .5 : 1}`">
+                  <span :style="`width: 10px; height: 34px; border-radius: 4px; background: ${raceColor(l.tid)}`"></span>
+                  <img class="sf-logo" style="width: 44px; height: 44px; border-radius: 10px" crossorigin="anonymous" :src="raceLogo(l.tid)" alt="">
+                  <span style="font-weight: 700; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis" x-text="l.name"></span>
+                  <span style="font-weight: 900; font-variant-numeric: tabular-nums" x-text="oddsPct(l.last)"></span>
+                </div>
+              </template>
+            </div>
           </div>
         </template>
         <!-- one insight, hero layout -->
@@ -5190,8 +5233,8 @@
 <script src="js/explorer.js?v=b8102576dd"></script>
 <script src="js/luckstudy.js?v=73d77b532f"></script>
 <script src="js/stream.js?v=3487b4ddb5"></script>
-<script src="js/race.js?v=4ea4cd6867"></script>
-<script src="js/share.js?v=9ebbb7db9f"></script>
+<script src="js/race.js?v=76b7028ce9"></script>
+<script src="js/share.js?v=6f5739d6d3"></script>
 <script src="js/power.js?v=764e9865d2"></script>
 <script src="js/app.js?v=e67b48c8c3"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
