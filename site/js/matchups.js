@@ -169,6 +169,13 @@ window.Matchups = {
     const c = p < 0.4 ? '--bad' : p > 0.6 ? '--good' : '--ink2';
     return { n, word, color: `var(${c})`, bg: `color-mix(in srgb, var(${c}) ${p < 0.15 || p > 0.85 ? 26 : p < 0.4 || p > 0.6 ? 16 : 8}%, var(--wash))` };
   },
+  // matchup luck: the result vs the share of the league this score would have beaten (all-play)
+  matchupLuck(w) {
+    if (!w || !w.result || w.allplay_w == null) return null;
+    const val = (w.result === 'W' ? 1 : w.result === 'T' ? 0.5 : 0) - w.allplay_w;
+    const c = val > 0.4 ? '--good' : val < -0.4 ? '--bad' : '--ink2';
+    return { val, color: `var(${c})`, bg: `color-mix(in srgb, var(${c}) ${Math.abs(val) > 0.4 ? 18 : 8}%, var(--wash))` };
+  },
   sfPctText(st, unit = 'weeks') {
     if (st.pct == null) return '';
     const n = Math.round(st.pct * 100);
