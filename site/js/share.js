@@ -4,7 +4,12 @@
 
 const SHARE_LIB = 'https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js';
 const SHARE_DIMS = { post: [1080, 1350], story: [1080, 1920] };
-let shareLibP = null;
+let shareLibP = null, shareNativeOk = null;
+// warm the renderer while the browser is idle, so the first Share opens fast
+function preloadShareLib() {
+  const go = () => loadShareLib().catch(() => {});
+  if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, 1500);
+}
 function loadShareLib() {
   if (window.htmlToImage) return Promise.resolve();
   shareLibP = shareLibP || new Promise((ok, bad) => {
@@ -25,7 +30,10 @@ window.Share = {
     return `${s.page || 'playoff-race'}${wk}-${s.slug || s.kind}-${this.shareFmt}.png`;
   },
   get shareCanNative() {
-    try { return !!navigator.canShare && navigator.canShare({ files: [new File([new Blob()], 'x.png', { type: 'image/png' })] }); } catch (e) { return false; }
+    if (shareNativeOk === null) {
+      try { shareNativeOk = !!navigator.canShare && navigator.canShare({ files: [new File([new Blob()], 'x.png', { type: 'image/png' })] }); } catch (e) { shareNativeOk = false; }
+    }
+    return shareNativeOk;
   },
   shareStart(s) {
     this.share = s; this.shareImg = null; this.shareBlob = null; this.shareErr = '';

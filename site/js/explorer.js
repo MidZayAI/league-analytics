@@ -1,3 +1,10 @@
+// sorted-array search: index of the first value >= v (or > v when after is true)
+function exBound(a, v, after) {
+  let lo = 0, hi = a.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (after ? a[m] <= v : a[m] < v) lo = m + 1; else hi = m; }
+  return lo;
+}
+
 /* Stats tab: every team-season with every sortable stat (site/data/explorer.json), BBall Index style.
    Each stat column shows value + percentile on a heat scale; pick columns per header, filter, sort. */
 
@@ -55,7 +62,7 @@ window.Explorer = {
     if (this.exPerWk && this.exIsTot(k) && r.v[k] != null) {
       const P = this.exPwPools, pool = this.exPctMode === 'season' ? P.season[k]?.[r.season] : P.all[k];
       if (!pool?.length) return null;
-      const v = r.v[k] / this.exWk(r), lo = pool.filter((x) => x < v).length, eq = pool.filter((x) => x === v).length;
+      const v = r.v[k] / this.exWk(r), lo = exBound(pool, v, false), eq = exBound(pool, v, true) - lo;
       const p = (lo + 0.5 * eq) / pool.length;
       return +(this.exStat(k).dir < 0 ? 1 - p : p).toFixed(3);
     }
@@ -98,6 +105,10 @@ window.Explorer = {
     return Object.entries(by).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
   },
   get exRows() {
+    return memo('exRows', [this.exData, this.exQ, this.exSortKey, this.exAsc, this.exInactive, this.exSeason, this.exOwner, this.exComplete,
+      this.exPlayoffs, this.exChamps, this.exPerWk, this.exPctMode, this.exMineFirst, this.myOwner, this.history], () => this._exRows());
+  },
+  _exRows() {
     const q = this.exQ.trim().toLowerCase(), k = this.exSortKey;
     const R = (this.exData?.rows || []).filter((r) => (this.exInactive || !r.inactive)
       && (this.exSeason === 'all' || r.season === +this.exSeason) && (this.exOwner === 'all' || r.owner_id === this.exOwner)

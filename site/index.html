@@ -3499,7 +3499,7 @@
           <div class="card !px-2 !py-3">
             <div class="chart" style="height: 360px" x-chart="raceChart()"></div>
             <div class="flex flex-wrap gap-1.5 px-2 pt-2">
-              <template x-for="l in [...raceLines()].sort((a, b) => b.last - a.last)" :key="l.tid">
+              <template x-for="l in raceLegend" :key="l.tid">
                 <button class="chip !py-1 transition-opacity" :style="`box-shadow: inset 3px 0 0 ${raceColor(l.tid)}; ${raceFocus != null && raceFocus !== l.tid ? 'opacity: .45' : ''}`"
                   :class="raceHot(l.tid) && '!text-ink font-bold'" @click="raceToggleFocus(l.tid)">
                   <img class="w-4 h-4 rounded object-cover" :src="raceLogo(l.tid)" alt=""><span x-text="l.name"></span>
@@ -3534,7 +3534,7 @@
                       <div class="min-w-0 flex-1">
                         <div class="font-bold text-[14px] truncate" x-text="r.name"></div>
                         <div class="text-[11.5px] text-muted" x-text="`${r.w}–${r.l} · Playoffs ${oddsPct(r.playoff, r.clinched_playoffs, r.eliminated)} · Bye ${oddsPct(r.bye, r.clinched_bye)}`"></div>
-                        <div class="rc-bar mt-1.5"><i :style="`width: ${Math.max(2, r.title / raceBoard[0].title * 100)}%`"></i></div>
+                        <div class="rc-bar mt-1.5"><i :style="`width: ${Math.max(2, r.title / raceBoardMax * 100)}%`"></i></div>
                       </div>
                       <div class="text-right shrink-0">
                         <div class="text-[22px] font-black tabular-nums leading-none" x-text="oddsPct(r.title)"></div>
@@ -5272,7 +5272,7 @@
           <div style="display: flex; flex-direction: column; gap: 28px; flex: 1">
             <img :src="raceChartImg || ''" alt="" style="width: 952px; display: block">
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px 28px">
-              <template x-for="l in [...raceLines()].sort((a, b) => b.last - a.last)" :key="l.tid">
+              <template x-for="l in raceLegend" :key="l.tid">
                 <div :style="`display: flex; align-items: center; gap: 14px; font-size: 26px; opacity: ${raceFocus != null && raceFocus !== l.tid ? .5 : 1}`">
                   <span :style="`width: 10px; height: 34px; border-radius: 4px; background: ${raceColor(l.tid)}`"></span>
                   <img class="sf-logo" style="width: 44px; height: 44px; border-radius: 10px" crossorigin="anonymous" :src="raceLogo(l.tid)" alt="">
@@ -5475,7 +5475,7 @@
           </div>
         </template>
       </div>
-      <div class="sf-foot"><span><b>midzayai.github.io/league-analytics</b></span><span x-text="`${fmt.n(odds?.sims)} simulated seasons`"></span></div>
+      <div class="sf-foot"><span x-text="odds?.updated_at ? `Updated ${fmt.date(odds.updated_at.slice(0, 10))}` : ''"></span><span x-text="`${fmt.n(odds?.sims)} simulated seasons`"></span></div>
     </div>
   </div>
 </div>
@@ -5484,23 +5484,23 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=bf918f2b28"></script>
+<script src="js/core.js?v=c84fbdef3b"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=2cb792f2b6"></script>
 <script src="js/teams.js?v=a7bb8de332"></script>
 <script src="js/league.js?v=9e0c212d95"></script>
 <script src="js/history.js?v=31b6fc2237"></script>
-<script src="js/odds.js?v=4fd4b072b3"></script>
+<script src="js/odds.js?v=e5300c4f44"></script>
 <script src="js/injuries.js?v=41d2d133dc"></script>
 <script src="js/waivers.js?v=5edb42870e"></script>
 <script src="js/trades.js?v=24635f0591"></script>
 <script src="js/draft.js?v=4b0e80ba25"></script>
 <script src="js/swings.js?v=3b12f1ad51"></script>
-<script src="js/explorer.js?v=b8102576dd"></script>
+<script src="js/explorer.js?v=7942aaf889"></script>
 <script src="js/luckstudy.js?v=73d77b532f"></script>
 <script src="js/stream.js?v=3487b4ddb5"></script>
-<script src="js/race.js?v=c94d9c9b8d"></script>
-<script src="js/share.js?v=6f5739d6d3"></script>
+<script src="js/race.js?v=5a0461e18b"></script>
+<script src="js/share.js?v=0a94cc2f23"></script>
 <script src="js/power.js?v=764e9865d2"></script>
 <script src="js/app.js?v=e67b48c8c3"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>

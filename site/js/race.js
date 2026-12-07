@@ -45,12 +45,16 @@ window.Race = {
   // ---------- title board
   get raceBoard() {
     if (!this.raceOk) return [];
-    return [...this.odds.teams].sort((a, b) => b.title - a.title || b.playoff - a.playoff).map((r, i) => ({
+    return memo('raceBoard', [this.odds, this.oddsHistory, this.seasons[this.raceSeason]], () => [...this.odds.teams].sort((a, b) => b.title - a.title || b.playoff - a.playoff).map((r, i) => ({
       ...r, rank: i + 1, tier: r.title >= 0.15 ? 'Contenders' : r.title >= 0.05 ? 'In the hunt' : 'Long shots',
       dTitle: this.raceDelta(r.team_id, 'title'), dPlayoff: this.raceDelta(r.team_id, 'playoff'),
-    }));
+    })));
   },
+  get raceBoardMax() { return this.raceBoard[0]?.title || 1; },
   get raceTiers() {
+    return memo('raceTiers', [this.raceBoard], () => this._raceTiers());
+  },
+  _raceTiers() {
     const out = [];
     this.raceBoard.forEach((r) => {
       const last = out[out.length - 1];
@@ -65,6 +69,9 @@ window.Race = {
   // ---------- key insights: [{id, kicker, head, big, bigSub, body, teams, tone}]
   get raceInsights() {
     if (!this.raceOk) return [];
+    return memo('raceInsights', [this.odds, this.oddsHistory, this.seasons[this.raceSeason]], () => this._raceInsights());
+  },
+  _raceInsights() {
     const o = this.odds, T = o.teams, pct = (p) => this.oddsPct(p), nm = (t) => this.raceName(t);
     const out = [];
 
@@ -135,6 +142,13 @@ window.Race = {
   // per team: [[week, odds], ...] from odds_history, ending at the current odds
   raceLines(key = this.raceKey) {
     if (!this.raceOk) return [];
+    return memo(`raceLines-${key}`, [this.odds, this.oddsHistory], () => this._raceLines(key));
+  },
+  get raceLegend() {
+    const L = this.raceLines();
+    return memo('raceLegend', [L], () => [...L].sort((a, b) => b.last - a.last));
+  },
+  _raceLines(key) {
     const mp = this.odds.mp;
     return this.odds.teams.map((r) => {
       const h = this.oddsSeries(r.team_id, this.raceSeason);
@@ -228,6 +242,9 @@ window.Race = {
   // ---------- projected bracket (Stage 3): seeds by expected seed from the seed-odds grid; no reseeding
   get raceSeeds() {
     if (!this.raceOk) return [];
+    return memo('raceSeeds', [this.odds], () => this._raceSeeds());
+  },
+  _raceSeeds() {
     const es = (r) => r.seeds.reduce((a, p, i) => a + p * (i + 1), 0);
     return [...this.odds.teams].sort((a, b) => es(a) - es(b) || b.playoff - a.playoff)
       .map((r, i) => ({ ...r, seed: i + 1, pSeed: r.seeds[i] || 0 }));
@@ -238,6 +255,9 @@ window.Race = {
   },
   raceTbd(label, rs) { return { kind: 'tbd', label, tids: rs.map((r) => r.team_id), sub: rs.map((r) => `#${r.seed} ${r.name}`).join(' or ') }; },
   get raceBracket() {
+    return memo('raceBracket', [this.raceSeeds, this.seasons[this.raceSeason]], () => this._raceBracket());
+  },
+  _raceBracket() {
     const S = this.raceSeeds;
     if (S.length < 6 || (this.odds.n_playoff || 6) < 6) return null;
     const s = (k) => S[k - 1];

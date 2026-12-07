@@ -5,7 +5,13 @@ window.Odds = {
 
   async loadOdds() {
     const get = (f) => fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
-    [this.odds, this.oddsHistory, this.oddsBacktest] = await Promise.all([get('odds.json'), get('odds_history.json'), get('odds_backtest.json')]);
+    [this.odds, this.oddsHistory] = await Promise.all([get('odds.json'), get('odds_history.json')]);
+  },
+  // only the Standings page shows the backtest, so fetch it on first visit there
+  async loadOddsBacktest() {
+    if (this.oddsBacktest) return;
+    const r = await fetch('data/odds_backtest.json', { cache: 'no-cache' }).catch(() => null);
+    if (r?.ok) this.oddsBacktest = rawData(await r.json());
   },
   get oddsCols() {
     return [

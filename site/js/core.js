@@ -218,6 +218,7 @@ window.Core = {
         await this.seasonWithResults();
         Object.assign(this, { section: 'league', page: 'race' });
         if (!this.odds) this.loadOdds();
+        preloadShareLib();
       } else if (a === 'power') {
         Object.assign(this, { section: 'league', page: 'power' });
         this.loadPower();
@@ -227,6 +228,7 @@ window.Core = {
         const coach = ['coaching', 'cap'].includes(a) || (a === 'deep' && b === 'coach');
         const deep = coach || ['deep', 'luck', 'expected'].includes(a);
         this.page = deep ? 'deep' : 'standings';
+        if (!deep) this.loadOddsBacktest();
         if (deep) this.deepView = coach ? 'coach' : (a === 'deep' && b === 'variance') ? 'variance' : 'luck';
         if (coach) this.loadAll();
       }
