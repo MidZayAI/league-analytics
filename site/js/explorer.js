@@ -14,6 +14,7 @@ const EX_GROUPS = ['Results', 'Skill', 'Luck', 'Style'];
 window.Explorer = {
   exData: null, exPresets: EX_PRESETS, exGroups: EX_GROUPS,
   exPreset: 'overview', exCols: EX_PRESETS[0].cols.slice(), exSort: null, exAsc: false,
+  exMineFirst: true, exOpen: null, exPerWk: false,
   exQ: '', exSeason: 'all', exOwner: 'all', exComplete: false, exPlayoffs: false, exChamps: false, exInactive: false, exPctMode: 'all',
 
   async loadExplorer() {
@@ -32,7 +33,64 @@ window.Explorer = {
   exAdd(key) { if (key && !this.exCols.includes(key)) { this.exCols = [...this.exCols, key]; this.exPreset = null; } },
   exSortBy(k) { if (this.exSort === k) this.exAsc = !this.exAsc; else { this.exSort = k; this.exAsc = false; } },
   get exSortKey() { return this.exSort && this.exCols.includes(this.exSort) ? this.exSort : this.exCols[0]; },
-  exP(r, k) { return (this.exPctMode === 'season' ? r.ps : r.p)?.[k]; },
+  // season totals that only compare fairly per week (mid-season rows have fewer weeks)
+  exTotKeys: ['exp_w', 'fair_w', 'luck_w', 'pl_w', 'sched', 'timing', 'luck_net', 'vs_odds', 'bad_beats', 'lucky_wins', 'trades'],
+  exIsTot(k) { return this.exTotKeys.includes(k); },
+  exWk(r) { return r.weeks || (r.w + r.l + r.t) || 1; },
+  exVal(r, k) { const v = r.v[k]; return v == null || !(this.exPerWk && this.exIsTot(k)) ? v : v / this.exWk(r); },
+  // per-week percentiles: same pools as the pipeline (finished, still-managed seasons; or that season)
+  get exPwPools() {
+    return memo('exPwPools', [this.exData], () => {
+      const R = (this.exData?.rows || []).filter((r) => !r.inactive), out = { all: {}, season: {} };
+      this.exTotKeys.forEach((k) => {
+        out.all[k] = R.filter((r) => r.complete && r.v[k] != null).map((r) => r.v[k] / this.exWk(r)).sort((a, b) => a - b);
+        out.season[k] = {};
+        R.filter((r) => r.v[k] != null).forEach((r) => { (out.season[k][r.season] = out.season[k][r.season] || []).push(r.v[k] / this.exWk(r)); });
+        Object.values(out.season[k]).forEach((a) => a.sort((x, y) => x - y));
+      });
+      return out;
+    });
+  },
+  exP(r, k) {
+    if (this.exPerWk && this.exIsTot(k) && r.v[k] != null) {
+      const P = this.exPwPools, pool = this.exPctMode === 'season' ? P.season[k]?.[r.season] : P.all[k];
+      if (!pool?.length) return null;
+      const v = r.v[k] / this.exWk(r), lo = pool.filter((x) => x < v).length, eq = pool.filter((x) => x === v).length;
+      const p = (lo + 0.5 * eq) / pool.length;
+      return +(this.exStat(k).dir < 0 ? 1 - p : p).toFixed(3);
+    }
+    return (this.exPctMode === 'season' ? r.ps : r.p)?.[k];
+  },
+  exIsMine(r) { return !!this.myOwner && r.owner_id === this.myOwner; },
+  exSoFar(r) { return r.complete ? '' : `so far · ${this.exWk(r)} wk${this.exWk(r) === 1 ? '' : 's'}`; },
+  // small line under a value: per-week rate for in-progress seasons (totals mode), or the total (per-week mode)
+  exSub(r, k) {
+    const v = r.v[k];
+    if (v == null || !this.exIsTot(k)) return '';
+    if (k === 'luck_net' && r.won_luck != null) return `${r.won_luck} won · ${r.lost_luck} lost`;
+    if (this.exPerWk) return `${this.exFmt(k, v)} total`;
+    return r.complete ? '' : `${fmt.signed(v / this.exWk(r), 2)}/wk`;
+  },
+  exToggleOpen(r) { const id = this.exId(r); this.exOpen = this.exOpen === id ? null : id; },
+  // row breakdown: how the season was built, and the luck family
+  exBreak(r) {
+    const sp = r.split, v = r.v;
+    const parts = sp ? [
+      { label: 'Talent', val: sp.talent, info: 'Proven roster strength vs the league average' },
+      { label: 'Decisions', val: sp.decisions, info: 'Pickups, lineup & cap, unused games' },
+      { label: 'Player luck', val: sp.luck, info: 'Injuries/rest + players vs projections, in points' },
+      { label: 'Projection gap', val: sp.gap, info: 'What projections missed that isn’t luck or decisions' },
+    ] : [];
+    const max = Math.max(1, ...parts.map((x) => Math.abs(x.val || 0)));
+    const wins = r.w + 0.5 * r.t;
+    return {
+      parts: parts.map((x) => ({ ...x, w: Math.round(Math.abs(x.val || 0) / max * 50), up: (x.val || 0) >= 0 })),
+      wins, fair: v.fair_w, luck: v.luck_w,
+      fam: [['Player luck', v.pl_w, 'pl_w'], ['Matchup luck', v.sched, 'sched'], ['Luck timing', v.timing, 'timing']].filter((x) => x[1] != null),
+      won: r.won_luck, lost: r.lost_luck,
+    };
+  },
+
   get exSeasons() { return [...new Set((this.exData?.rows || []).map((r) => r.season))].sort((a, b) => b - a); },
   get exOwners() {
     const by = {};
@@ -47,8 +105,12 @@ window.Explorer = {
       && (!q || r.name.toLowerCase().includes(q) || (this.profile(r.owner_id).name || '').toLowerCase().includes(q) || String(r.season).includes(q)
         || fmt.seasonLabel(r.season).includes(q)));
     // percentiles are direction-adjusted, so sorting on them puts the best (or "most", for style) first
-    return R.sort((a, b) => { const x = this.exP(a, k), y = this.exP(b, k);
+    void this.exPerWk;
+    R.sort((a, b) => { const x = this.exP(a, k), y = this.exP(b, k);
       if (x == null) return 1; if (y == null) return -1; return this.exAsc ? x - y : y - x; });
+    // my team's seasons float to the top (keeping their sorted order) when pinned
+    if (this.exMineFirst && this.myOwner) return [...R.filter((r) => r.owner_id === this.myOwner), ...R.filter((r) => r.owner_id !== this.myOwner)];
+    return R;
   },
   exFmt(k, v) {
     if (v == null) return '–';
@@ -91,6 +153,7 @@ window.Explorer = {
     const fl = [['done', this.exComplete], ['po', this.exPlayoffs], ['champ', this.exChamps], ['inact', this.exInactive]].filter((x) => x[1]).map((x) => x[0]);
     if (fl.length) P.set('fl', fl.join(','));
     if (this.exPctMode === 'season') P.set('pct', 'season');
+    if (this.exPerWk) P.set('pw', '1');
     if (this.exCmp.length) P.set('cmp', this.exCmp.join(','));
     if (this.exSimMode !== 'style') P.set('sim', this.exSimMode);
     return P.toString().replace(/%2C/g, ',');
@@ -109,6 +172,7 @@ window.Explorer = {
     const fl = (P.get('fl') || '').split(',');
     this.exComplete = fl.includes('done'); this.exPlayoffs = fl.includes('po'); this.exChamps = fl.includes('champ'); this.exInactive = fl.includes('inact');
     this.exPctMode = P.get('pct') === 'season' ? 'season' : 'all';
+    this.exPerWk = P.get('pw') === '1';
     this.exCmp = (P.get('cmp') || '').split(',').filter((x) => /^\d{4}-\d+$/.test(x)).slice(0, 3);
     this.exSimMode = ['both', 'skill'].includes(P.get('sim')) ? P.get('sim') : 'style';
   },

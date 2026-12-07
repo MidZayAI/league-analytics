@@ -198,7 +198,8 @@ def build():
                      "w": h["w"], "l": h["l"], "t": h["t"], "finish": fin, "complete": bool(h.get("complete")),
                      "playoffs": bool(h.get("playoffs")), "champion": bool(h.get("champion")),
                      "inactive": bool(r.get("inactive")), "weeks": r.get("weeks") or g,
-                     "won_luck": r.get("won_luck"), "lost_luck": r.get("lost_luck"), "v": v})
+                     "won_luck": r.get("won_luck"), "lost_luck": r.get("lost_luck"),
+                     "split": rep.get("split"), "lg_pts": rep.get("lg_pts"), "v": v})
 
     pool = [x for x in rows if x["complete"] and not x["inactive"]]
     for key, *_rest in STATS:

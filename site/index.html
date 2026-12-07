@@ -3943,6 +3943,8 @@
           <button class="week-chip" :class="exPlayoffs && 'active'" @click="exPlayoffs = !exPlayoffs">Playoff teams</button>
           <button class="week-chip" :class="exChamps && 'active'" @click="exChamps = !exChamps">Champions</button>
           <button class="week-chip" :class="exInactive && 'active'" @click="exInactive = !exInactive">Show inactive</button>
+          <button class="week-chip" :class="exPerWk && 'active'" @click="exPerWk = !exPerWk" title="Show season totals (wins, luck, trades…) per week, so seasons still in progress compare fairly">Per week</button>
+          <button class="week-chip" x-show="myOwner" :class="exMineFirst && 'active'" @click="exMineFirst = !exMineFirst" title="Pin your team's seasons to the top">My team first</button>
           <div class="seg">
             <button :class="exPctMode === 'all' && 'active'" @click="exPctMode = 'all'">All-time pct</button>
             <button :class="exPctMode === 'season' && 'active'" @click="exPctMode = 'season'">Within season</button>
@@ -4056,7 +4058,13 @@
             </template>
           </div>
         </div>
-        <div class="text-[12.5px] text-muted" x-text="`${exRows.length} team-seasons · ☐ tick up to 3 to compare · big number = value, small = percentile (${exPctMode === 'all' ? 'vs every finished team-season' : 'within that season'}). Blue good / red bad; violet = style. Tap a column name to sort; ▾ to swap it.`"></div>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] text-muted">
+          <span class="flex items-center gap-1.5"><span>1st</span>
+            <span class="inline-flex h-2.5 w-28 rounded-full overflow-hidden" style="border: 1px solid var(--grid)"><template x-for="q in [0.02, 0.15, 0.3, 0.5, 0.7, 0.85, 0.98]" :key="q"><span class="flex-1 h-full" :style="rkCell(q) || 'background: transparent'"></span></template></span>
+            <span>99th</span></span>
+          <span x-text="`Small number = percentile ${exPctMode === 'all' ? 'vs every finished team-season since 2021-22' : 'within that season'}. Red = bad (or unlucky), blue = good (or lucky); violet = style, neither good nor bad.`"></span>
+          <span x-text="`${exRows.length} team-seasons · tap a row for its breakdown · ☐ to compare · tap a column name to sort, ▾ to swap.`"></span>
+        </div>
         <div class="card !p-0 overflow-auto max-h-[78vh]">
           <table class="tbl ex-tbl w-full">
             <thead>
@@ -4091,10 +4099,11 @@
                 </th>
               </tr>
             </thead>
-            <tbody>
               <template x-for="(r, i) in exRows" :key="r.season + '-' + r.team_id">
-                <tr :class="r.inactive && 'opacity-60'">
-                  <td class="ex-sticky !pl-2">
+              <tbody>
+                <tr :class="[r.inactive && 'opacity-60', exOpen === exId(r) && 'ex-open']" class="cursor-pointer" @click="if (!$event.target.closest('a, button, select')) exToggleOpen(r)"
+                    :style="exIsMine(r) ? 'background: color-mix(in srgb, var(--s1) 9%, transparent)' : ''">
+                  <td class="ex-sticky !pl-2" :style="exIsMine(r) ? 'box-shadow: inset 3px 0 0 var(--s1)' : ''">
                     <div class="flex items-center gap-1.5 min-w-0">
                     <button class="ex-cb" :class="exIsCmp(r) && 'on'" :style="exIsCmp(r) ? `background:${exCmpColor(exCmp.indexOf(exId(r)))};border-color:transparent` : ''"
                             :disabled="!exIsCmp(r) && exCmp.length >= 3" @click="exToggleCmp(r)"
@@ -4108,6 +4117,10 @@
                         <span class="block text-[11.5px] text-muted truncate" x-text="fmt.seasonLabel(r.season) + (profile(r.owner_id).name && profile(r.owner_id).name !== r.name ? ' · now ' + profile(r.owner_id).name : '')"></span>
                         <span class="block text-[11.5px] text-ink2 truncate sm:hidden" x-text="exRecord(r) + ' · ' + r.finish"></span>
                         <span class="block text-[11px] truncate" style="color: var(--s7)" x-text="r.tags.join(' · ')"></span>
+                        <span class="inline-flex items-center gap-1 mt-0.5" x-show="exIsMine(r) || !r.complete">
+                          <span class="you" x-show="exIsMine(r)">YOU</span>
+                          <span class="rounded px-1 text-[10.5px] font-semibold" style="background: var(--wash); color: var(--ink2)" x-show="!r.complete" x-text="exSoFar(r)"></span>
+                        </span>
                       </span>
                     </a>
                     </div>
@@ -4115,14 +4128,61 @@
                   <td class="whitespace-nowrap text-[13px] hidden sm:table-cell"><div x-text="exRecord(r)"></div><div class="text-[11.5px] text-muted" x-text="r.finish + (r.complete ? '' : ' · in progress')"></div></td>
                   <template x-for="(k, j) in exCols" :key="k + j">
                     <td class="num" :style="exCell(r, k)">
-                      <div class="font-bold text-[14px] tabular-nums" x-text="exFmt(k, r.v[k])"></div>
+                      <div class="font-bold text-[14px] tabular-nums" x-text="exPerWk && exIsTot(k) && r.v[k] != null ? fmt.signed(exVal(r, k), 2) : exFmt(k, r.v[k])"></div>
+                      <div class="text-[10.5px] text-ink2 tabular-nums whitespace-nowrap" x-show="exSub(r, k)" x-text="exSub(r, k)"></div>
                       <div class="text-[11px] text-muted tabular-nums" x-text="exPctTxt(exP(r, k))"></div>
                     </td>
                   </template>
-                  <td></td>
+                  <td class="text-muted text-[12px] pr-2" x-text="exOpen === exId(r) ? '▴' : '▾'"></td>
                 </tr>
+                <template x-if="exOpen === exId(r)">
+                <tr>
+                  <td :colspan="exCols.length + 3" class="!p-0" style="background: var(--wash)">
+                    <div class="sticky left-0 p-3 md:p-4 max-w-[92vw] md:max-w-[760px]" x-data="{ B: exBreak(r) }">
+                      <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                        <div class="font-bold text-[14.5px]" x-text="`${r.name} · ${fmt.seasonLabel(r.season)}${r.complete ? '' : ' (so far)'}`"></div>
+                        <div class="text-[13px] text-ink2"><span x-text="`Record ${exRecord(r)}`"></span><span x-show="B.fair != null" x-text="` · luck-free ≈ ${fmt.n(B.fair, 1)} wins`"></span>
+                          <b class="ml-1" :class="(B.luck || 0) >= 0 ? 'up' : 'down'" x-show="B.luck != null" x-text="`(${fmt.signed(B.luck, 1)} W of luck)`"></b></div>
+                      </div>
+                      <div class="grid md:grid-cols-2 gap-4 mt-3">
+                        <div x-show="B.parts.length">
+                          <div class="label mb-1">How the season was built</div>
+                          <div class="text-[11.5px] text-muted mb-1.5">Points per week vs the league average that season</div>
+                          <template x-for="x in B.parts" :key="x.label">
+                            <div class="flex items-center gap-2 py-0.5 text-[12.5px]" :title="x.info">
+                              <span class="w-28 shrink-0 text-ink2" x-text="x.label"></span>
+                              <span class="relative flex-1 h-3.5">
+                                <span class="absolute top-0 bottom-0 left-1/2 w-px" style="background: var(--axis)"></span>
+                                <span class="absolute top-0.5 bottom-0.5 rounded-sm" :style="`${x.up ? 'left: 50%' : 'right: 50%'}; width: ${x.w}%; background: ${x.up ? 'var(--good)' : 'var(--bad)'}`"></span>
+                              </span>
+                              <span class="w-12 text-right tabular-nums font-semibold" x-text="fmt.signed(x.val, 0)"></span>
+                            </div>
+                          </template>
+                        </div>
+                        <div>
+                          <div class="label mb-1.5">Luck, in wins</div>
+                          <template x-for="f in B.fam" :key="f[2]">
+                            <div class="flex items-center justify-between py-0.5 text-[12.5px]" :title="exStat(f[2]).info">
+                              <span class="text-ink2" x-text="f[0]"></span>
+                              <span class="tabular-nums font-semibold" :class="f[1] >= 0 ? 'up' : 'down'" x-text="`${fmt.signed(f[1], 1)} W · ${exPctTxt(exP(r, f[2]))}`"></span>
+                            </div>
+                          </template>
+                          <div class="flex items-center justify-between py-0.5 text-[12.5px]" x-show="B.won != null" :title="exStat('luck_net').info">
+                            <span class="text-ink2">Matchups decided by player luck</span>
+                            <span class="tabular-nums font-semibold" x-text="`${B.won} won · ${B.lost} lost`"></span>
+                          </div>
+                          <div class="flex gap-3 mt-2 text-[12px] font-semibold">
+                            <a :href="teamHref(r.owner_id)" style="color: var(--s1)">Team page &rarr;</a>
+                            <a href="#/history/luck" style="color: var(--s1)">When luck matters &rarr;</a>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+                </template>
+              </tbody>
               </template>
-            </tbody>
           </table>
           <div class="p-8 text-center space-y-2" x-show="!exRows.length">
             <div class="font-semibold">No team-seasons match these filters</div>
@@ -4891,7 +4951,7 @@
 <script src="js/trades.js?v=24635f0591"></script>
 <script src="js/draft.js?v=4b0e80ba25"></script>
 <script src="js/swings.js?v=3b12f1ad51"></script>
-<script src="js/explorer.js?v=d7a1c601e8"></script>
+<script src="js/explorer.js?v=b8102576dd"></script>
 <script src="js/luckstudy.js?v=73d77b532f"></script>
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/power.js?v=764e9865d2"></script>
