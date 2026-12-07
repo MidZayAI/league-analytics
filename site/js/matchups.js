@@ -175,21 +175,35 @@ window.Matchups = {
     const word = v >= 0.4 ? 'Very lucky' : v >= 0.25 ? 'Lucky' : v <= -0.4 ? 'Very unlucky' : v <= -0.25 ? 'Unlucky' : 'About even';
     return { word, color: `var(${c})`, bg: `color-mix(in srgb, var(${c}) ${Math.abs(v) >= 0.25 ? 18 : 8}%, var(--wash))` };
   },
-  // player luck in wins (w = luck_w), with the percentile and its word kept for the hover text
+  // player luck chip: percentile vs every week since 2022; the wins it was worth go in the hover text
   luckChip(w, p, live = false) {
-    if (w == null) return null;
-    const lv = this.luckVerdict(p), t = this.luckTone(w);
-    const why = lv ? `${lv.word}: luckier than ${lv.n}% of weeks since 2022. ` : '';
-    return { val: w, txt: `Player luck ${fmt.signed(w, 1)} W`, color: t.color, bg: t.bg, style: `background: ${t.bg}; color: ${t.color}; white-space: nowrap`,
-      title: `${why}Wins gained or lost to injuries/rest and players beating or missing projections: how many more (or fewer) teams your ${live ? 'projected ' : ''}score beats with that luck vs an average week. Schedule not included.` };
+    const lv = this.luckVerdict(p);
+    if (!lv) return null;
+    const worth = w != null ? ` Worth ${fmt.signed(w, 2)} W: how many more (or fewer) of the other teams your ${live ? 'projected ' : ''}score beats with this luck vs an average week.` : '';
+    return { txt: `Player luck · ${lv.word} ${lv.n}`, color: lv.color, bg: lv.bg, style: `background: ${lv.bg}; color: ${lv.color}; white-space: nowrap`,
+      title: `${lv.word}: luckier than ${lv.n}% of weeks since 2022 (injuries/rest + players vs projections; schedule not included).${worth}` };
   },
-  // matchup luck: the result vs the share of the league this score would have beaten (all-play)
+  // when a week's luck was worth far more or less than its percentile usually means (bunched or spread-out scores)
+  luckTag(w, lev) {
+    if (w == null || lev == null || Math.abs(lev) < 0.25) return null;
+    const W = `${fmt.signed(w, 1)} W`;
+    const txt = lev > 0 ? (w > 0 ? `Timely luck ${W}` : 'Bad luck didn’t cost much') : (w < 0 ? `Costly bad luck ${W}` : 'Luck barely helped');
+    const usual = fmt.signed(w - lev, 2);
+    const why = lev > 0 === w > 0
+      ? 'Scores were bunched near yours, so the luck points moved you past more teams than usual.'
+      : 'Scores near yours were spread out, so the luck points changed less than usual.';
+    return { txt, style: 'border: 1px solid var(--grid); color: var(--ink2); white-space: nowrap',
+      title: `${why} Worth ${fmt.signed(w, 2)} W; a week at this percentile is usually worth ${usual} W.` };
+  },
+  // matchup luck chip: result minus the share of the league this score would have beaten, as a percentile
   matchupLuck(w) {
     if (!w || !w.result || w.allplay_w == null) return null;
+    const lv = this.luckVerdict(w.pct?.matchup);
+    if (!lv) return null;
     const val = (w.result === 'W' ? 1 : w.result === 'T' ? 0.5 : 0) - w.allplay_w;
-    const t = this.luckTone(val);
     const tot = w.luck_w != null ? ` Total luck this week (player + matchup): ${fmt.signed(val + w.luck_w, 1)} W.` : '';
-    return { val, ...t, style: `background: ${t.bg}; color: ${t.color}; white-space: nowrap`, title: this.glossary.matchupluck + tot };
+    return { val, txt: `Matchup luck · ${lv.word} ${lv.n}`, style: `background: ${lv.bg}; color: ${lv.color}; white-space: nowrap`,
+      title: `${lv.word}: luckier than ${lv.n}% of weeks. ${this.glossary.matchupluck} This week: ${fmt.signed(val, 2)} W.${tot}` };
   },
   sfPctText(st, unit = 'weeks') {
     if (st.pct == null) return '';

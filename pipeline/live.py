@@ -524,6 +524,10 @@ def main():
     # player luck in wins so far: all-play share of the projected final with vs without the luck points,
     # smoothed by each pair's final-score spread (the week isn't over), centered on the average week
     mu_luck = expected.luck_mean_pg(step_hist)
+    try:
+        luck_scale = json.loads((ROOT / "site" / "data" / "history.json").read_text(encoding="utf-8")).get("luck_scale") or []
+    except Exception:
+        luck_scale = []
     every = [x for m_ in matchups for x in (m_["home"], m_["away"])] + byes
     sd_of = lambda x: max((x.get("p90", x["proj"]) - x.get("p10", x["proj"])) / 2.563, 1.0)
     for x in every:
@@ -534,6 +538,8 @@ def main():
         lp = float(e_.get("availability", 0)) + float(e_.get("perf2", 0)) - mu_luck * float(e_["games_used"])
         e_["luck_w"] = expected.player_luck_w(float(x["proj"]), lp, [float(y["proj"]) for y in rest],
                                               [(sd_of(x) ** 2 + sd_of(y) ** 2) ** 0.5 for y in rest])
+        u_ = expected.usual_luck_w((e_.get("pct") or {}).get("luck"), luck_scale)
+        e_["luck_lev"] = round(e_["luck_w"] - u_, 3) if u_ is not None and e_["luck_w"] is not None else None
 
     # keep one point per SNAP_MIN_GAP window; a rerun inside the window replaces the latest point
     point = {"ts": now, "sp": sp_now, "mp": int(mp), "probs": snap}

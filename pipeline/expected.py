@@ -368,6 +368,16 @@ def player_luck_w(pts, luck_pts, others, sds=None):
     return None if a is None else round(a - b, 3)
 
 
+def usual_luck_w(p, scale):
+    """What a player-luck percentile is usually worth in wins (the league's luck_scale band it falls in)."""
+    if p is None or not scale:
+        return None
+    for b in scale:
+        if b.get("lo", 0) <= p < b.get("hi", 1.01):
+            return b["w"]
+    return None
+
+
 def percentile(sorted_vals, v):
     if not sorted_vals or v is None or v != v:
         return None

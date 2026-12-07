@@ -647,7 +647,7 @@ def add_reports(built, seasons):
                 pct = pw.get("pct") if isinstance(pw.get("pct"), dict) else {}
                 run.append({"mp": int(pw["mp"]), "tier": pw.get("tier"), "opp_id": _num(pw.get("opp_id")),
                             "opp": names.get(pw.get("opp_id")), "pts": _num(pw.get("pts")), "opp_pts": _num(pw.get("opp_pts")),
-                            "result": pw.get("result"), "luck": pct.get("luck"), "luck_w": _num(pw.get("luck_w")),
+                            "result": pw.get("result"), "luck": pct.get("luck"), "luck_w": _num(pw.get("luck_w")), "luck_lev": _num(pw.get("luck_lev")),
                             "decisions": round(float((pw.get("pickups") or 0) + (pw.get("lineup2") or 0) + (pw.get("unused") or 0)), 1),
                             "talent": round(float(pw["talent"]), 1) if _ok(pw.get("talent")) else None,
                             "opp_talent": round(float(opp.talent.iloc[0]), 1) if len(opp) and _ok(opp.talent.iloc[0]) else None})
@@ -831,8 +831,27 @@ def add_breakdown_percentiles(built):
     for lo, hi, lab in bands:
         b_ = [x for x in scale_rows if lo <= x[0] < hi]
         if b_:
-            LUCK_SCALE.append({"band": lab, "n": len(b_), "pts": round(sum(x[1] for x in b_) / len(b_)),
+            LUCK_SCALE.append({"band": lab, "lo": lo, "hi": hi, "n": len(b_), "pts": round(sum(x[1] for x in b_) / len(b_)),
                                "w": round(sum(x[2] for x in b_) / len(b_), 2)})
+    # matchup luck percentile (result minus all-play share, vs every regular-season week on record) and
+    # luck leverage (player luck in wins minus what its percentile is usually worth)
+    res_v = {"W": 1.0, "T": 0.5, "L": 0.0}
+    ml_of = lambda r: (res_v[r["result"]] - float(r["allplay_w"])) if r.get("result") in res_v and _ok(r.get("allplay_w")) else None
+    ml_hist = sorted(v for b in built.values() if "pickups" in b[1]
+                     for r in b[1][~b[1].playoff & b[1].result.notna()].to_dict("records") if (v := ml_of(r)) is not None)
+    for s, b in built.items():
+        w = b[1]
+        if "pickups" not in w:
+            continue
+        lev = []
+        for r, pc in zip(w.to_dict("records"), w["pct"]):
+            if isinstance(pc, dict):
+                v = ml_of(r)
+                if v is not None:
+                    pc["matchup"] = expected.percentile(ml_hist, v)
+            u = expected.usual_luck_w((pc or {}).get("luck") if isinstance(pc, dict) else None, LUCK_SCALE)
+            lev.append(round(r["luck_w"] - u, 3) if u is not None and r.get("luck_w") is not None and r["luck_w"] == r["luck_w"] else None)
+        w["luck_lev"] = lev
     # season roll-up and its percentile vs every team-season
     tot = [{k: float(g[k].sum()) for k in RANK_FIELDS} for _, _, g in seasons_rows]
     HS = expected.step_history(tot)
@@ -903,7 +922,7 @@ def main():
                  "e0", "e1", "e2", "e3", "e4", "opp_e4", "availability", "moves", "lineup", "breakouts", "hot_cold", "actual",
                  "x_result", "flipped", "hot", "cold",
                  "missed", "added", "dropped", "benched", "players", "pct", "lined_games", "games_used",
-                 "e0x", "pickups", "lineup2", "unused", "unused_games", "perf2", "repl", "talent", "luck_w"]
+                 "e0x", "pickups", "lineup2", "unused", "unused_games", "perf2", "repl", "talent", "luck_w", "luck_lev"]
     team_cols = ["team_id", "owner_id", "name", "abbrev", "logo", "seed", "rank_final", "w", "l", "t", "pf", "pa",
                  "exp_w", "luck", "allplay_pct", "pa_vs_avg", "bad_beats", "lucky_wins", "efficiency",
                  "bench_lost", "coaching_losses", "over_cap_weeks", "cap_deficit", "opp_cap_deficit",
@@ -996,6 +1015,13 @@ def main():
         explorer.build()
     except Exception as e:
         print(f"explorer step skipped: {e}")
+    try:  # History > When luck matters (needs the season files above)
+        import luck_study
+        luck_study.build(LUCK_SCALE, MU)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"luck study skipped: {e}")
     try:  # stream or keep: is dropping a player to fill the cap worth it (needs the season files above)
         import stream
         stream.build()
