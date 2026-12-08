@@ -97,10 +97,6 @@ const SUBNAV = {
     { id: 'health', label: 'Health', href: '#/league/health', pages: ['health'] },
     { id: 'stats', label: 'Stats', href: '#/stats', pages: ['stats', 'deep'] },
   ],
-  teams: [
-    { id: 'team', label: 'Team pages', href: '#/teams', pages: ['team'] },
-    { id: 'comps', label: 'Comps', href: '#/teams/comps', pages: ['comps'] },
-  ],
   moves: [
     { id: 'waivers', label: 'Waiver wire', href: '#/moves/waivers', pages: ['waivers'] },
     { id: 'streaming', label: 'Stream or keep', href: '#/moves/streaming', pages: ['streaming'] },
@@ -118,6 +114,7 @@ const SUBSUB = {
           { id: 'coach', label: 'Coaching & games cap', href: '#/league/deep/coach' }, { id: 'variance', label: 'Variance & depth', href: '#/league/deep/variance' }],
 };
 // one plain line under the pills: the question each view answers
+const TEAM_TABS = [{ id: 'overview', label: 'Overview' }, { id: 'manager', label: 'Manager' }, { id: 'history', label: 'History' }];
 const PAGE_LEDE = {
   matchups: 'Every matchup this week: live scores, win chances and what is left to play.',
   h2h: 'One matchup in full: how the week unfolded, who scored, and what luck and injuries did.',
@@ -128,7 +125,7 @@ const PAGE_LEDE = {
   health: 'What injuries cost each team, compared with what a roster like theirs normally loses.',
   stats: 'Every team-season in one sortable table: pick columns, filter, and compare any two.',
   deep: 'The numbers behind the standings: expected wins, coaching, games cap use, and how steady each team is.',
-  team: 'One team: record and odds, roster and health, luck and skill grades, and its season so far.',
+  team: 'One team in three tabs: this season (Overview), how they manage (Manager), and their record over time (History).',
   comps: 'Which past team-seasons each team plays most like.',
   waivers: 'Who to pick up: the best free agents for the rest of this week and beyond, plus the injury report.',
   streaming: 'Is it worth dropping a player for someone with more games this week? What this league’s history says.',
@@ -148,7 +145,8 @@ const FIND_TERMS = [
     ['All-play record', '#/league/deep', null, 'Your record if you played every team every week.'],
   ['Coaching rating', '#/league/deep/coach', 'process'], ['Process', '#/league/deep/coach', 'process'], ['Games cap use', '#/league/deep/coach', 'cap'],
   ['Variance', '#/league/deep/variance', 'variance'], ['Depth', '#/league/deep/variance', 'depth'], ['Report card', '#/teams', 'report'],
-  ['Manager tendencies', '#/teams', 'tend'], ['Trade personality', '#/teams', 'offerOwners'], ['Comps (plays most like)', '#/teams/comps', 'comps'],
+  ['Manager tendencies', '#/teams/manager', 'tend'], ['Trade personality', '#/teams/manager', 'offerOwners'], ['Comps (plays most like)', '#/teams/manager', 'comps'],
+  ['Game log', '#/teams/history', null, 'Every matchup this team played, with scores and results.'], ['Franchise history', '#/teams/history', null, 'Each season of this franchise: record, finish and points.'],
   ['Luck & skill ranks', '#/league/luck/ranks', 'ranks'], ['When luck matters', '#/league/luck/study', 'playerluck'], ['Stats table', '#/stats', 'explorer'],
   ['Waiver wire', '#/moves/waivers', 'waivers'], ['Injury report', '#/moves/injuries', 'injuries'], ['Stream or keep', '#/moves/streaming', 'stream'],
   ['Trade analyzer', '#/moves/trades', 'trades'], ['Trade grades', '#/moves/trades', 'tradeGrades'], ['Draft grades', '#/moves/draft', 'draft'],
@@ -176,7 +174,7 @@ window.Core = {
   section: 'live', page: 'matchups', loading: true, error: null, themeTick: 0, myOwner: null,
   teamSel: null, ownerSel: null, luckTeam: 'all', luckFilter: 'all', includeCurrent: false,
   weekSel: null, weekMid: null, gridView: false, rosterSide: 0, nowTick: Date.now(),
-  sections: SECTIONS, subnavs: SUBNAV, subsubs: SUBSUB, finderOpen: false, finderQ: '', finderSel: 0, subHref: SUB_HREF, leagueViews: LEAGUE_VIEWS, glossary: GLOSSARY, silhouette: SILHOUETTE,
+  sections: SECTIONS, teamTabs: TEAM_TABS, teamTab: 'overview', subnavs: SUBNAV, subsubs: SUBSUB, finderOpen: false, finderQ: '', finderSel: 0, subHref: SUB_HREF, leagueViews: LEAGUE_VIEWS, glossary: GLOSSARY, silhouette: SILHOUETTE,
   fmt, tableHtml, grade,
 
   async init() {
@@ -306,12 +304,11 @@ window.Core = {
       if (view === 'streaming') this.loadStream();
       if (a === 'injuries') this.injOpen = true;
       if (view === 'draft') { await this.seasonWithResults(); this.loadDraft(); }
-    } else if (sec === 'teams' && a === 'comps') {
-      await this.seasonWithResults();
-      Object.assign(this, { section: 'teams', page: 'comps' });
-      this.loadExplorer();
     } else if (sec === 'teams' || sec === 'team') {
       await this.seasonWithResults();
+      // #/team/<owner>[/manager|/history] · #/teams[/manager|/history] (your team, or the last one viewed) · #/teams/comps -> Manager
+      const tabOf = (x) => (x === 'comps' ? 'manager' : TEAM_TABS.some((t) => t.id === x) ? x : 'overview');
+      this.teamTab = tabOf(sec === 'team' ? b : a);
       const owner = sec === 'team' && a ? decodeURIComponent(a) : (this.myOwner || this.S?.teams.find((t) => t.team_id === this.teamSel)?.owner_id);
       const t = this.S?.teams.find((x) => x.owner_id === owner);
       Object.assign(this, { section: 'teams', page: 'team', teamOwner: owner, ownerSel: owner });
@@ -343,7 +340,7 @@ window.Core = {
   get finderItems() {
     const out = [];
     for (const sec of SECTIONS) {
-      const views = SUBNAV[sec.id] || [{ id: sec.id, label: sec.label, href: '#/' + sec.id, pages: ['matchups'] }];
+      const views = SUBNAV[sec.id] || [{ id: sec.id, label: sec.label, href: '#/' + sec.id, pages: [sec.id === 'teams' ? 'team' : 'matchups'] }];
       for (const v of views) {
         out.push({ kind: 'Page', label: v.label, where: sec.label, href: v.href, text: PAGE_LEDE[v.pages[0]] || '' });
         for (const x of SUBSUB[v.id] || []) {

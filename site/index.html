@@ -2318,7 +2318,7 @@
       <div class="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1" aria-label="Team"
            x-effect="void teamOwner; $nextTick(() => $el.querySelector('.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }))">
         <template x-for="t in teams" :key="t.team_id">
-          <a :href="`#/team/${encodeURIComponent(t.owner_id)}`" class="week-chip !pl-1.5" :class="t.owner_id === teamOwner && 'active'">
+          <a :href="`#/team/${encodeURIComponent(t.owner_id)}${teamTab === 'overview' ? '' : '/' + teamTab}`" class="week-chip !pl-1.5" :class="t.owner_id === teamOwner && 'active'">
             <img class="logo w-6 h-6" :src="logoOf(t.team_id)" alt="" @error="$el.src = avatarOf(t.team_id)">
             <span x-text="t.name"></span><span class="you" x-show="isMine(t.team_id)">YOU</span>
           </a>
@@ -2345,687 +2345,709 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <template x-for="r in teamRanks" :key="r.key">
-            <div class="card !py-3 !px-4">
-              <div class="flex items-center justify-between gap-1">
-                <span class="label truncate" x-text="r.label"></span>
-                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" :aria-label="`About ${r.label}`">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="r.info"></span></span>
-              </div>
-              <div class="text-[22px] font-extrabold tracking-tight mt-1" x-text="r.fmt(r.value)"></div>
-              <div class="text-[12px] font-semibold mt-0.5" :class="rankClass(r)" x-text="`#${r.rank} of ${r.of}`"></div>
-            </div>
-          </template>
-        </div>
-        <!-- Report card: new stats as grades / luck words / style words -->
-        <div class="card" x-show="reportCard">
-          <div class="flex items-center gap-3 mb-3">
-            <div class="shrink-0 rounded-xl w-[64px] h-[64px] flex flex-col items-center justify-center" style="background: var(--wash)">
-              <div class="text-[28px] font-extrabold leading-none" :style="`color: ${grade.color(reportCard?.overall)}`" x-text="reportCard?.overall || '–'"></div>
-              <div class="text-[10.5px] text-muted mt-0.5">overall</div>
-            </div>
-            <div class="min-w-0">
-              <h3 class="flex items-center gap-2">Report card
-                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How grades work">i</button><span class="pop" x-show="o" x-text="glossary.report"></span></span></h3>
-              <div class="sub" x-text="reportCard ? `${fmt.seasonLabel(season)}${reportCard.live ? ', ' + reportCard.weeks + ' weeks so far' : ''}. Graded against every team-season since 2021-22. Tap a tile for the details.` : ''"></div>
-            </div>
-          </div>
-          <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2">
-            <template x-for="t in reportCard?.tiles || []" :key="t.key">
-              <a :href="t.href || null" class="rounded-lg p-2.5 block min-w-0" style="background: var(--wash)" :title="t.info">
-                <div class="flex items-baseline justify-between gap-1">
-                  <span class="text-[12px] font-semibold text-ink2 truncate" x-text="t.label"></span>
-                  <span class="text-[22px] font-extrabold leading-none" :style="`color: ${grade.color(t.g)}`" x-text="t.g"></span>
-                </div>
-                <div class="relative h-1.5 rounded-full mt-2" style="background: linear-gradient(90deg, var(--bad), var(--grid) 50%, var(--good)); opacity: .8">
-                  <div class="absolute -top-[3px] w-[3px] h-3 rounded-sm" :style="`left: calc(${t.p * 100}% - 1.5px); background: var(--ink)`"></div>
-                </div>
-                <div class="text-[11.5px] mt-1.5" :style="`color: ${sfPctColor(t.p)}`" x-text="t.sub"></div>
-                <div class="text-[11.5px] text-muted truncate" x-text="t.txt"></div>
-              </a>
-            </template>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2" x-show="reportCard?.luck.length">
-            <template x-for="t in reportCard?.luck || []" :key="t.key">
-              <a :href="t.href" class="rounded-lg p-2.5 flex items-center gap-3 min-w-0" style="background: var(--wash)" :title="t.info">
-                <div class="min-w-0 flex-1">
-                  <div class="text-[12px] font-semibold text-ink2" x-text="t.label"></div>
-                  <div class="text-[11.5px] text-muted truncate" x-text="t.txt"></div>
-                </div>
-                <div class="text-right shrink-0">
-                  <div class="text-[14px] font-bold" :style="`color: ${t.color}`" x-text="t.word"></div>
-                  <div class="text-[11px] text-muted" x-text="`${fmt.ord(Math.min(99, Math.max(1, Math.round(t.p * 100))))} luck pct`"></div>
-                </div>
-              </a>
-            </template>
-          </div>
-          <div class="mt-3 pt-2 border-t" style="border-color: var(--grid)" x-show="reportCard?.style.length">
-            <div class="label mb-1.5">Style (not good or bad)</div>
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-2">
-              <template x-for="t in reportCard?.style || []" :key="t.label">
-                <div class="min-w-0">
-                  <div class="text-[11.5px] text-muted" x-text="t.label"></div>
-                  <div class="text-[13.5px] font-semibold" :class="t.word === 'Typical' ? 'text-ink2' : 'text-ink'" x-text="t.word"></div>
-                  <div class="text-[11px] text-muted truncate" x-text="t.txt"></div>
-                </div>
-              </template>
-            </div>
-          </div>
-        </div>
-        <!-- Comps: most similar finished team-seasons -->
-        <div class="card" x-show="exTeamComps.length">
-          <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
-            <div class="min-w-0">
-              <h3 class="flex items-center gap-2">Plays most like
-                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How comps work">i</button><span class="pop" x-show="o" x-text="glossary.comps"></span></span></h3>
-              <div class="sub" x-text="`The finished team-seasons closest to ${fmt.seasonLabel(season)} ${exTeamRow?.name || ''}${{ style: ' in how they play', both: ' in how they play and manage', skill: ' in how well they manage' }[exSimMode]}.`"></div>
-              <div class="text-[12px] mt-1" style="color: var(--warn)" x-show="exTeamRow && !exTeamRow.complete && (exTeamRow.wk || 0) < 4">Early in the season: styles are still settling.</div>
-            </div>
-            <div class="seg shrink-0">
-              <button :class="exSimMode === 'style' && 'active'" @click="exSimMode = 'style'">Style</button>
-              <button :class="exSimMode === 'both' && 'active'" @click="exSimMode = 'both'">Style + skill</button>
-              <button :class="exSimMode === 'skill' && 'active'" @click="exSimMode = 'skill'">Skill</button>
-            </div>
-          </div>
-          <div class="space-y-1.5">
-            <template x-for="(c, i) in exTeamComps" :key="exId(c.row)">
-              <a :href="`#/stats?cmp=${exId(exTeamRow)},${exId(c.row)}`" class="flex items-center gap-3 rounded-xl p-2.5 min-w-0 hover:brightness-110" style="background: var(--wash)" :title="'Compare side by side'">
-                <span class="text-[12px] text-muted w-4 text-right shrink-0" x-text="i + 1"></span>
-                <img class="logo w-9 h-9 shrink-0" :src="c.row.logo || silhouette" alt="" loading="lazy" @error="$el.src = silhouette">
-                <span class="min-w-0 flex-1">
-                  <span class="block font-semibold text-[13.5px] truncate" x-text="c.row.name + (c.row.owner_id === teamOwner ? ' (same owner)' : '')"></span>
-                  <span class="block text-[12px] text-ink2 truncate" x-text="fmt.seasonLabel(c.row.season) + ' · ' + exRecord(c.row) + ' · ' + c.row.finish"></span>
-                  <span class="block text-[11.5px] leading-snug mt-0.5" style="color: var(--s7)" x-text="(c.alike.length ? 'Both: ' + c.alike.join(', ') : '') + (c.gap ? (c.alike.length ? ' · ' : '') + 'Biggest gap: ' + c.gap : '')"></span>
-                </span>
-                <span class="text-right shrink-0">
-                  <span class="cmp-pill text-[15px]" x-text="Math.round(c.sim * 100) + '%'"></span>
-                  <span class="block text-[10.5px] text-muted mt-1" x-text="exSimWord(c.sim)"></span>
-                </span>
-              </a>
-            </template>
-          </div>
-          <div class="text-[12.5px] text-ink2 mt-3 pt-2 border-t" style="border-color: var(--grid)" x-text="exCompSummary(exTeamComps)"></div>
-        </div>
-        <!-- Trade personality (offers ESPN shows us) -->
-        <div class="card" x-show="teamTradeTraits">
-          <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
-            <div class="min-w-0">
-              <h3 class="flex items-center gap-2">Trade personality
-                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="About trade personality">i</button><span class="pop" x-show="o" x-text="glossary.offerOwners"></span></span></h3>
-              <div class="sub" x-text="teamTradeTraits ? `Every trade offer this owner sent or got that ESPN shows us, over ${teamTradeTraits.seasons} season${teamTradeTraits.seasons === 1 ? '' : 's'}.` : ''"></div>
-            </div>
-            <button class="week-chip shrink-0" @click="ofOpenTeam()">See the offers &rarr;</button>
-          </div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <template x-for="t in teamTradeTraits ? [
-                ['Offers sent', teamTradeTraits.all.sent, `${teamTradeTraits.cur.sent} this season`],
-                ['Offers received', teamTradeTraits.all.got, `${teamTradeTraits.all.gotAcc} accepted`],
-                ['Lowball rate', ofPct(teamTradeTraits.all.lowball), 'of offers sent'],
-                ['Avg seriousness', teamTradeTraits.all.serious ?? '–', 'of offers sent'],
-                ['Typical reply', teamTradeTraits.all.resp == null ? '–' : ofTime(teamTradeTraits.all.resp).replace(/^in /, ''), 'to offers received'],
-                ['Fastest no', teamTradeTraits.all.fastestNo == null ? '–' : ofTime(teamTradeTraits.all.fastestNo).replace(/^in /, ''), `${teamTradeTraits.all.instant} instant no's`],
-                ['Talks most with', teamTradeTraits.all.partner ? (profile(teamTradeTraits.all.partner.owner).name || '–') : '–', teamTradeTraits.all.partner ? `${teamTradeTraits.all.partner.n} offers` : ''],
-                ['Hidden no\'s', teamTradeTraits.all.hidden || 0, 'declines ESPN hides details of'],
-              ] : []" :key="t[0]">
-              <div class="rounded-lg p-2.5 min-w-0" style="background: var(--wash)">
-                <div class="text-[11.5px] text-muted" x-text="t[0]"></div>
-                <div class="text-[17px] font-bold truncate" x-text="t[1]"></div>
-                <div class="text-[11px] text-muted truncate" x-text="t[2]"></div>
-              </div>
-            </template>
-          </div>
-          <div class="text-[12.5px] text-ink2 mt-3 space-y-0.5" x-show="teamTradeTraits?.all.dodged || teamTradeTraits?.all.passedOn">
-            <div x-show="teamTradeTraits?.all.dodged && teamTradeTraits.all.dodged.hind.net < 0" x-text="teamTradeTraits?.all.dodged ? `Best no: ${fmt.seasonLabel(teamTradeTraits.all.dodged.season)}, turning down ${teamTradeTraits.all.dodged.items.filter((it) => it.from === teamTradeTraits.all.dodged.proposer).map((it) => it.name).join(', ')} saved ${Math.round(-teamTradeTraits.all.dodged.hind.net)} pts.` : ''"></div>
-            <div x-show="teamTradeTraits?.all.passedOn && teamTradeTraits.all.passedOn.hind.net > 0" x-text="teamTradeTraits?.all.passedOn ? `Worst no: ${fmt.seasonLabel(teamTradeTraits.all.passedOn.season)}, passing on ${teamTradeTraits.all.passedOn.items.filter((it) => it.from === teamTradeTraits.all.passedOn.proposer).map((it) => it.name).join(', ')} cost ${Math.round(teamTradeTraits.all.passedOn.hind.net)} pts.` : ''"></div>
-          </div>
-        </div>
+        <!-- team page tabs: Overview (this season) · Manager (how they play) · History -->
+        <nav class="seg max-w-full overflow-x-auto no-scrollbar" aria-label="Team page">
+          <template x-for="tb in teamTabs" :key="tb.id"><a :href="`#/team/${encodeURIComponent(T.owner_id)}${tb.id === 'overview' ? '' : '/' + tb.id}`" :class="teamTab === tb.id && 'active'" x-text="tb.label"></a></template>
+        </nav>
 
-        <!-- Manager tendencies -->
-        <div class="card" x-show="tend">
-          <div class="flex items-start justify-between gap-3 mb-1">
-            <div class="min-w-0"><h3 class="flex items-center gap-2">Manager tendencies
-              <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How tendencies are measured">i</button><span class="pop" x-show="o" x-text="glossary.tend"></span></span></h3>
-              <div class="sub" x-text="tend ? `How this owner runs a team · ${tend.scope}` : ''"></div></div>
-            <div class="seg shrink-0">
-              <button :class="!tendAll && 'active'" @click="tendAll = false">Season</button>
-              <button :class="tendAll && 'active'" @click="tendAll = true">All seasons</button>
-            </div>
-          </div>
-          <div class="flex flex-wrap gap-1.5 my-2" x-show="tend?.tags.length">
-            <template x-for="g in tend?.tags || []" :key="g"><span class="chip" x-text="g"></span></template>
-          </div>
-          <template x-for="r in tend?.rows || []" :key="r.k">
-            <div class="py-2 border-t flex items-center gap-3" style="border-color: var(--grid)">
-              <div class="flex-1 min-w-0">
-                <div class="text-[13px] font-medium truncate" x-text="r.label"></div>
-                <div class="relative h-1.5 rounded-full mt-1.5" style="background: var(--wash)" x-show="r.pos != null">
-                  <div class="absolute -top-[3px] w-[2px] h-3 rounded-sm" :style="`left: calc(${(r.lgpos ?? 0) * 100}% - 1px); background: var(--axis)`" x-show="r.lgpos != null"></div>
-                  <div class="absolute -top-[2px] w-2.5 h-2.5 rounded-full" :style="`left: calc(${(r.pos ?? 0) * 100}% - 5px); background: ${colorOf(teamOwner)}`"></div>
-                </div>
-              </div>
-              <div class="text-right shrink-0 w-[150px]">
-                <div class="flex items-baseline justify-end gap-2">
-                  <span class="text-[12px] font-semibold" :class="r.word === 'Typical' ? 'text-muted' : 'text-ink2'" x-show="r.word && !r.g" x-text="r.word"></span>
-                  <span class="text-[15px] font-bold tabular-nums" x-text="r.txt"></span>
-                  <span class="text-[18px] font-extrabold leading-none" x-show="r.g" :style="`color: ${grade.color(r.g)}`" x-text="r.g"></span>
-                </div>
-                <div class="text-[11px] text-muted" x-text="r.ptxt || `league ${r.lg}`"></div>
-              </div>
+        <template x-if="teamTab === 'overview'">
+        <div class="space-y-4">
+          <template x-if="teamBye">
+            <div class="card !py-3 flex items-center gap-3 text-[13.5px]">
+              <span class="chip !py-0.5 shrink-0">BYE</span>
+              <div class="min-w-0 flex-1 text-ink2" x-text="`No matchup in week ${live.mp}; nothing counts. Just for fun: ${fmt.n(teamBye.pts)} pts so far, ${fmt.n(teamBye.proj)} projected.`"></div>
             </div>
           </template>
-          <div class="text-[12px] text-muted mt-2" x-text="tend ? `Percentiles compare with every owner-season on record (every owner in All seasons; trades only with this season); only covering injuries is a skill, so only it gets a letter. Bar: this owner (dot) vs the league average (tick), fewest to most. Reaction is based on ${tend.events} time${tend.events === 1 ? '' : 's'} a top-8 scorer missed 2+ straight games.` : ''"></div>
-        </div>
 
-        <template x-if="season === odds?.season && oddsFor(T.team_id)">
-        <div class="grid grid-cols-3 gap-3">
-          <template x-for="k in ['playoff', 'bye', 'title']" :key="k">
-            <div class="card !py-3 !px-4">
-              <div class="flex items-center justify-between gap-1">
-                <span class="label" x-text="k === 'playoff' ? 'Playoff odds' : k === 'bye' ? 'Bye odds' : 'Title odds'"></span>
-                <span class="info-wrap" x-data="{ o: false }" x-show="k === 'playoff'"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the odds work">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="glossary.odds"></span></span>
+          <a x-show="teamLive" class="game flex items-center gap-3" :href="teamLive ? matchupHref(teamLive.matchup_id, live.mp) : '#'">
+            <span class="pill-live shrink-0"><span class="live-dot"></span>THIS WEEK</span>
+            <template x-for="s in teamLive ? [teamLive.home, teamLive.away] : []" :key="s.team_id">
+              <div class="flex items-center gap-2 min-w-0 flex-1" :class="s.team_id !== T.team_id && 'justify-end flex-row-reverse text-right'">
+                <img class="logo w-8 h-8" :src="logoOf(s.team_id)" :style="`--ring: ${teamColor(s.team_id)}`" alt="" @error="$el.src = avatarOf(s.team_id)">
+                <div class="min-w-0"><div class="text-sm font-semibold truncate" x-text="s.name"></div><div class="stat" x-text="fmt.pct(s.win_prob, 0) + ' to win'"></div></div>
+                <div class="score !text-[22px]" x-text="fmt.n(s.pts)"></div>
               </div>
-              <div class="text-[24px] font-extrabold tracking-tight mt-1" x-text="oddsPct(oddsFor(T.team_id)[k], k === 'playoff' ? oddsFor(T.team_id).clinched_playoffs : k === 'bye' && oddsFor(T.team_id).clinched_bye, oddsFor(T.team_id).eliminated)"></div>
-              <div class="text-[12px] font-semibold mt-0.5" :class="(oddsDelta(T.team_id, k) || 0) > 0.005 ? 'up' : (oddsDelta(T.team_id, k) || 0) < -0.005 ? 'down' : 'text-muted'"
-                   x-text="oddsDelta(T.team_id, k) == null ? 'vs last week: –' : `${oddsDelta(T.team_id, k) > 0.005 ? '▲' : oddsDelta(T.team_id, k) < -0.005 ? '▼' : ''} ${fmt.signed(oddsDelta(T.team_id, k) * 100, 0)} pts vs last week`"></div>
-            </div>
-          </template>
-        </div>
-        </template>
+            </template>
+          </a>
 
-        <template x-if="teamLineup">
-        <div class="card" x-data="{ di: 0 }">
-          <div class="flex flex-wrap items-start justify-between gap-2 mb-1">
-            <div>
-              <h3 class="flex items-center gap-2" x-text="lineups.plan_mp ? `Best lineup · week ${lineups.plan_mp} (planning ahead)` : `Best lineup · rest of week ${lineups.mp}`"></h3>
-              <div class="sub" x-text="`${teamLineup.starts} of ${teamLineup.rem_cap} cap games left · ~${fmt.n(teamLineup.plan_pts, 0)} projected pts` + (teamLineup.plan_pts - teamLineup.naive_pts >= 1 ? ` · +${fmt.n(teamLineup.plan_pts - teamLineup.naive_pts, 0)} vs starting your best every day` : '')"></div>
-            </div>
-            <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the lineup plan works">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="glossary.lineup"></span></span>
-          </div>
-          <template x-if="teamLineup.pickup">
-            <a href="#/waivers" class="flex items-center gap-3 rounded-xl p-3 my-3" style="background: var(--wash)">
-              <img class="hs w-10 h-10" :src="headshot(teamLineup.pickup.add.id)" alt="" @error="$el.src = silhouette">
-              <div class="min-w-0 flex-1 text-[13px]">
-                <div class="font-semibold truncate" x-text="`Add ${teamLineup.pickup.add.name} (${teamLineup.pickup.add.team})${teamLineup.pickup.add.status === 'WAIVERS' ? ' · waiver claim' : ''}`"></div>
-                <div class="text-muted truncate" x-text="`drop ${teamLineup.pickup.drop.name}`"></div>
-              </div>
-              <div class="text-right shrink-0"><div class="font-extrabold up" x-text="`+${fmt.n(teamLineup.pickup.gain, 0)}`"></div><div class="text-[12px] text-muted">pts this week</div></div>
-            </a>
-          </template>
-          <!-- desktop: player x day grid -->
-          <div class="hidden sm:block overflow-x-auto mt-2">
-            <table class="w-full text-[12.5px]">
-              <thead><tr class="label">
-                <th class="text-left font-semibold py-1.5">Player</th>
-                <template x-for="d in teamLineup.days" :key="d.sp"><th class="font-semibold text-center px-1" x-text="lineupDay(d.date)"></th></template>
-                <th class="text-right font-semibold">Proj</th>
-              </tr></thead>
-              <tbody>
-                <template x-for="p in teamLineup.players" :key="p.id">
-                  <tr class="border-t" style="border-color: var(--grid)">
-                    <td class="py-1.5 pr-2"><div class="flex items-center gap-2 min-w-0">
-                      <img class="hs w-7 h-7" :src="headshot(p.id)" alt="" loading="lazy" @error="$el.src = silhouette">
-                      <span class="truncate font-medium" x-text="p.name"></span>
-                      <span class="text-[12px] text-muted shrink-0" x-text="p.pro"></span>
-                      <span class="text-[12px] font-bold down shrink-0" x-show="p.inj && p.inj !== 'ACTIVE'" x-text="injShort(p.inj)"></span>
-                    </div></td>
-                    <template x-for="d in teamLineup.days" :key="d.sp">
-                      <td class="text-center px-1">
-                        <template x-if="p.days[d.sp]">
-                          <span class="inline-block min-w-[46px] rounded-md px-1.5 py-0.5 text-[12px] font-semibold"
-                                :style="p.days[d.sp].start ? 'background: var(--s1); color: #fff' : 'border: 1px solid var(--grid); color: var(--muted)'"
-                                :title="`${fmt.n(p.days[d.sp].fp, 1)} pts if he plays · ${fmt.pct(p.days[d.sp].p, 0)} to play`"
-                                x-text="p.days[d.sp].start ? p.days[d.sp].slot : 'bench'"></span>
-                        </template>
-                        <span x-show="!p.days[d.sp]" class="text-muted">–</span>
-                      </td>
-                    </template>
-                    <td class="text-right font-bold" x-text="p.proj ? fmt.n(p.proj, 0) : '–'"></td>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
-          </div>
-          <!-- phone: one day at a time -->
-          <div class="sm:hidden mt-2">
-            <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-2">
-              <template x-for="(d, i) in teamLineup.days" :key="d.sp">
-                <button class="week-chip" :class="di === i && 'active'" @click="di = i" x-text="lineupDay(d.date)"></button>
-              </template>
-            </div>
-            <template x-for="p in teamLineup.players.filter((x) => x.days[teamLineup.days[di]?.sp])" :key="p.id">
-              <div class="flex items-center gap-2.5 py-1.5 border-t" style="border-color: var(--grid)">
-                <span class="w-11 text-center rounded-md py-0.5 text-[12px] font-semibold shrink-0"
-                      :style="p.days[teamLineup.days[di].sp].start ? 'background: var(--s1); color: #fff' : 'border: 1px solid var(--grid); color: var(--muted)'"
-                      x-text="p.days[teamLineup.days[di].sp].start ? p.days[teamLineup.days[di].sp].slot : 'bench'"></span>
-                <img class="hs w-8 h-8" :src="headshot(p.id)" alt="" loading="lazy" @error="$el.src = silhouette">
-                <div class="min-w-0 flex-1"><div class="text-[13px] font-medium truncate" x-text="p.name"></div>
-                  <div class="text-[12px] text-muted" x-text="`${p.pro} · ${fmt.pct(p.days[teamLineup.days[di].sp].p, 0)} to play`"></div></div>
-                <span class="text-[13px] font-bold" x-text="fmt.n(p.days[teamLineup.days[di].sp].fp, 0)"></span>
+          <template x-if="season === odds?.season && oddsFor(T.team_id)">
+          <div class="grid grid-cols-3 gap-3">
+            <template x-for="k in ['playoff', 'bye', 'title']" :key="k">
+              <div class="card !py-3 !px-4">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="label" x-text="k === 'playoff' ? 'Playoff odds' : k === 'bye' ? 'Bye odds' : 'Title odds'"></span>
+                  <span class="info-wrap" x-data="{ o: false }" x-show="k === 'playoff'"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the odds work">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="glossary.odds"></span></span>
+                </div>
+                <div class="text-[24px] font-extrabold tracking-tight mt-1" x-text="oddsPct(oddsFor(T.team_id)[k], k === 'playoff' ? oddsFor(T.team_id).clinched_playoffs : k === 'bye' && oddsFor(T.team_id).clinched_bye, oddsFor(T.team_id).eliminated)"></div>
+                <div class="text-[12px] font-semibold mt-0.5" :class="(oddsDelta(T.team_id, k) || 0) > 0.005 ? 'up' : (oddsDelta(T.team_id, k) || 0) < -0.005 ? 'down' : 'text-muted'"
+                     x-text="oddsDelta(T.team_id, k) == null ? 'vs last week: –' : `${oddsDelta(T.team_id, k) > 0.005 ? '▲' : oddsDelta(T.team_id, k) < -0.005 ? '▼' : ''} ${fmt.signed(oddsDelta(T.team_id, k) * 100, 0)} pts vs last week`"></div>
               </div>
             </template>
           </div>
-          <div class="text-[12px] text-muted mt-2">Filled = start (slot), outlined = has a game but sits. Re-planned every refresh as games finish and news breaks.</div>
-        </div>
-        </template>
-        <template x-if="teamStream">
-        <div class="card">
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div class="min-w-0">
-              <h3 class="flex items-center gap-2">Stream or keep?
-                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the stream verdict works">i</button><span class="pop" x-show="o" x-text="glossary.streamLive"></span></span></h3>
-              <div class="sub" x-text="stHeadTxt(teamStream)"></div>
-              <div class="text-[12px] mt-1" style="color: var(--warn)" x-show="stLive?.bye">Adds during the bye cost nothing this week, but a rival can claim anyone you drop before week <span x-text="stLive?.plan_mp"></span> starts.</div>
-            </div>
-            <a href="#/moves/streaming" class="week-chip shrink-0">League history &rarr;</a>
+          </template>
+
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <template x-for="r in teamRanks" :key="r.key">
+              <div class="card !py-3 !px-4">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="label truncate" x-text="r.label"></span>
+                  <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" :aria-label="`About ${r.label}`">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="r.info"></span></span>
+                </div>
+                <div class="text-[22px] font-extrabold tracking-tight mt-1" x-text="r.fmt(r.value)"></div>
+                <div class="text-[12px] font-semibold mt-0.5" :class="rankClass(r)" x-text="`#${r.rank} of ${r.of}`"></div>
+              </div>
+            </template>
           </div>
-          <div class="text-[13px] text-muted mt-2" x-show="!teamStream.pairs.length" x-text="stNone(teamStream)"></div>
-          <div class="text-[13px] text-ink2 mt-2" x-show="stShortTxt(teamStream)" x-text="stShortTxt(teamStream)"></div>
-          <div class="space-y-2 mt-3">
-            <template x-for="(p, i) in teamStream.pairs" :key="p.add.id + '-' + p.drop.id">
-              <div class="rounded-xl p-3 min-w-0" style="background: var(--wash)" :style="i === 0 ? 'outline: 1px solid var(--grid)' : ''">
-                <div class="flex items-center gap-3 min-w-0">
-                  <img class="hs w-10 h-10 shrink-0" :src="headshot(p.add.id)" alt="" @error="$el.src = silhouette">
-                  <div class="min-w-0 flex-1 text-[13px]">
-                    <div class="font-semibold truncate" x-text="stPairTitle(p)"></div>
-                    <div class="text-muted truncate" x-text="stPairSub(p)"></div>
+
+          <template x-if="teamRoster">
+          <div class="card">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div>
+                <h3 class="flex items-center gap-2">Roster projections
+                  <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How projections work">i</button><span class="pop" x-show="o" x-text="rsMode === 'today' ? glossary.today : rsMode === 'week' ? glossary.projblend : glossary.longterm"></span></span></h3>
+                <div class="sub" x-text="`~${fmt.n(teamRoster.weekly_sim, 0)} expected pts per remaining week (cap-aware)`"></div>
+              </div>
+              <div class="flex gap-1.5">
+                <button class="week-chip" :class="rsMode === 'today' && 'active'" @click="rsMode = 'today'">Today</button>
+                <button class="week-chip" :class="rsMode === 'week' && 'active'" @click="rsMode = 'week'">This week</button>
+                <button class="week-chip" :class="rsMode === 'ros' && 'active'" @click="rsMode = 'ros'">Rest of season</button>
+              </div>
+            </div>
+            <div x-show="rsMode === 'today'">
+              <div class="text-[12px] text-muted py-2" x-show="!teamToday.length">No games left today for this roster (or today's games have already tipped off).</div>
+              <template x-for="p in teamToday" :key="'t' + p.id">
+                <div class="flex items-center gap-2.5 py-1.5 border-t" style="border-color: var(--grid)">
+                  <img class="hs w-8 h-8" :src="headshot(p.id)" alt="" loading="lazy" @error="$el.src = silhouette">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-[13px] font-medium truncate" x-text="p.name"></span>
+                      <span class="text-[12px] font-bold down shrink-0" x-show="p.inj" x-text="injShort(p.inj)"></span>
+                      <span class="text-[12px] text-muted shrink-0" x-show="p.slot === 13">IR</span>
+                      <span class="text-[12px] text-muted shrink-0" x-show="p.slot === 12">bench</span>
+                    </div>
+                    <div class="text-[12px] text-muted truncate"
+                         x-text="p.fp != null ? [`${p.team} vs ${p.opp || '?'}`, tipTime(p.tip), p.moved?.length ? p.moved.join(', ') : ''].filter(Boolean).join(' · ')
+                                              : [p.team, `no line yet · model ${fmt.n(p.model, 1)}`, p.p != null ? `${fmt.pct(p.p, 0)} to play` : ''].filter(Boolean).join(' · ')"></div>
                   </div>
                   <div class="text-right shrink-0">
-                    <span class="inline-block rounded-full px-2.5 py-0.5 text-[12px] font-bold" :style="`background: color-mix(in srgb, ${stVerdictColor(p.verdict)} 22%, transparent); color: var(--ink)`" x-text="p.verdict"></span>
-                    <div class="text-[11.5px] font-semibold mt-0.5" :style="`color: ${stVerdictColor(p.verdict)}`" x-text="`${stOdds(p.net[teamStream.primary])} ${stOddsLabel(teamStream)}`"></div>
-                  </div>
-                </div>
-                <div class="grid grid-cols-3 gap-1.5 mt-2 text-center text-[11.5px]">
-                  <div class="rounded-lg py-1.5" style="background: var(--surface)"><div class="text-muted">This week</div><div class="font-bold" x-text="stOdds(p.gain[teamStream.primary])"></div></div>
-                  <div class="rounded-lg py-1.5" style="background: var(--surface)"><div class="text-muted">Rest of season</div><div class="font-bold" x-text="stOdds(p.cost[teamStream.primary])"></div></div>
-                  <div class="rounded-lg py-1.5" style="background: var(--surface)"><div class="text-muted">Rival grabs him</div><div class="font-bold" x-text="stOdds(p.rival[teamStream.primary])"></div></div>
-                </div>
-                <div class="text-[12px] text-ink2 mt-2" x-text="stWhy(teamStream, p)"></div>
-              </div>
-            </template>
-          </div>
-          <!-- a second move now, on top of the best one -->
-          <template x-if="teamStream.second && teamStream.pairs.length">
-            <div class="flex items-center gap-2.5 mt-2 rounded-xl p-3 min-w-0 text-[12.5px]" style="background: var(--wash)">
-              <img class="hs w-8 h-8 shrink-0" :src="headshot(teamStream.second.add.id)" alt="" loading="lazy" @error="$el.src = silhouette">
-              <div class="min-w-0 flex-1">
-                <div class="truncate"><span class="text-muted">Second move on top:</span> <b x-text="stPairTitle(teamStream.second).replace(/^Add /, 'add ')"></b></div>
-                <div class="text-muted truncate" x-text="stPairSub(teamStream.second)"></div>
-              </div>
-              <div class="text-right shrink-0">
-                <span class="inline-block rounded-full px-2 py-0.5 text-[11.5px] font-bold" :style="`background: color-mix(in srgb, ${stVerdictColor(teamStream.second.verdict)} 22%, transparent)`" x-text="teamStream.second.verdict"></span>
-                <div class="text-[11.5px] font-semibold mt-0.5" :style="`color: ${stVerdictColor(teamStream.second.verdict)}`" x-text="`${stOdds(teamStream.second.net[teamStream.primary])} ${stOddsLabel(teamStream)}`"></div>
-              </div>
-            </div>
-          </template>
-
-          <!-- if someone sits: plan the next drop now -->
-          <template x-if="teamStream.ifthen?.length">
-            <div class="mt-4">
-              <div class="label mb-1">If someone sits</div>
-              <template x-for="x in teamStream.ifthen" :key="x.player.id">
-                <div class="py-2 border-t text-[12.5px]" style="border-color: var(--grid)">
-                  <div class="flex items-start gap-2">
-                    <div class="min-w-0 flex-1">
-                      <div class="font-semibold" x-text="stIfHead(x, teamStream)"></div>
-                      <div class="text-ink2 mt-0.5" x-text="stIfBody(teamStream, x)"></div>
-                    </div>
-                    <div class="text-right shrink-0">
-                      <span class="inline-block rounded-full px-2 py-0.5 text-[11.5px] font-bold" :style="`background: color-mix(in srgb, ${stIfColor(x.verdict)} 22%, transparent)`" x-text="x.verdict"></span>
-                      <div class="text-[11.5px] font-semibold mt-0.5" x-show="x.move" :style="`color: ${stIfColor(x.verdict)}`" x-text="x.move ? `${stOdds(x.move.net[teamStream.primary])} ${stOddsLabel(teamStream)}` : ''"></div>
-                    </div>
+                    <div class="font-bold text-[14px]" x-text="p.fp != null ? fmt.n(p.fp, 1) : '–'"></div>
+                    <div class="text-[12px]" :class="(p.delta || 0) > 0.4 ? 'up' : (p.delta || 0) < -0.4 ? 'down' : 'text-muted'"
+                         x-text="p.fp == null ? 'no line' : (p.delta == null || Math.abs(p.delta) < 0.5 ? 'line FP' : `${p.delta > 0 ? '▲' : '▼'} ${fmt.n(Math.abs(p.delta), 1)} since open`)"></div>
                   </div>
                 </div>
               </template>
             </div>
-          </template>
-
-          <!-- who's safe to drop -->
-          <div class="mt-4">
-            <div class="label mb-1">Who's safe to drop</div>
-            <template x-for="r in stRosterRows(teamStream)" :key="r.id">
-              <div class="flex items-center gap-2 py-1 text-[12.5px] min-w-0 border-t" style="border-color: var(--grid)">
-                <span class="min-w-0 flex-1 truncate font-medium" x-text="r.name"></span>
-                <span class="shrink-0 text-muted tabular-nums" x-text="`${fmt.n(r.ros, 1)} FP/g`"></span>
-                <span class="shrink-0 rounded-full px-2 py-[1px] text-[11px] font-bold whitespace-nowrap" :style="`background: color-mix(in srgb, ${stTag[r.tag].color} 22%, transparent)`" x-text="stTag[r.tag].label" :title="stKeepWhy(r)"></span>
-              </div>
-            </template>
-            <div class="text-[11.5px] text-muted mt-1.5"><a href="#/moves/streaming" class="underline">Why each player →</a> Compared with what's on the waiver wire now; a rival claim and re-adding him after waivers are both counted.</div>
-          </div>
-        </div>
-        </template>
-
-        <template x-if="teamRoster">
-        <div class="card">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <div>
-              <h3 class="flex items-center gap-2">Roster projections
-                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How projections work">i</button><span class="pop" x-show="o" x-text="rsMode === 'today' ? glossary.today : rsMode === 'week' ? glossary.projblend : glossary.longterm"></span></span></h3>
-              <div class="sub" x-text="`~${fmt.n(teamRoster.weekly_sim, 0)} expected pts per remaining week (cap-aware)`"></div>
-            </div>
-            <div class="flex gap-1.5">
-              <button class="week-chip" :class="rsMode === 'today' && 'active'" @click="rsMode = 'today'">Today</button>
-              <button class="week-chip" :class="rsMode === 'week' && 'active'" @click="rsMode = 'week'">This week</button>
-              <button class="week-chip" :class="rsMode === 'ros' && 'active'" @click="rsMode = 'ros'">Rest of season</button>
-            </div>
-          </div>
-          <div x-show="rsMode === 'today'">
-            <div class="text-[12px] text-muted py-2" x-show="!teamToday.length">No games left today for this roster (or today's games have already tipped off).</div>
-            <template x-for="p in teamToday" :key="'t' + p.id">
-              <div class="flex items-center gap-2.5 py-1.5 border-t" style="border-color: var(--grid)">
+            <div x-show="rsMode !== 'today'">
+            <template x-for="p in teamRoster.players" :key="p.id">
+              <div class="flex items-center gap-2.5 py-1.5 border-t" style="border-color: var(--grid)" x-data="{ open: false }" @click="open = !open">
                 <img class="hs w-8 h-8" :src="headshot(p.id)" alt="" loading="lazy" @error="$el.src = silhouette">
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1.5">
                     <span class="text-[13px] font-medium truncate" x-text="p.name"></span>
                     <span class="text-[12px] font-bold down shrink-0" x-show="p.inj" x-text="injShort(p.inj)"></span>
                     <span class="text-[12px] text-muted shrink-0" x-show="p.slot === 13">IR</span>
-                    <span class="text-[12px] text-muted shrink-0" x-show="p.slot === 12">bench</span>
                   </div>
                   <div class="text-[12px] text-muted truncate"
-                       x-text="p.fp != null ? [`${p.team} vs ${p.opp || '?'}`, tipTime(p.tip), p.moved?.length ? p.moved.join(', ') : ''].filter(Boolean).join(' · ')
-                                            : [p.team, `no line yet · model ${fmt.n(p.model, 1)}`, p.p != null ? `${fmt.pct(p.p, 0)} to play` : ''].filter(Boolean).join(' · ')"></div>
-                </div>
-                <div class="text-right shrink-0">
-                  <div class="font-bold text-[14px]" x-text="p.fp != null ? fmt.n(p.fp, 1) : '–'"></div>
-                  <div class="text-[12px]" :class="(p.delta || 0) > 0.4 ? 'up' : (p.delta || 0) < -0.4 ? 'down' : 'text-muted'"
-                       x-text="p.fp == null ? 'no line' : (p.delta == null || Math.abs(p.delta) < 0.5 ? 'line FP' : `${p.delta > 0 ? '▲' : '▼'} ${fmt.n(Math.abs(p.delta), 1)} since open`)"></div>
-                </div>
-              </div>
-            </template>
-          </div>
-          <div x-show="rsMode !== 'today'">
-          <template x-for="p in teamRoster.players" :key="p.id">
-            <div class="flex items-center gap-2.5 py-1.5 border-t" style="border-color: var(--grid)" x-data="{ open: false }" @click="open = !open">
-              <img class="hs w-8 h-8" :src="headshot(p.id)" alt="" loading="lazy" @error="$el.src = silhouette">
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-[13px] font-medium truncate" x-text="p.name"></span>
-                  <span class="text-[12px] font-bold down shrink-0" x-show="p.inj" x-text="injShort(p.inj)"></span>
-                  <span class="text-[12px] text-muted shrink-0" x-show="p.slot === 13">IR</span>
-                </div>
-                <div class="text-[12px] text-muted truncate"
-                     x-text="rsMode === 'week' ? [p.pro, p.pos, `${games(p.week.games)} left`, p.week.games ? `~${fmt.n(p.week.plays, 1)} expected to play` : ''].filter(Boolean).join(' · ')
-                                               : [p.pro, p.pos, p.tags?.[0] || (p.min_proj ? `~${fmt.n(p.min_proj, 0)} min projected` : '')].filter(Boolean).join(' · ')"></div>
-                <div x-show="open && rsMode === 'ros' && p.tags?.length > 1" class="text-[12px] text-ink2 mt-1">
-                  <template x-for="tg in p.tags.slice(1)" :key="tg"><div x-text="'• ' + tg"></div></template>
-                </div>
-              </div>
-              <div class="text-right shrink-0">
-                <div class="font-bold text-[14px]" x-text="rsMode === 'week' ? (p.week.fpg != null ? fmt.n(p.week.fpg, 1) : '–') : fmt.n(p.ros, 1)"></div>
-                <div class="text-[12px] text-muted" x-text="rsMode === 'week' ? (p.week.pts ? `${fmt.n(p.week.pts, 0)} pts left` : 'FP/g') : (p.upside ? `up ${fmt.n(p.upside, 0)}` : 'FP/g')"></div>
-              </div>
-            </div>
-          </template>
-          </div>
-          <div class="text-[12px] text-muted mt-2" x-text="rsMode === 'today' ? 'Today\u2019s games that haven\u2019t tipped off, by fantasy points implied by DraftKings player props (betting lines only, this league\u2019s scoring). Players without a line show our model instead.' : rsMode === 'week' ? 'FP per game he plays in the games left this matchup week.' : 'Projected FP per game for the rest of the season, temporary bumps removed; upside = a realistic good case (about 1 in 4).'"></div>
-        </div>
-        </template>
-
-        <div class="grid lg:grid-cols-5 gap-4" x-show="oddsSeries(T.team_id)">
-          <div class="card" :class="season === odds?.season ? 'lg:col-span-3' : 'lg:col-span-5'" x-data="{ tv: false }">
-            <div class="flex items-center justify-between gap-3 mb-2">
-              <h3>Odds over the season</h3>
-              <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
-            </div>
-            <div x-show="!tv" class="chart h-56" x-chart="oddsChart()"></div>
-            <div x-show="tv" x-html="tableHtml(oddsChart())"></div>
-          </div>
-          <div class="card lg:col-span-2" x-show="season === odds?.season">
-            <h3 class="flex items-center gap-1.5">Rooting guide
-              <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="About the rooting guide">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="glossary.rooting"></span></span></h3>
-            <div class="sub mb-2" x-text="`Other games ${stakesWeekTxt}, by how much they move your odds.`"></div>
-            <template x-for="g in rootingFor(T.team_id)" :key="g.a + '-' + g.b">
-              <div class="flex items-center gap-2.5 py-2 border-t" style="border-color: var(--grid)">
-                <img class="logo w-8 h-8" :src="logoOf(g.root_for)" :style="`--ring: ${teamColor(g.root_for)}`" alt="" @error="$el.src = avatarOf(g.root_for)">
-                <div class="min-w-0 flex-1">
-                  <div class="text-sm font-semibold truncate" x-text="`Root for ${tname(g.root_for)}`"></div>
-                  <div class="text-[12px] text-muted truncate" x-text="`over ${tname(g.other)}`"></div>
-                </div>
-                <div class="text-right shrink-0">
-                  <div class="text-sm font-bold up" x-text="`+${fmt.n(g.playoff_swing * 100, 0)} pts`"></div>
-                  <div class="text-[12px] text-muted" x-text="g.title_swing >= 0.005 ? `title +${fmt.n(g.title_swing * 100, 0)}` : 'playoff odds'"></div>
-                </div>
-              </div>
-            </template>
-            <div class="text-sm text-muted py-2" x-show="!rootingFor(T.team_id).length" x-text="`No other open games ${stakesWeekTxt} move your odds much.`"></div>
-          </div>
-        </div>
-
-        <template x-if="teamBye">
-          <div class="card !py-3 flex items-center gap-3 text-[13.5px]">
-            <span class="chip !py-0.5 shrink-0">BYE</span>
-            <div class="min-w-0 flex-1 text-ink2" x-text="`No matchup in week ${live.mp}; nothing counts. Just for fun: ${fmt.n(teamBye.pts)} pts so far, ${fmt.n(teamBye.proj)} projected.`"></div>
-          </div>
-        </template>
-        <a x-show="teamLive" class="game flex items-center gap-3" :href="teamLive ? matchupHref(teamLive.matchup_id, live.mp) : '#'">
-          <span class="pill-live shrink-0"><span class="live-dot"></span>THIS WEEK</span>
-          <template x-for="s in teamLive ? [teamLive.home, teamLive.away] : []" :key="s.team_id">
-            <div class="flex items-center gap-2 min-w-0 flex-1" :class="s.team_id !== T.team_id && 'justify-end flex-row-reverse text-right'">
-              <img class="logo w-8 h-8" :src="logoOf(s.team_id)" :style="`--ring: ${teamColor(s.team_id)}`" alt="" @error="$el.src = avatarOf(s.team_id)">
-              <div class="min-w-0"><div class="text-sm font-semibold truncate" x-text="s.name"></div><div class="stat" x-text="fmt.pct(s.win_prob, 0) + ' to win'"></div></div>
-              <div class="score !text-[22px]" x-text="fmt.n(s.pts)"></div>
-            </div>
-          </template>
-        </a>
-
-        <template x-for="hr in [hRow(season, T.team_id)].filter(Boolean)" :key="'hl-' + T.team_id + '-' + season">
-          <div class="card space-y-3 hl-page">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <img class="logo w-8 h-8" :src="logoOf(T.team_id)" :style="`--ring: ${teamColor(T.team_id)}`" alt="" @error="$el.src = avatarOf(T.team_id)">
-              <h3 class="truncate flex-1">Health</h3>
-              <a href="#/league/health" class="text-[12px] font-semibold shrink-0" style="color: var(--s1)">Every team &rarr;</a>
-              <span class="info-wrap shrink-0" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How health luck works">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="glossary.health"></span></span>
-            </div>
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <template x-if="healthChip(hr)"><span class="chip !text-[11.5px]" :style="healthChip(hr).style" :title="healthChip(hr).title" x-text="healthChip(hr).txt"></span></template>
-              <template x-if="hWinsTag(hr)"><span class="chip !text-[11.5px]" :style="hWinsTag(hr).style" :title="hWinsTag(hr).title" x-text="hWinsTag(hr).txt"></span></template>
-              <template x-for="c in hSwings(hr, health?.seasons?.[season]?.complete)" :key="c.txt"><span class="chip !text-[11.5px]" :style="c.style" :title="c.title" x-text="c.txt"></span></template>
-            </div>
-            <div>
-              <div class="text-[13px] text-ink2">Lost <b class="text-ink" x-text="fmt.n(hr.cost_w, 0)"></b> pts a week to missed games &middot; a roster like this normally loses <b class="text-ink" x-text="fmt.n(hr.normal_w, 0)"></b></div>
-              <div class="hl-bar mt-2" :title="`Long ${fmt.n(hr.long_w, 0)} (after a drop ${fmt.n(hr.ghost_w, 0)}) + short ${fmt.n(hr.short_w, 0)} pts a week; normal ${fmt.n(hr.normal_w, 0)}`">
-                <i :style="`background: var(--tc-long); width: ${hBar(hr).long}%`"></i><i class="hl-ghost" :style="`width: ${hBar(hr).ghost}%`"></i><i :style="`background: var(--tc-short); width: ${hBar(hr).short}%`"></i>
-                <b class="hl-norm-mark" :style="`left: ${hBar(hr).normal}%`"></b>
-              </div>
-              <div class="flex items-center gap-3 text-[11px] text-muted mt-1.5">
-                <span x-text="`Long ${fmt.n(hr.long_w, 0)}`"></span><span x-show="hr.ghost_w >= 1" x-text="`after a drop ${fmt.n(hr.ghost_w, 0)}`"></span><span x-text="`Short ${fmt.n(hr.short_w, 0)}`"></span><span>| normal</span>
-              </div>
-            </div>
-            <div x-show="hr.injuries?.length">
-              <div class="rc-kicker mb-1">Biggest injuries</div>
-              <template x-for="x in hr.injuries" :key="x.id + '-' + x.first_mp">
-                <div class="flex items-center gap-2 py-1.5 border-t border-[var(--border)] first:border-0">
-                  <div class="min-w-0 flex-1">
-                    <div class="text-[13.5px] font-semibold truncate" x-text="x.name"></div>
-                    <div class="text-[11.5px] text-muted" x-text="`${x.games} games · week ${x.first_mp}${x.last_mp !== x.first_mp ? '–' + x.last_mp : ''}${x.after_drop ? ' · ' + x.after_drop + ' after the drop' : ''}`"></div>
+                       x-text="rsMode === 'week' ? [p.pro, p.pos, `${games(p.week.games)} left`, p.week.games ? `~${fmt.n(p.week.plays, 1)} expected to play` : ''].filter(Boolean).join(' · ')
+                                                 : [p.pro, p.pos, p.tags?.[0] || (p.min_proj ? `~${fmt.n(p.min_proj, 0)} min projected` : '')].filter(Boolean).join(' · ')"></div>
+                  <div x-show="open && rsMode === 'ros' && p.tags?.length > 1" class="text-[12px] text-ink2 mt-1">
+                    <template x-for="tg in p.tags.slice(1)" :key="tg"><div x-text="'• ' + tg"></div></template>
                   </div>
-                  <span class="chip !text-[10.5px] !py-0" x-show="x.ongoing" style="border: 1px solid var(--grid); color: var(--bad)">Still out</span>
-                  <div class="text-right w-12"><div class="font-bold tabular-nums text-[13.5px]" x-text="fmt.n(x.pts, 0)"></div><div class="text-[10px] text-muted">pts</div></div>
                 </div>
-              </template>
+                <div class="text-right shrink-0">
+                  <div class="font-bold text-[14px]" x-text="rsMode === 'week' ? (p.week.fpg != null ? fmt.n(p.week.fpg, 1) : '–') : fmt.n(p.ros, 1)"></div>
+                  <div class="text-[12px] text-muted" x-text="rsMode === 'week' ? (p.week.pts ? `${fmt.n(p.week.pts, 0)} pts left` : 'FP/g') : (p.upside ? `up ${fmt.n(p.upside, 0)}` : 'FP/g')"></div>
+                </div>
+              </div>
+            </template>
             </div>
+            <div class="text-[12px] text-muted mt-2" x-text="rsMode === 'today' ? 'Today\u2019s games that haven\u2019t tipped off, by fantasy points implied by DraftKings player props (betting lines only, this league\u2019s scoring). Players without a line show our model instead.' : rsMode === 'week' ? 'FP per game he plays in the games left this matchup week.' : 'Projected FP per game for the rest of the season, temporary bumps removed; upside = a realistic good case (about 1 in 4).'"></div>
           </div>
-        </template>
+          </template>
 
-        <div class="grid lg:grid-cols-2 gap-4">
-          <div class="card" x-data="{ tv: false }">
-            <div class="flex items-center justify-between gap-3 mb-2">
-              <h3>Weekly scores</h3>
-              <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
-            </div>
-            <div x-show="!tv" class="chart h-64" x-chart="scoresChart()"></div>
-            <div x-show="tv" x-html="tableHtml(scoresChart())"></div>
-          </div>
-          <template x-for="bd in (T.breakdown ? [T.breakdown] : [])" :key="'bd-' + T.team_id">
-            <div class="card space-y-3" x-data="{ all: false }">
+          <template x-for="hr in [hRow(season, T.team_id)].filter(Boolean)" :key="'hl-' + T.team_id + '-' + season">
+            <div class="card space-y-3 hl-page">
               <div class="flex items-center gap-2.5 min-w-0">
                 <img class="logo w-8 h-8" :src="logoOf(T.team_id)" :style="`--ring: ${teamColor(T.team_id)}`" alt="" @error="$el.src = avatarOf(T.team_id)">
-                <h3 class="truncate flex-1" x-text="'Season, step by step'"></h3>
-                <span class="info-wrap shrink-0" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="About the breakdown">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="glossary.sofar"></span></span>
+                <h3 class="truncate flex-1">Health</h3>
+                <a href="#/league/health" class="text-[12px] font-semibold shrink-0" style="color: var(--s1)">Every team &rarr;</a>
+                <span class="info-wrap shrink-0" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How health luck works">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="glossary.health"></span></span>
               </div>
-              <div class="flex items-stretch justify-between gap-3">
-                <div class="min-w-0">
-                  <div class="text-[13px] text-ink2">Expected <b class="text-ink" x-text="fmt.n(sfExpected(bd))"></b> → scored <b class="text-ink" x-text="fmt.n(sfScored(bd))"></b>
-                    <b class="ml-1" :class="sfScored(bd) - sfExpected(bd) >= 0 ? 'up' : 'down'" x-text="fmt.signed(sfScored(bd) - sfExpected(bd), 0)"></b></div>
-                  <div class="text-[12px] text-muted" x-text="`${bd.weeks} weeks · ` + sfSource(bd, 'season')"></div>
-                  <div class="text-[12px] text-muted" x-show="bd.open_games" x-text="`${bd.open_games} cap game${bd.open_games > 1 ? 's' : ''} still open`"></div>
-                </div>
-                <template x-if="luckVerdict(bd.pct?.luck)">
-                  <div class="shrink-0 rounded-xl px-3 py-2 text-center min-w-[92px]" :style="`background: ${luckVerdict(bd.pct.luck).bg}`" :title="luckChip(bd.luck_w, bd.pct?.luck)?.title">
-                    <div class="text-[30px] font-extrabold leading-none" :style="`color: ${luckVerdict(bd.pct.luck).color}`" x-text="luckVerdict(bd.pct.luck).n"></div>
-                    <div class="text-[12px] font-bold mt-0.5" :style="`color: ${luckVerdict(bd.pct.luck).color}`" x-text="luckVerdict(bd.pct.luck).word"></div>
-                    <div class="text-[11px] text-muted">player luck</div>
-                    <div class="text-[11px] font-semibold text-ink2 mt-0.5 whitespace-nowrap" x-show="luckTag(bd.luck_w, bd.luck_lev)" :title="luckTag(bd.luck_w, bd.luck_lev)?.title" x-text="luckTag(bd.luck_w, bd.luck_lev) ? `${luckTag(bd.luck_w, bd.luck_lev).txt.startsWith('Timely') || luckTag(bd.luck_w, bd.luck_lev).txt.startsWith('Costly') ? '⚡' : ''} worth ${fmt.signed(bd.luck_w, 1)} W` : ''"></div>
-                  </div>
-                </template>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <template x-if="healthChip(hr)"><span class="chip !text-[11.5px]" :style="healthChip(hr).style" :title="healthChip(hr).title" x-text="healthChip(hr).txt"></span></template>
+                <template x-if="hWinsTag(hr)"><span class="chip !text-[11.5px]" :style="hWinsTag(hr).style" :title="hWinsTag(hr).title" x-text="hWinsTag(hr).txt"></span></template>
+                <template x-for="c in hSwings(hr, health?.seasons?.[season]?.complete)" :key="c.txt"><span class="chip !text-[11.5px]" :style="c.style" :title="c.title" x-text="c.txt"></span></template>
               </div>
-              <div class="chart h-48" x-chart="sfChart(bd)"></div>
               <div>
-                <template x-for="st in sfSteps(bd)" :key="st.key">
-                  <div class="py-2 border-t" style="border-color: var(--grid)">
-                    <div class="flex items-center gap-2">
-                      <span class="text-[13.5px] font-semibold flex-1 flex items-center gap-1.5">
-                        <span x-text="st.label"></span>
-                        <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" :aria-label="`About ${st.label}`">i</button><span class="pop" x-show="o" x-text="st.info"></span></span>
-                      </span>
-                      <span class="font-bold tabular-nums text-[14px]" :class="st.val > 2 ? 'up' : st.val < -2 ? 'down' : 'text-ink2'" x-text="fmt.signed(st.val, 0)"></span>
+                <div class="text-[13px] text-ink2">Lost <b class="text-ink" x-text="fmt.n(hr.cost_w, 0)"></b> pts a week to missed games &middot; a roster like this normally loses <b class="text-ink" x-text="fmt.n(hr.normal_w, 0)"></b></div>
+                <div class="hl-bar mt-2" :title="`Long ${fmt.n(hr.long_w, 0)} (after a drop ${fmt.n(hr.ghost_w, 0)}) + short ${fmt.n(hr.short_w, 0)} pts a week; normal ${fmt.n(hr.normal_w, 0)}`">
+                  <i :style="`background: var(--tc-long); width: ${hBar(hr).long}%`"></i><i class="hl-ghost" :style="`width: ${hBar(hr).ghost}%`"></i><i :style="`background: var(--tc-short); width: ${hBar(hr).short}%`"></i>
+                  <b class="hl-norm-mark" :style="`left: ${hBar(hr).normal}%`"></b>
+                </div>
+                <div class="flex items-center gap-3 text-[11px] text-muted mt-1.5">
+                  <span x-text="`Long ${fmt.n(hr.long_w, 0)}`"></span><span x-show="hr.ghost_w >= 1" x-text="`after a drop ${fmt.n(hr.ghost_w, 0)}`"></span><span x-text="`Short ${fmt.n(hr.short_w, 0)}`"></span><span>| normal</span>
+                </div>
+              </div>
+              <div x-show="hr.injuries?.length">
+                <div class="rc-kicker mb-1">Biggest injuries</div>
+                <template x-for="x in hr.injuries" :key="x.id + '-' + x.first_mp">
+                  <div class="flex items-center gap-2 py-1.5 border-t border-[var(--border)] first:border-0">
+                    <div class="min-w-0 flex-1">
+                      <div class="text-[13.5px] font-semibold truncate" x-text="x.name"></div>
+                      <div class="text-[11.5px] text-muted" x-text="`${x.games} games · week ${x.first_mp}${x.last_mp !== x.first_mp ? '–' + x.last_mp : ''}${x.after_drop ? ' · ' + x.after_drop + ' after the drop' : ''}`"></div>
                     </div>
-                    <div class="text-[12px] text-ink2 mt-0.5"><template x-if="st.spread"><span class="chip !text-[10.5px] !py-0 mr-1.5" :style="st.spread.style" :title="st.spread.title" x-text="st.spread.txt"></span></template><span x-text="st.why"></span></div>
-                    <div class="flex items-center gap-2 mt-1.5" x-show="st.pct != null">
-                      <div class="relative flex-1 h-1.5 rounded-full" style="background: linear-gradient(90deg, var(--bad), var(--grid) 50%, var(--good)); opacity: .8">
-                        <div class="absolute -top-[3px] w-[3px] h-3 rounded-sm" :style="`left: calc(${(st.pct || 0) * 100}% - 1.5px); background: var(--ink)`"></div>
-                      </div>
-                      <span class="text-[12px] w-[150px] text-right shrink-0" :style="`color: ${sfPctColor(st.pct)}`" x-text="sfPctText(st, 'team-seasons')"></span>
-                    </div>
+                    <span class="chip !text-[10.5px] !py-0" x-show="x.ongoing" style="border: 1px solid var(--grid); color: var(--bad)">Still out</span>
+                    <div class="text-right w-12"><div class="font-bold tabular-nums text-[13.5px]" x-text="fmt.n(x.pts, 0)"></div><div class="text-[10px] text-muted">pts</div></div>
                   </div>
                 </template>
-              </div>
-              <button class="btn-ghost w-full" @click="all = !all; if (all && sfCanExpand(bd)) sfLoadGames(bd)" x-text="all ? 'Hide players' : (sfCanExpand(bd) ? 'Every player (tap a player for his games)' : 'Every player')"></button>
-              <div x-show="all" class="overflow-x-auto -mx-1">
-                <table class="tbl" style="font-size: 12.5px">
-                  <thead><tr><th>Player</th><th class="num">G</th><th class="num">Pts</th><th class="num">Proj</th><th class="num">+/−</th><th class="num">Bench</th></tr></thead>
-                  <tbody>
-                    <template x-for="p in bd.players || []" :key="p.id">
-                      <tr :class="sfCanExpand(bd) && 'cursor-pointer'" @click="sfCanExpand(bd) && sfToggleP(bd, p.id)">
-                        <td class="max-w-[140px] truncate"><span class="text-muted mr-1" x-show="sfCanExpand(bd)" x-text="sfIsOpenP(bd, p.id) ? '▾' : '▸'"></span><span x-text="p.name"></span></td>
-                        <td class="num" x-text="p.games || '–'"></td>
-                        <td class="num font-semibold" x-text="p.games ? fmt.n(p.pts) : '–'"></td>
-                        <td class="num text-ink2" x-text="p.games ? fmt.n(p.proj) : '–'"></td>
-                        <td class="num" :class="p.pts - p.proj > 2 ? 'up' : p.pts - p.proj < -2 ? 'down' : ''" x-text="p.games ? fmt.signed(p.pts - p.proj, 0) : ''"></td>
-                        <td class="num text-muted" x-text="p.bench_games ? `${p.bench_games} g, ${fmt.n(p.bench_pts)}` : ''"></td>
-                      </tr>
-                      <tr x-show="sfIsOpenP(bd, p.id)">
-                        <td colspan="6" class="!py-1 !px-2 whitespace-normal" style="background: var(--wash)">
-                          <div class="text-[12px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div>
-                          <template x-for="g in sfGames(bd, p.id)" :key="g.d + g.opp">
-                            <div class="flex flex-wrap items-baseline gap-x-2 py-1 border-t text-[12.5px]" style="border-color: var(--grid)">
-                              <span class="w-[88px] text-ink2" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
-                              <span>proj <b x-text="fmt.n(g.proj, 1)"></b></span>
-                              <span class="text-[12px] text-muted" x-text="`(${sfSrc(g)})`"></span>
-                              <span class="text-[12px] text-muted" x-text="`${fmt.pct(g.p, 0)} to play · ${fmt.pct(g.st, 0)} start`"></span>
-                              <span class="ml-auto font-semibold" :class="sfResult(g).cls" x-text="sfResult(g).text + (sfResult(g).d != null ? ` (${fmt.signed(sfResult(g).d, 0)})` : '')"></span>
-                            </div>
-                          </template>
-                        </td>
-                      </tr>
-                    </template>
-                    <template x-for="p in sfExtraPlayers(bd)" :key="'x' + p.id">
-                      <tr class="cursor-pointer text-muted" @click="sfToggleP(bd, p.id)">
-                        <td class="max-w-[140px] truncate"><span class="mr-1" x-text="sfIsOpenP(bd, p.id) ? '▾' : '▸'"></span><span x-text="p.name"></span></td>
-                        <td class="num">0</td><td class="num">–</td><td class="num">–</td><td></td><td class="num text-[12px]">didn't play</td>
-                      </tr>
-                      <tr x-show="sfIsOpenP(bd, p.id)">
-                        <td colspan="6" class="!py-1 !px-2 whitespace-normal" style="background: var(--wash)">
-                          <div class="text-[12px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div>
-                          <template x-for="g in sfGames(bd, p.id)" :key="g.d + g.opp">
-                            <div class="flex flex-wrap items-baseline gap-x-2 py-1 border-t text-[12.5px]" style="border-color: var(--grid)">
-                              <span class="w-[88px] text-ink2" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
-                              <span>proj <b x-text="fmt.n(g.proj, 1)"></b></span>
-                              <span class="text-[12px] text-muted" x-text="`(${sfSrc(g)})`"></span>
-                              <span class="text-[12px] text-muted" x-text="`${fmt.pct(g.p, 0)} to play · ${fmt.pct(g.st, 0)} start`"></span>
-                              <span class="ml-auto font-semibold" :class="sfResult(g).cls" x-text="sfResult(g).text + (sfResult(g).d != null ? ` (${fmt.signed(sfResult(g).d, 0)})` : '')"></span>
-                            </div>
-                          </template>
-                        </td>
-                      </tr>
-                    </template>
-                    <tr class="font-bold"><td>Counted</td><td class="num" x-text="bd.games_used"></td><td class="num" x-text="fmt.n(bd.actual)"></td><td class="num" x-text="fmt.n((bd.players || []).reduce((t, p) => t + p.proj, 0))"></td><td></td><td></td></tr>
-                    <tr x-show="bd.in_progress"><td class="text-ink2">Still playing</td><td></td><td class="num" x-text="fmt.signed(bd.in_progress, 0)"></td><td></td><td></td><td></td></tr>
-                    <tr class="font-bold"><td>Scoreboard</td><td></td><td class="num" x-text="fmt.n(sfScored(bd))"></td><td></td><td></td><td></td></tr>
-                  </tbody>
-                </table>
               </div>
             </div>
           </template>
-        </div>
 
-        <div class="grid lg:grid-cols-5 gap-4">
-          <div class="card lg:col-span-3">
-            <h3 class="mb-2">Game log</h3>
-            <div class="max-h-[520px] overflow-y-auto -mx-1 px-1">
-              <template x-for="g in gameLog" :key="g.mp">
-                <a :href="matchupHref(g.matchup_id, g.mp)" class="flex items-center gap-3 py-2 border-t hover:bg-[var(--wash)] rounded-lg px-1" style="border-color: var(--grid)">
-                  <span class="w-9 text-[12px] text-muted shrink-0" x-text="(g.playoff ? 'P' : 'Wk ') + g.mp"></span>
-                  <span class="w-6 text-center text-[12px] font-extrabold shrink-0" :class="g.result === 'W' ? 'up' : 'down'" x-text="g.result"></span>
-                  <img class="logo w-7 h-7" :src="logoOf(g.opp_id)" :style="`--ring: ${teamColor(g.opp_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(g.opp_id)">
-                  <div class="min-w-0 flex-1">
-                    <div class="text-sm font-medium truncate" x-text="'vs ' + tname(g.opp_id)"></div>
-                    <div class="flex flex-wrap gap-1 mt-0.5" x-show="g.tags.length"><template x-for="t in g.tags" :key="t.key"><span class="tag !text-[12px] !py-0" x-text="t.label"></span></template></div>
-                  </div>
-                  <span class="text-sm num font-semibold shrink-0" x-text="`${fmt.n(g.pts)}–${fmt.n(g.opp_pts)}`"></span>
-                </a>
-              </template>
-            </div>
-          </div>
-          <div class="card lg:col-span-2">
-            <h3>Who scored for them</h3>
-            <div class="sub mb-2">Points in games that counted this season (3+ games).</div>
-            <div class="max-h-[520px] overflow-y-auto">
-              <div class="flex items-center gap-2 pb-1 text-[12px] text-muted font-semibold uppercase tracking-wider">
-                <span class="flex-1">Player</span><span class="w-8 text-right">G</span><span class="w-12 text-right">Pts</span><span class="w-12 text-right">Brkout</span><span class="w-12 text-right">Hot</span>
+          <template x-if="teamLineup">
+          <div class="card" x-data="{ di: 0 }">
+            <div class="flex flex-wrap items-start justify-between gap-2 mb-1">
+              <div>
+                <h3 class="flex items-center gap-2" x-text="lineups.plan_mp ? `Best lineup · week ${lineups.plan_mp} (planning ahead)` : `Best lineup · rest of week ${lineups.mp}`"></h3>
+                <div class="sub" x-text="`${teamLineup.starts} of ${teamLineup.rem_cap} cap games left · ~${fmt.n(teamLineup.plan_pts, 0)} projected pts` + (teamLineup.plan_pts - teamLineup.naive_pts >= 1 ? ` · +${fmt.n(teamLineup.plan_pts - teamLineup.naive_pts, 0)} vs starting your best every day` : '')"></div>
               </div>
-              <template x-for="p in teamPlayers" :key="p.player_id">
-                <div class="flex items-center gap-2 py-1.5 border-t text-[13px]" style="border-color: var(--grid)">
-                  <img class="hs w-7 h-7" :src="headshot(p.player_id)" alt="" loading="lazy" @error="$el.src = silhouette">
-                  <span class="flex-1 truncate font-medium" x-text="p.name"></span>
-                  <span class="w-8 text-right num text-muted" x-text="p.games"></span>
-                  <span class="w-12 text-right num font-semibold" x-text="fmt.n(p.pts)"></span>
-                  <span class="w-12 text-right num" :class="signClass(p.breakout, 20)" x-text="fmt.signed(p.breakout, 0)"></span>
-                  <span class="w-12 text-right num" :class="signClass(p.diff, 20)" x-text="fmt.signed(p.diff, 0)"></span>
+              <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the lineup plan works">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="glossary.lineup"></span></span>
+            </div>
+            <template x-if="teamLineup.pickup">
+              <a href="#/waivers" class="flex items-center gap-3 rounded-xl p-3 my-3" style="background: var(--wash)">
+                <img class="hs w-10 h-10" :src="headshot(teamLineup.pickup.add.id)" alt="" @error="$el.src = silhouette">
+                <div class="min-w-0 flex-1 text-[13px]">
+                  <div class="font-semibold truncate" x-text="`Add ${teamLineup.pickup.add.name} (${teamLineup.pickup.add.team})${teamLineup.pickup.add.status === 'WAIVERS' ? ' · waiver claim' : ''}`"></div>
+                  <div class="text-muted truncate" x-text="`drop ${teamLineup.pickup.drop.name}`"></div>
                 </div>
-              </template>
-            </div>
-          </div>
-        </div>
-
-        <div class="grid lg:grid-cols-5 gap-4">
-          <div class="card lg:col-span-2" x-data="{ tv: false }">
-            <div class="flex items-center justify-between gap-3 mb-2">
-              <h3>Franchise history</h3>
-              <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
-            </div>
-            <div x-show="!tv" class="chart h-56" x-chart="finishChart()"></div>
-            <div x-show="tv" x-html="tableHtml(finishChart())"></div>
-          </div>
-          <div class="card lg:col-span-3">
-            <div class="tbl-wrap">
-              <table class="tbl">
-                <thead><tr><th>Season</th><th>Team</th><th class="num">W-L</th><th class="num">Luck</th><th class="num">Coaching</th><th>Finish</th></tr></thead>
+                <div class="text-right shrink-0"><div class="font-extrabold up" x-text="`+${fmt.n(teamLineup.pickup.gain, 0)}`"></div><div class="text-[12px] text-muted">pts this week</div></div>
+              </a>
+            </template>
+            <!-- desktop: player x day grid -->
+            <div class="hidden sm:block overflow-x-auto mt-2">
+              <table class="w-full text-[12.5px]">
+                <thead><tr class="label">
+                  <th class="text-left font-semibold py-1.5">Player</th>
+                  <template x-for="d in teamLineup.days" :key="d.sp"><th class="font-semibold text-center px-1" x-text="lineupDay(d.date)"></th></template>
+                  <th class="text-right font-semibold">Proj</th>
+                </tr></thead>
                 <tbody>
-                  <template x-for="s in [...ownerSeasons].reverse()" :key="s.season">
-                    <tr>
-                      <td x-text="fmt.seasonLabel(s.season)"></td>
-                      <td class="font-medium" x-text="s.name"></td>
-                      <td class="num" x-text="fmt.rec(s)"></td>
-                      <td class="num" :class="signClass(s.luck)" x-text="fmt.signed(s.luck)"></td>
-                      <td class="num" x-text="fmt.pct(s.efficiency)"></td>
-                      <td><span x-show="s.champion" class="chip accent">🏆</span><span x-show="!s.champion && s.rank_final" class="chip" x-text="fmt.ord(s.rank_final)"></span><span x-show="!s.complete" class="text-[12px] text-muted">In progress</span></td>
+                  <template x-for="p in teamLineup.players" :key="p.id">
+                    <tr class="border-t" style="border-color: var(--grid)">
+                      <td class="py-1.5 pr-2"><div class="flex items-center gap-2 min-w-0">
+                        <img class="hs w-7 h-7" :src="headshot(p.id)" alt="" loading="lazy" @error="$el.src = silhouette">
+                        <span class="truncate font-medium" x-text="p.name"></span>
+                        <span class="text-[12px] text-muted shrink-0" x-text="p.pro"></span>
+                        <span class="text-[12px] font-bold down shrink-0" x-show="p.inj && p.inj !== 'ACTIVE'" x-text="injShort(p.inj)"></span>
+                      </div></td>
+                      <template x-for="d in teamLineup.days" :key="d.sp">
+                        <td class="text-center px-1">
+                          <template x-if="p.days[d.sp]">
+                            <span class="inline-block min-w-[46px] rounded-md px-1.5 py-0.5 text-[12px] font-semibold"
+                                  :style="p.days[d.sp].start ? 'background: var(--s1); color: #fff' : 'border: 1px solid var(--grid); color: var(--muted)'"
+                                  :title="`${fmt.n(p.days[d.sp].fp, 1)} pts if he plays · ${fmt.pct(p.days[d.sp].p, 0)} to play`"
+                                  x-text="p.days[d.sp].start ? p.days[d.sp].slot : 'bench'"></span>
+                          </template>
+                          <span x-show="!p.days[d.sp]" class="text-muted">–</span>
+                        </td>
+                      </template>
+                      <td class="text-right font-bold" x-text="p.proj ? fmt.n(p.proj, 0) : '–'"></td>
                     </tr>
                   </template>
                 </tbody>
               </table>
             </div>
+            <!-- phone: one day at a time -->
+            <div class="sm:hidden mt-2">
+              <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-2">
+                <template x-for="(d, i) in teamLineup.days" :key="d.sp">
+                  <button class="week-chip" :class="di === i && 'active'" @click="di = i" x-text="lineupDay(d.date)"></button>
+                </template>
+              </div>
+              <template x-for="p in teamLineup.players.filter((x) => x.days[teamLineup.days[di]?.sp])" :key="p.id">
+                <div class="flex items-center gap-2.5 py-1.5 border-t" style="border-color: var(--grid)">
+                  <span class="w-11 text-center rounded-md py-0.5 text-[12px] font-semibold shrink-0"
+                        :style="p.days[teamLineup.days[di].sp].start ? 'background: var(--s1); color: #fff' : 'border: 1px solid var(--grid); color: var(--muted)'"
+                        x-text="p.days[teamLineup.days[di].sp].start ? p.days[teamLineup.days[di].sp].slot : 'bench'"></span>
+                  <img class="hs w-8 h-8" :src="headshot(p.id)" alt="" loading="lazy" @error="$el.src = silhouette">
+                  <div class="min-w-0 flex-1"><div class="text-[13px] font-medium truncate" x-text="p.name"></div>
+                    <div class="text-[12px] text-muted" x-text="`${p.pro} · ${fmt.pct(p.days[teamLineup.days[di].sp].p, 0)} to play`"></div></div>
+                  <span class="text-[13px] font-bold" x-text="fmt.n(p.days[teamLineup.days[di].sp].fp, 0)"></span>
+                </div>
+              </template>
+            </div>
+            <div class="text-[12px] text-muted mt-2">Filled = start (slot), outlined = has a game but sits. Re-planned every refresh as games finish and news breaks.</div>
+          </div>
+          </template>
+
+          <template x-if="teamStream">
+          <div class="card">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h3 class="flex items-center gap-2">Stream or keep?
+                  <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the stream verdict works">i</button><span class="pop" x-show="o" x-text="glossary.streamLive"></span></span></h3>
+                <div class="sub" x-text="stHeadTxt(teamStream)"></div>
+                <div class="text-[12px] mt-1" style="color: var(--warn)" x-show="stLive?.bye">Adds during the bye cost nothing this week, but a rival can claim anyone you drop before week <span x-text="stLive?.plan_mp"></span> starts.</div>
+              </div>
+              <a href="#/moves/streaming" class="week-chip shrink-0">League history &rarr;</a>
+            </div>
+            <div class="text-[13px] text-muted mt-2" x-show="!teamStream.pairs.length" x-text="stNone(teamStream)"></div>
+            <div class="text-[13px] text-ink2 mt-2" x-show="stShortTxt(teamStream)" x-text="stShortTxt(teamStream)"></div>
+            <div class="space-y-2 mt-3">
+              <template x-for="(p, i) in teamStream.pairs" :key="p.add.id + '-' + p.drop.id">
+                <div class="rounded-xl p-3 min-w-0" style="background: var(--wash)" :style="i === 0 ? 'outline: 1px solid var(--grid)' : ''">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <img class="hs w-10 h-10 shrink-0" :src="headshot(p.add.id)" alt="" @error="$el.src = silhouette">
+                    <div class="min-w-0 flex-1 text-[13px]">
+                      <div class="font-semibold truncate" x-text="stPairTitle(p)"></div>
+                      <div class="text-muted truncate" x-text="stPairSub(p)"></div>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <span class="inline-block rounded-full px-2.5 py-0.5 text-[12px] font-bold" :style="`background: color-mix(in srgb, ${stVerdictColor(p.verdict)} 22%, transparent); color: var(--ink)`" x-text="p.verdict"></span>
+                      <div class="text-[11.5px] font-semibold mt-0.5" :style="`color: ${stVerdictColor(p.verdict)}`" x-text="`${stOdds(p.net[teamStream.primary])} ${stOddsLabel(teamStream)}`"></div>
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-3 gap-1.5 mt-2 text-center text-[11.5px]">
+                    <div class="rounded-lg py-1.5" style="background: var(--surface)"><div class="text-muted">This week</div><div class="font-bold" x-text="stOdds(p.gain[teamStream.primary])"></div></div>
+                    <div class="rounded-lg py-1.5" style="background: var(--surface)"><div class="text-muted">Rest of season</div><div class="font-bold" x-text="stOdds(p.cost[teamStream.primary])"></div></div>
+                    <div class="rounded-lg py-1.5" style="background: var(--surface)"><div class="text-muted">Rival grabs him</div><div class="font-bold" x-text="stOdds(p.rival[teamStream.primary])"></div></div>
+                  </div>
+                  <div class="text-[12px] text-ink2 mt-2" x-text="stWhy(teamStream, p)"></div>
+                </div>
+              </template>
+            </div>
+            <!-- a second move now, on top of the best one -->
+            <template x-if="teamStream.second && teamStream.pairs.length">
+              <div class="flex items-center gap-2.5 mt-2 rounded-xl p-3 min-w-0 text-[12.5px]" style="background: var(--wash)">
+                <img class="hs w-8 h-8 shrink-0" :src="headshot(teamStream.second.add.id)" alt="" loading="lazy" @error="$el.src = silhouette">
+                <div class="min-w-0 flex-1">
+                  <div class="truncate"><span class="text-muted">Second move on top:</span> <b x-text="stPairTitle(teamStream.second).replace(/^Add /, 'add ')"></b></div>
+                  <div class="text-muted truncate" x-text="stPairSub(teamStream.second)"></div>
+                </div>
+                <div class="text-right shrink-0">
+                  <span class="inline-block rounded-full px-2 py-0.5 text-[11.5px] font-bold" :style="`background: color-mix(in srgb, ${stVerdictColor(teamStream.second.verdict)} 22%, transparent)`" x-text="teamStream.second.verdict"></span>
+                  <div class="text-[11.5px] font-semibold mt-0.5" :style="`color: ${stVerdictColor(teamStream.second.verdict)}`" x-text="`${stOdds(teamStream.second.net[teamStream.primary])} ${stOddsLabel(teamStream)}`"></div>
+                </div>
+              </div>
+            </template>
+
+            <!-- if someone sits: plan the next drop now -->
+            <template x-if="teamStream.ifthen?.length">
+              <div class="mt-4">
+                <div class="label mb-1">If someone sits</div>
+                <template x-for="x in teamStream.ifthen" :key="x.player.id">
+                  <div class="py-2 border-t text-[12.5px]" style="border-color: var(--grid)">
+                    <div class="flex items-start gap-2">
+                      <div class="min-w-0 flex-1">
+                        <div class="font-semibold" x-text="stIfHead(x, teamStream)"></div>
+                        <div class="text-ink2 mt-0.5" x-text="stIfBody(teamStream, x)"></div>
+                      </div>
+                      <div class="text-right shrink-0">
+                        <span class="inline-block rounded-full px-2 py-0.5 text-[11.5px] font-bold" :style="`background: color-mix(in srgb, ${stIfColor(x.verdict)} 22%, transparent)`" x-text="x.verdict"></span>
+                        <div class="text-[11.5px] font-semibold mt-0.5" x-show="x.move" :style="`color: ${stIfColor(x.verdict)}`" x-text="x.move ? `${stOdds(x.move.net[teamStream.primary])} ${stOddsLabel(teamStream)}` : ''"></div>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </template>
+
+            <!-- who's safe to drop -->
+            <div class="mt-4">
+              <div class="label mb-1">Who's safe to drop</div>
+              <template x-for="r in stRosterRows(teamStream)" :key="r.id">
+                <div class="flex items-center gap-2 py-1 text-[12.5px] min-w-0 border-t" style="border-color: var(--grid)">
+                  <span class="min-w-0 flex-1 truncate font-medium" x-text="r.name"></span>
+                  <span class="shrink-0 text-muted tabular-nums" x-text="`${fmt.n(r.ros, 1)} FP/g`"></span>
+                  <span class="shrink-0 rounded-full px-2 py-[1px] text-[11px] font-bold whitespace-nowrap" :style="`background: color-mix(in srgb, ${stTag[r.tag].color} 22%, transparent)`" x-text="stTag[r.tag].label" :title="stKeepWhy(r)"></span>
+                </div>
+              </template>
+              <div class="text-[11.5px] text-muted mt-1.5"><a href="#/moves/streaming" class="underline">Why each player →</a> Compared with what's on the waiver wire now; a rival claim and re-adding him after waivers are both counted.</div>
+            </div>
+          </div>
+          </template>
+
+          <!-- Report card: new stats as grades / luck words / style words -->
+          <div class="card" x-show="reportCard">
+            <div class="flex items-center gap-3 mb-3">
+              <div class="shrink-0 rounded-xl w-[64px] h-[64px] flex flex-col items-center justify-center" style="background: var(--wash)">
+                <div class="text-[28px] font-extrabold leading-none" :style="`color: ${grade.color(reportCard?.overall)}`" x-text="reportCard?.overall || '–'"></div>
+                <div class="text-[10.5px] text-muted mt-0.5">overall</div>
+              </div>
+              <div class="min-w-0">
+                <h3 class="flex items-center gap-2">Report card
+                  <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How grades work">i</button><span class="pop" x-show="o" x-text="glossary.report"></span></span></h3>
+                <div class="sub" x-text="reportCard ? `${fmt.seasonLabel(season)}${reportCard.live ? ', ' + reportCard.weeks + ' weeks so far' : ''}. Graded against every team-season since 2021-22. Tap a tile for the details.` : ''"></div>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2">
+              <template x-for="t in reportCard?.tiles || []" :key="t.key">
+                <a :href="t.href || null" class="rounded-lg p-2.5 block min-w-0" style="background: var(--wash)" :title="t.info">
+                  <div class="flex items-baseline justify-between gap-1">
+                    <span class="text-[12px] font-semibold text-ink2 truncate" x-text="t.label"></span>
+                    <span class="text-[22px] font-extrabold leading-none" :style="`color: ${grade.color(t.g)}`" x-text="t.g"></span>
+                  </div>
+                  <div class="relative h-1.5 rounded-full mt-2" style="background: linear-gradient(90deg, var(--bad), var(--grid) 50%, var(--good)); opacity: .8">
+                    <div class="absolute -top-[3px] w-[3px] h-3 rounded-sm" :style="`left: calc(${t.p * 100}% - 1.5px); background: var(--ink)`"></div>
+                  </div>
+                  <div class="text-[11.5px] mt-1.5" :style="`color: ${sfPctColor(t.p)}`" x-text="t.sub"></div>
+                  <div class="text-[11.5px] text-muted truncate" x-text="t.txt"></div>
+                </a>
+              </template>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2" x-show="reportCard?.luck.length">
+              <template x-for="t in reportCard?.luck || []" :key="t.key">
+                <a :href="t.href" class="rounded-lg p-2.5 flex items-center gap-3 min-w-0" style="background: var(--wash)" :title="t.info">
+                  <div class="min-w-0 flex-1">
+                    <div class="text-[12px] font-semibold text-ink2" x-text="t.label"></div>
+                    <div class="text-[11.5px] text-muted truncate" x-text="t.txt"></div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="text-[14px] font-bold" :style="`color: ${t.color}`" x-text="t.word"></div>
+                    <div class="text-[11px] text-muted" x-text="`${fmt.ord(Math.min(99, Math.max(1, Math.round(t.p * 100))))} luck pct`"></div>
+                  </div>
+                </a>
+              </template>
+            </div>
+            <div class="mt-3 pt-2 border-t" style="border-color: var(--grid)" x-show="reportCard?.style.length">
+              <div class="label mb-1.5">Style (not good or bad)</div>
+              <div class="grid grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-2">
+                <template x-for="t in reportCard?.style || []" :key="t.label">
+                  <div class="min-w-0">
+                    <div class="text-[11.5px] text-muted" x-text="t.label"></div>
+                    <div class="text-[13.5px] font-semibold" :class="t.word === 'Typical' ? 'text-ink2' : 'text-ink'" x-text="t.word"></div>
+                    <div class="text-[11px] text-muted truncate" x-text="t.txt"></div>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid lg:grid-cols-2 gap-4">
+            <div class="card" x-data="{ tv: false }">
+              <div class="flex items-center justify-between gap-3 mb-2">
+                <h3>Weekly scores</h3>
+                <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+              </div>
+              <div x-show="!tv" class="chart h-64" x-chart="scoresChart()"></div>
+              <div x-show="tv" x-html="tableHtml(scoresChart())"></div>
+            </div>
+            <template x-for="bd in (T.breakdown ? [T.breakdown] : [])" :key="'bd-' + T.team_id">
+              <div class="card space-y-3" x-data="{ all: false }">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <img class="logo w-8 h-8" :src="logoOf(T.team_id)" :style="`--ring: ${teamColor(T.team_id)}`" alt="" @error="$el.src = avatarOf(T.team_id)">
+                  <h3 class="truncate flex-1" x-text="'Season, step by step'"></h3>
+                  <span class="info-wrap shrink-0" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="About the breakdown">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="glossary.sofar"></span></span>
+                </div>
+                <div class="flex items-stretch justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="text-[13px] text-ink2">Expected <b class="text-ink" x-text="fmt.n(sfExpected(bd))"></b> → scored <b class="text-ink" x-text="fmt.n(sfScored(bd))"></b>
+                      <b class="ml-1" :class="sfScored(bd) - sfExpected(bd) >= 0 ? 'up' : 'down'" x-text="fmt.signed(sfScored(bd) - sfExpected(bd), 0)"></b></div>
+                    <div class="text-[12px] text-muted" x-text="`${bd.weeks} weeks · ` + sfSource(bd, 'season')"></div>
+                    <div class="text-[12px] text-muted" x-show="bd.open_games" x-text="`${bd.open_games} cap game${bd.open_games > 1 ? 's' : ''} still open`"></div>
+                  </div>
+                  <template x-if="luckVerdict(bd.pct?.luck)">
+                    <div class="shrink-0 rounded-xl px-3 py-2 text-center min-w-[92px]" :style="`background: ${luckVerdict(bd.pct.luck).bg}`" :title="luckChip(bd.luck_w, bd.pct?.luck)?.title">
+                      <div class="text-[30px] font-extrabold leading-none" :style="`color: ${luckVerdict(bd.pct.luck).color}`" x-text="luckVerdict(bd.pct.luck).n"></div>
+                      <div class="text-[12px] font-bold mt-0.5" :style="`color: ${luckVerdict(bd.pct.luck).color}`" x-text="luckVerdict(bd.pct.luck).word"></div>
+                      <div class="text-[11px] text-muted">player luck</div>
+                      <div class="text-[11px] font-semibold text-ink2 mt-0.5 whitespace-nowrap" x-show="luckTag(bd.luck_w, bd.luck_lev)" :title="luckTag(bd.luck_w, bd.luck_lev)?.title" x-text="luckTag(bd.luck_w, bd.luck_lev) ? `${luckTag(bd.luck_w, bd.luck_lev).txt.startsWith('Timely') || luckTag(bd.luck_w, bd.luck_lev).txt.startsWith('Costly') ? '⚡' : ''} worth ${fmt.signed(bd.luck_w, 1)} W` : ''"></div>
+                    </div>
+                  </template>
+                </div>
+                <div class="chart h-48" x-chart="sfChart(bd)"></div>
+                <div>
+                  <template x-for="st in sfSteps(bd)" :key="st.key">
+                    <div class="py-2 border-t" style="border-color: var(--grid)">
+                      <div class="flex items-center gap-2">
+                        <span class="text-[13.5px] font-semibold flex-1 flex items-center gap-1.5">
+                          <span x-text="st.label"></span>
+                          <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" :aria-label="`About ${st.label}`">i</button><span class="pop" x-show="o" x-text="st.info"></span></span>
+                        </span>
+                        <span class="font-bold tabular-nums text-[14px]" :class="st.val > 2 ? 'up' : st.val < -2 ? 'down' : 'text-ink2'" x-text="fmt.signed(st.val, 0)"></span>
+                      </div>
+                      <div class="text-[12px] text-ink2 mt-0.5"><template x-if="st.spread"><span class="chip !text-[10.5px] !py-0 mr-1.5" :style="st.spread.style" :title="st.spread.title" x-text="st.spread.txt"></span></template><span x-text="st.why"></span></div>
+                      <div class="flex items-center gap-2 mt-1.5" x-show="st.pct != null">
+                        <div class="relative flex-1 h-1.5 rounded-full" style="background: linear-gradient(90deg, var(--bad), var(--grid) 50%, var(--good)); opacity: .8">
+                          <div class="absolute -top-[3px] w-[3px] h-3 rounded-sm" :style="`left: calc(${(st.pct || 0) * 100}% - 1.5px); background: var(--ink)`"></div>
+                        </div>
+                        <span class="text-[12px] w-[150px] text-right shrink-0" :style="`color: ${sfPctColor(st.pct)}`" x-text="sfPctText(st, 'team-seasons')"></span>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+                <button class="btn-ghost w-full" @click="all = !all; if (all && sfCanExpand(bd)) sfLoadGames(bd)" x-text="all ? 'Hide players' : (sfCanExpand(bd) ? 'Every player (tap a player for his games)' : 'Every player')"></button>
+                <div x-show="all" class="overflow-x-auto -mx-1">
+                  <table class="tbl" style="font-size: 12.5px">
+                    <thead><tr><th>Player</th><th class="num">G</th><th class="num">Pts</th><th class="num">Proj</th><th class="num">+/−</th><th class="num">Bench</th></tr></thead>
+                    <tbody>
+                      <template x-for="p in bd.players || []" :key="p.id">
+                        <tr :class="sfCanExpand(bd) && 'cursor-pointer'" @click="sfCanExpand(bd) && sfToggleP(bd, p.id)">
+                          <td class="max-w-[140px] truncate"><span class="text-muted mr-1" x-show="sfCanExpand(bd)" x-text="sfIsOpenP(bd, p.id) ? '▾' : '▸'"></span><span x-text="p.name"></span></td>
+                          <td class="num" x-text="p.games || '–'"></td>
+                          <td class="num font-semibold" x-text="p.games ? fmt.n(p.pts) : '–'"></td>
+                          <td class="num text-ink2" x-text="p.games ? fmt.n(p.proj) : '–'"></td>
+                          <td class="num" :class="p.pts - p.proj > 2 ? 'up' : p.pts - p.proj < -2 ? 'down' : ''" x-text="p.games ? fmt.signed(p.pts - p.proj, 0) : ''"></td>
+                          <td class="num text-muted" x-text="p.bench_games ? `${p.bench_games} g, ${fmt.n(p.bench_pts)}` : ''"></td>
+                        </tr>
+                        <tr x-show="sfIsOpenP(bd, p.id)">
+                          <td colspan="6" class="!py-1 !px-2 whitespace-normal" style="background: var(--wash)">
+                            <div class="text-[12px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div>
+                            <template x-for="g in sfGames(bd, p.id)" :key="g.d + g.opp">
+                              <div class="flex flex-wrap items-baseline gap-x-2 py-1 border-t text-[12.5px]" style="border-color: var(--grid)">
+                                <span class="w-[88px] text-ink2" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
+                                <span>proj <b x-text="fmt.n(g.proj, 1)"></b></span>
+                                <span class="text-[12px] text-muted" x-text="`(${sfSrc(g)})`"></span>
+                                <span class="text-[12px] text-muted" x-text="`${fmt.pct(g.p, 0)} to play · ${fmt.pct(g.st, 0)} start`"></span>
+                                <span class="ml-auto font-semibold" :class="sfResult(g).cls" x-text="sfResult(g).text + (sfResult(g).d != null ? ` (${fmt.signed(sfResult(g).d, 0)})` : '')"></span>
+                              </div>
+                            </template>
+                          </td>
+                        </tr>
+                      </template>
+                      <template x-for="p in sfExtraPlayers(bd)" :key="'x' + p.id">
+                        <tr class="cursor-pointer text-muted" @click="sfToggleP(bd, p.id)">
+                          <td class="max-w-[140px] truncate"><span class="mr-1" x-text="sfIsOpenP(bd, p.id) ? '▾' : '▸'"></span><span x-text="p.name"></span></td>
+                          <td class="num">0</td><td class="num">–</td><td class="num">–</td><td></td><td class="num text-[12px]">didn't play</td>
+                        </tr>
+                        <tr x-show="sfIsOpenP(bd, p.id)">
+                          <td colspan="6" class="!py-1 !px-2 whitespace-normal" style="background: var(--wash)">
+                            <div class="text-[12px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div>
+                            <template x-for="g in sfGames(bd, p.id)" :key="g.d + g.opp">
+                              <div class="flex flex-wrap items-baseline gap-x-2 py-1 border-t text-[12.5px]" style="border-color: var(--grid)">
+                                <span class="w-[88px] text-ink2" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
+                                <span>proj <b x-text="fmt.n(g.proj, 1)"></b></span>
+                                <span class="text-[12px] text-muted" x-text="`(${sfSrc(g)})`"></span>
+                                <span class="text-[12px] text-muted" x-text="`${fmt.pct(g.p, 0)} to play · ${fmt.pct(g.st, 0)} start`"></span>
+                                <span class="ml-auto font-semibold" :class="sfResult(g).cls" x-text="sfResult(g).text + (sfResult(g).d != null ? ` (${fmt.signed(sfResult(g).d, 0)})` : '')"></span>
+                              </div>
+                            </template>
+                          </td>
+                        </tr>
+                      </template>
+                      <tr class="font-bold"><td>Counted</td><td class="num" x-text="bd.games_used"></td><td class="num" x-text="fmt.n(bd.actual)"></td><td class="num" x-text="fmt.n((bd.players || []).reduce((t, p) => t + p.proj, 0))"></td><td></td><td></td></tr>
+                      <tr x-show="bd.in_progress"><td class="text-ink2">Still playing</td><td></td><td class="num" x-text="fmt.signed(bd.in_progress, 0)"></td><td></td><td></td><td></td></tr>
+                      <tr class="font-bold"><td>Scoreboard</td><td></td><td class="num" x-text="fmt.n(sfScored(bd))"></td><td></td><td></td><td></td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <div class="grid lg:grid-cols-5 gap-4" x-show="oddsSeries(T.team_id)">
+            <div class="card" :class="season === odds?.season ? 'lg:col-span-3' : 'lg:col-span-5'" x-data="{ tv: false }">
+              <div class="flex items-center justify-between gap-3 mb-2">
+                <h3>Odds over the season</h3>
+                <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+              </div>
+              <div x-show="!tv" class="chart h-56" x-chart="oddsChart()"></div>
+              <div x-show="tv" x-html="tableHtml(oddsChart())"></div>
+            </div>
+            <div class="card lg:col-span-2" x-show="season === odds?.season">
+              <h3 class="flex items-center gap-1.5">Rooting guide
+                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="About the rooting guide">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="glossary.rooting"></span></span></h3>
+              <div class="sub mb-2" x-text="`Other games ${stakesWeekTxt}, by how much they move your odds.`"></div>
+              <template x-for="g in rootingFor(T.team_id)" :key="g.a + '-' + g.b">
+                <div class="flex items-center gap-2.5 py-2 border-t" style="border-color: var(--grid)">
+                  <img class="logo w-8 h-8" :src="logoOf(g.root_for)" :style="`--ring: ${teamColor(g.root_for)}`" alt="" @error="$el.src = avatarOf(g.root_for)">
+                  <div class="min-w-0 flex-1">
+                    <div class="text-sm font-semibold truncate" x-text="`Root for ${tname(g.root_for)}`"></div>
+                    <div class="text-[12px] text-muted truncate" x-text="`over ${tname(g.other)}`"></div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="text-sm font-bold up" x-text="`+${fmt.n(g.playoff_swing * 100, 0)} pts`"></div>
+                    <div class="text-[12px] text-muted" x-text="g.title_swing >= 0.005 ? `title +${fmt.n(g.title_swing * 100, 0)}` : 'playoff odds'"></div>
+                  </div>
+                </div>
+              </template>
+              <div class="text-sm text-muted py-2" x-show="!rootingFor(T.team_id).length" x-text="`No other open games ${stakesWeekTxt} move your odds much.`"></div>
+            </div>
           </div>
         </div>
+        </template>
+
+        <template x-if="teamTab === 'manager'">
+        <div class="space-y-4">
+          <!-- Comps: most similar finished team-seasons -->
+          <div class="card" x-show="exTeamComps.length">
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+              <div class="min-w-0">
+                <h3 class="flex items-center gap-2">Plays most like
+                  <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How comps work">i</button><span class="pop" x-show="o" x-text="glossary.comps"></span></span></h3>
+                <div class="sub" x-text="`The finished team-seasons closest to ${fmt.seasonLabel(season)} ${exTeamRow?.name || ''}${{ style: ' in how they play', both: ' in how they play and manage', skill: ' in how well they manage' }[exSimMode]}.`"></div>
+                <div class="text-[12px] mt-1" style="color: var(--warn)" x-show="exTeamRow && !exTeamRow.complete && (exTeamRow.wk || 0) < 4">Early in the season: styles are still settling.</div>
+              </div>
+              <div class="seg shrink-0">
+                <button :class="exSimMode === 'style' && 'active'" @click="exSimMode = 'style'">Style</button>
+                <button :class="exSimMode === 'both' && 'active'" @click="exSimMode = 'both'">Style + skill</button>
+                <button :class="exSimMode === 'skill' && 'active'" @click="exSimMode = 'skill'">Skill</button>
+              </div>
+            </div>
+            <div class="space-y-1.5">
+              <template x-for="(c, i) in exTeamComps" :key="exId(c.row)">
+                <a :href="`#/stats?cmp=${exId(exTeamRow)},${exId(c.row)}`" class="flex items-center gap-3 rounded-xl p-2.5 min-w-0 hover:brightness-110" style="background: var(--wash)" :title="'Compare side by side'">
+                  <span class="text-[12px] text-muted w-4 text-right shrink-0" x-text="i + 1"></span>
+                  <img class="logo w-9 h-9 shrink-0" :src="c.row.logo || silhouette" alt="" loading="lazy" @error="$el.src = silhouette">
+                  <span class="min-w-0 flex-1">
+                    <span class="block font-semibold text-[13.5px] truncate" x-text="c.row.name + (c.row.owner_id === teamOwner ? ' (same owner)' : '')"></span>
+                    <span class="block text-[12px] text-ink2 truncate" x-text="fmt.seasonLabel(c.row.season) + ' · ' + exRecord(c.row) + ' · ' + c.row.finish"></span>
+                    <span class="block text-[11.5px] leading-snug mt-0.5" style="color: var(--s7)" x-text="(c.alike.length ? 'Both: ' + c.alike.join(', ') : '') + (c.gap ? (c.alike.length ? ' · ' : '') + 'Biggest gap: ' + c.gap : '')"></span>
+                  </span>
+                  <span class="text-right shrink-0">
+                    <span class="cmp-pill text-[15px]" x-text="Math.round(c.sim * 100) + '%'"></span>
+                    <span class="block text-[10.5px] text-muted mt-1" x-text="exSimWord(c.sim)"></span>
+                  </span>
+                </a>
+              </template>
+            </div>
+            <div class="text-[12.5px] text-ink2 mt-3 pt-2 border-t" style="border-color: var(--grid)" x-text="exCompSummary(exTeamComps)"></div>
+          </div>
+
+          <!-- Trade personality (offers ESPN shows us) -->
+          <div class="card" x-show="teamTradeTraits">
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+              <div class="min-w-0">
+                <h3 class="flex items-center gap-2">Trade personality
+                  <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="About trade personality">i</button><span class="pop" x-show="o" x-text="glossary.offerOwners"></span></span></h3>
+                <div class="sub" x-text="teamTradeTraits ? `Every trade offer this owner sent or got that ESPN shows us, over ${teamTradeTraits.seasons} season${teamTradeTraits.seasons === 1 ? '' : 's'}.` : ''"></div>
+              </div>
+              <button class="week-chip shrink-0" @click="ofOpenTeam()">See the offers &rarr;</button>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <template x-for="t in teamTradeTraits ? [
+                  ['Offers sent', teamTradeTraits.all.sent, `${teamTradeTraits.cur.sent} this season`],
+                  ['Offers received', teamTradeTraits.all.got, `${teamTradeTraits.all.gotAcc} accepted`],
+                  ['Lowball rate', ofPct(teamTradeTraits.all.lowball), 'of offers sent'],
+                  ['Avg seriousness', teamTradeTraits.all.serious ?? '–', 'of offers sent'],
+                  ['Typical reply', teamTradeTraits.all.resp == null ? '–' : ofTime(teamTradeTraits.all.resp).replace(/^in /, ''), 'to offers received'],
+                  ['Fastest no', teamTradeTraits.all.fastestNo == null ? '–' : ofTime(teamTradeTraits.all.fastestNo).replace(/^in /, ''), `${teamTradeTraits.all.instant} instant no's`],
+                  ['Talks most with', teamTradeTraits.all.partner ? (profile(teamTradeTraits.all.partner.owner).name || '–') : '–', teamTradeTraits.all.partner ? `${teamTradeTraits.all.partner.n} offers` : ''],
+                  ['Hidden no\'s', teamTradeTraits.all.hidden || 0, 'declines ESPN hides details of'],
+                ] : []" :key="t[0]">
+                <div class="rounded-lg p-2.5 min-w-0" style="background: var(--wash)">
+                  <div class="text-[11.5px] text-muted" x-text="t[0]"></div>
+                  <div class="text-[17px] font-bold truncate" x-text="t[1]"></div>
+                  <div class="text-[11px] text-muted truncate" x-text="t[2]"></div>
+                </div>
+              </template>
+            </div>
+            <div class="text-[12.5px] text-ink2 mt-3 space-y-0.5" x-show="teamTradeTraits?.all.dodged || teamTradeTraits?.all.passedOn">
+              <div x-show="teamTradeTraits?.all.dodged && teamTradeTraits.all.dodged.hind.net < 0" x-text="teamTradeTraits?.all.dodged ? `Best no: ${fmt.seasonLabel(teamTradeTraits.all.dodged.season)}, turning down ${teamTradeTraits.all.dodged.items.filter((it) => it.from === teamTradeTraits.all.dodged.proposer).map((it) => it.name).join(', ')} saved ${Math.round(-teamTradeTraits.all.dodged.hind.net)} pts.` : ''"></div>
+              <div x-show="teamTradeTraits?.all.passedOn && teamTradeTraits.all.passedOn.hind.net > 0" x-text="teamTradeTraits?.all.passedOn ? `Worst no: ${fmt.seasonLabel(teamTradeTraits.all.passedOn.season)}, passing on ${teamTradeTraits.all.passedOn.items.filter((it) => it.from === teamTradeTraits.all.passedOn.proposer).map((it) => it.name).join(', ')} cost ${Math.round(teamTradeTraits.all.passedOn.hind.net)} pts.` : ''"></div>
+            </div>
+          </div>
+
+          <!-- Manager tendencies -->
+          <div class="card" x-show="tend">
+            <div class="flex items-start justify-between gap-3 mb-1">
+              <div class="min-w-0"><h3 class="flex items-center gap-2">Manager tendencies
+                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How tendencies are measured">i</button><span class="pop" x-show="o" x-text="glossary.tend"></span></span></h3>
+                <div class="sub" x-text="tend ? `How this owner runs a team · ${tend.scope}` : ''"></div></div>
+              <div class="seg shrink-0">
+                <button :class="!tendAll && 'active'" @click="tendAll = false">Season</button>
+                <button :class="tendAll && 'active'" @click="tendAll = true">All seasons</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 my-2" x-show="tend?.tags.length">
+              <template x-for="g in tend?.tags || []" :key="g"><span class="chip" x-text="g"></span></template>
+            </div>
+            <template x-for="r in tend?.rows || []" :key="r.k">
+              <div class="py-2 border-t flex items-center gap-3" style="border-color: var(--grid)">
+                <div class="flex-1 min-w-0">
+                  <div class="text-[13px] font-medium truncate" x-text="r.label"></div>
+                  <div class="relative h-1.5 rounded-full mt-1.5" style="background: var(--wash)" x-show="r.pos != null">
+                    <div class="absolute -top-[3px] w-[2px] h-3 rounded-sm" :style="`left: calc(${(r.lgpos ?? 0) * 100}% - 1px); background: var(--axis)`" x-show="r.lgpos != null"></div>
+                    <div class="absolute -top-[2px] w-2.5 h-2.5 rounded-full" :style="`left: calc(${(r.pos ?? 0) * 100}% - 5px); background: ${colorOf(teamOwner)}`"></div>
+                  </div>
+                </div>
+                <div class="text-right shrink-0 w-[150px]">
+                  <div class="flex items-baseline justify-end gap-2">
+                    <span class="text-[12px] font-semibold" :class="r.word === 'Typical' ? 'text-muted' : 'text-ink2'" x-show="r.word && !r.g" x-text="r.word"></span>
+                    <span class="text-[15px] font-bold tabular-nums" x-text="r.txt"></span>
+                    <span class="text-[18px] font-extrabold leading-none" x-show="r.g" :style="`color: ${grade.color(r.g)}`" x-text="r.g"></span>
+                  </div>
+                  <div class="text-[11px] text-muted" x-text="r.ptxt || `league ${r.lg}`"></div>
+                </div>
+              </div>
+            </template>
+            <div class="text-[12px] text-muted mt-2" x-text="tend ? `Percentiles compare with every owner-season on record (every owner in All seasons; trades only with this season); only covering injuries is a skill, so only it gets a letter. Bar: this owner (dot) vs the league average (tick), fewest to most. Reaction is based on ${tend.events} time${tend.events === 1 ? '' : 's'} a top-8 scorer missed 2+ straight games.` : ''"></div>
+          </div>
+        </div>
+        </template>
+
+        <template x-if="teamTab === 'history'">
+        <div class="space-y-4">
+          <div class="grid lg:grid-cols-5 gap-4">
+            <div class="card lg:col-span-3">
+              <h3 class="mb-2">Game log</h3>
+              <div class="max-h-[520px] overflow-y-auto -mx-1 px-1">
+                <template x-for="g in gameLog" :key="g.mp">
+                  <a :href="matchupHref(g.matchup_id, g.mp)" class="flex items-center gap-3 py-2 border-t hover:bg-[var(--wash)] rounded-lg px-1" style="border-color: var(--grid)">
+                    <span class="w-9 text-[12px] text-muted shrink-0" x-text="(g.playoff ? 'P' : 'Wk ') + g.mp"></span>
+                    <span class="w-6 text-center text-[12px] font-extrabold shrink-0" :class="g.result === 'W' ? 'up' : 'down'" x-text="g.result"></span>
+                    <img class="logo w-7 h-7" :src="logoOf(g.opp_id)" :style="`--ring: ${teamColor(g.opp_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(g.opp_id)">
+                    <div class="min-w-0 flex-1">
+                      <div class="text-sm font-medium truncate" x-text="'vs ' + tname(g.opp_id)"></div>
+                      <div class="flex flex-wrap gap-1 mt-0.5" x-show="g.tags.length"><template x-for="t in g.tags" :key="t.key"><span class="tag !text-[12px] !py-0" x-text="t.label"></span></template></div>
+                    </div>
+                    <span class="text-sm num font-semibold shrink-0" x-text="`${fmt.n(g.pts)}–${fmt.n(g.opp_pts)}`"></span>
+                  </a>
+                </template>
+              </div>
+            </div>
+            <div class="card lg:col-span-2">
+              <h3>Who scored for them</h3>
+              <div class="sub mb-2">Points in games that counted this season (3+ games).</div>
+              <div class="max-h-[520px] overflow-y-auto">
+                <div class="flex items-center gap-2 pb-1 text-[12px] text-muted font-semibold uppercase tracking-wider">
+                  <span class="flex-1">Player</span><span class="w-8 text-right">G</span><span class="w-12 text-right">Pts</span><span class="w-12 text-right">Brkout</span><span class="w-12 text-right">Hot</span>
+                </div>
+                <template x-for="p in teamPlayers" :key="p.player_id">
+                  <div class="flex items-center gap-2 py-1.5 border-t text-[13px]" style="border-color: var(--grid)">
+                    <img class="hs w-7 h-7" :src="headshot(p.player_id)" alt="" loading="lazy" @error="$el.src = silhouette">
+                    <span class="flex-1 truncate font-medium" x-text="p.name"></span>
+                    <span class="w-8 text-right num text-muted" x-text="p.games"></span>
+                    <span class="w-12 text-right num font-semibold" x-text="fmt.n(p.pts)"></span>
+                    <span class="w-12 text-right num" :class="signClass(p.breakout, 20)" x-text="fmt.signed(p.breakout, 0)"></span>
+                    <span class="w-12 text-right num" :class="signClass(p.diff, 20)" x-text="fmt.signed(p.diff, 0)"></span>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid lg:grid-cols-5 gap-4">
+            <div class="card lg:col-span-2" x-data="{ tv: false }">
+              <div class="flex items-center justify-between gap-3 mb-2">
+                <h3>Franchise history</h3>
+                <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+              </div>
+              <div x-show="!tv" class="chart h-56" x-chart="finishChart()"></div>
+              <div x-show="tv" x-html="tableHtml(finishChart())"></div>
+            </div>
+            <div class="card lg:col-span-3">
+              <div class="tbl-wrap">
+                <table class="tbl">
+                  <thead><tr><th>Season</th><th>Team</th><th class="num">W-L</th><th class="num">Luck</th><th class="num">Coaching</th><th>Finish</th></tr></thead>
+                  <tbody>
+                    <template x-for="s in [...ownerSeasons].reverse()" :key="s.season">
+                      <tr>
+                        <td x-text="fmt.seasonLabel(s.season)"></td>
+                        <td class="font-medium" x-text="s.name"></td>
+                        <td class="num" x-text="fmt.rec(s)"></td>
+                        <td class="num" :class="signClass(s.luck)" x-text="fmt.signed(s.luck)"></td>
+                        <td class="num" x-text="fmt.pct(s.efficiency)"></td>
+                        <td><span x-show="s.champion" class="chip accent">🏆</span><span x-show="!s.champion && s.rank_final" class="chip" x-text="fmt.ord(s.rank_final)"></span><span x-show="!s.complete" class="text-[12px] text-muted">In progress</span></td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        </template>
       </div>
       </template>
     </section>
@@ -5090,62 +5112,6 @@
     </template>
 
     <!-- ============ COMPS (league-wide) ============ -->
-    <template x-if="page === 'comps'">
-    <section class="space-y-4">
-      <div>
-        <div class="label" x-text="exCompsSeason ? fmt.seasonLabel(exCompsSeason) + ' · every team' : 'Every team'"></div>
-        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Comps
-          <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How comps work">i</button><span class="pop" x-show="o" x-text="glossary.comps"></span></span></h1>
-        <div class="text-[13.5px] text-ink2 mt-1">Which finished team-seasons each team plays most like. Change the season in the sidebar; tap a comp to compare side by side.</div>
-      </div>
-      <div class="card text-sm text-ink2" x-show="!exData">Loading…</div>
-      <template x-if="exData">
-      <div class="space-y-3">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="seg">
-            <button :class="exSimMode === 'style' && 'active'" @click="exSimMode = 'style'">Style</button>
-            <button :class="exSimMode === 'both' && 'active'" @click="exSimMode = 'both'">Style + skill</button>
-              <button :class="exSimMode === 'skill' && 'active'" @click="exSimMode = 'skill'">Skill</button>
-          </div>
-          <div class="text-[12.5px] text-muted" x-show="exCompsSeason !== season" x-text="`No results for ${fmt.seasonLabel(season)} yet, showing ${fmt.seasonLabel(exCompsSeason)}.`"></div>
-        </div>
-        <div class="card !py-3 text-[13.5px] text-ink2" x-show="exCompsHeadline" style="border-left: 4px solid var(--s7)" x-text="exCompsHeadline"></div>
-        <div class="grid gap-3 md:grid-cols-2">
-          <template x-for="(T, i) in exSeasonComps" :key="exId(T.row)">
-            <div class="card !p-3 space-y-2 min-w-0">
-              <a :href="teamHref(T.row.owner_id)" class="flex items-center gap-3 min-w-0">
-                <img class="logo w-10 h-10 shrink-0" :src="T.row.logo || silhouette" alt="" loading="lazy" @error="$el.src = silhouette">
-                <span class="min-w-0 flex-1">
-                  <span class="block font-bold text-[14.5px] truncate" x-text="T.row.name"></span>
-                  <span class="block text-[12px] text-ink2 truncate" x-text="exRecord(T.row) + ' · ' + T.row.finish + (T.row.complete ? '' : ' · in progress')"></span>
-                  <span class="block text-[11.5px] truncate" style="color: var(--s7)" x-text="T.row.tags.join(' · ')"></span>
-                </span>
-                <span class="text-right shrink-0">
-                  <span class="block text-[10.5px] text-muted">best match</span>
-                  <span class="block text-[13px] font-bold" x-text="exSimWord(T.comps[0].sim)"></span>
-                </span>
-              </a>
-              <div class="space-y-1">
-                <template x-for="c in T.comps" :key="exId(c.row)">
-                  <a :href="`#/stats?cmp=${exId(T.row)},${exId(c.row)}${exSimMode !== 'style' ? '&sim=' + exSimMode : ''}`" class="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 min-w-0 hover:brightness-110" style="background: var(--wash)" title="Compare side by side">
-                    <span class="text-[12.5px] text-muted shrink-0">≈</span>
-                    <img class="logo w-6 h-6 shrink-0" :src="c.row.logo || silhouette" alt="" loading="lazy" @error="$el.src = silhouette">
-                    <span class="min-w-0 flex-1">
-                      <span class="block text-[13px] font-semibold truncate" x-text="c.row.name + ' ' + fmt.seasonLabel(c.row.season) + (c.row.owner_id === T.row.owner_id ? ' (same owner)' : '')"></span>
-                      <span class="block text-[11px] text-muted truncate" x-text="c.row.finish + (c.alike.length ? ' · both ' + c.alike.join(', ').toLowerCase() : '')"></span>
-                    </span>
-                    <span class="cmp-pill text-[13px] shrink-0" x-text="Math.round(c.sim * 100) + '%'"></span>
-                  </a>
-                </template>
-              </div>
-              <div class="text-[11.5px] text-muted" x-text="exCompSummary(T.comps).replace('These 3', 'Their comps')"></div>
-            </div>
-          </template>
-        </div>
-      </div>
-      </template>
-    </section>
-    </template>
 
     <template x-if="page === 'luck'">
     <section id="luck-ranks" class="space-y-4 scroll-mt-20 pt-4 border-t" style="border-color: var(--grid)">
@@ -5846,7 +5812,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=9ea3476dc6"></script>
+<script src="js/core.js?v=b25c3ae892"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=a7bb8de332"></script>
