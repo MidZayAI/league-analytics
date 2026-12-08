@@ -3412,13 +3412,13 @@
           </div>
           <div class="grid gap-2.5 md:grid-cols-2">
             <template x-for="r in hTeams" :key="r.team_id">
-              <a class="rc-tile hl-tile" :class="isMine(r.team_id, hSeason) && 'mine'" :href="`#/team/${encodeURIComponent(team(r.team_id, hSeason)?.owner_id || '')}`" :style="`--tc: ${hColor(r.team_id)}`">
-                <span class="rb-seed" x-text="r.rank"></span>
-                <img class="rc-logo" :src="hLogo(r.team_id)" alt="">
+              <a class="rc-tile hl-tile min-w-0" :class="isMine(r.team_id, hSeason) && 'mine'" :href="`#/team/${encodeURIComponent(team(r.team_id, hSeason)?.owner_id || '')}`" :style="`--tc: ${hColor(r.team_id)}`">
+                <span class="rb-seed max-[340px]:hidden" x-text="r.rank"></span>
+                <img class="rc-logo max-[340px]:!w-8 max-[340px]:!h-8" :src="hLogo(r.team_id)" alt="">
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1.5 flex-wrap">
                     <div class="font-bold text-[14.5px] truncate" x-text="hName(r.team_id)"></div>
-                    <template x-if="healthChip(r)"><span class="chip !text-[11px]" :style="healthChip(r).style" :title="healthChip(r).title" x-text="healthChip(r).txt"></span></template>
+                    <template x-if="healthChip(r)"><span class="chip !text-[11px] !inline-block max-w-full overflow-hidden text-ellipsis" :style="healthChip(r).style" :title="healthChip(r).title" x-text="healthChip(r).txt"></span></template>
                     <template x-if="hWinsTag(r)"><span class="chip !text-[11px]" :style="hWinsTag(r).style" :title="hWinsTag(r).title" x-text="hWinsTag(r).txt"></span></template>
                   </div>
                   <div class="hl-bar mt-1.5" :title="`Long ${fmt.n(r.long_w, 0)} (after a drop ${fmt.n(r.ghost_w, 0)}) + short ${fmt.n(r.short_w, 0)} pts a week; normal for this roster ${fmt.n(r.normal_w, 0)}`">
