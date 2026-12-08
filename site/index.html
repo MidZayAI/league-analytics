@@ -57,6 +57,7 @@
 
   .glance-grid { display: grid; align-items: center; min-width: 0; grid-template-columns: 1.1rem minmax(0, 1fr) 2.7rem 4.3rem 2.7rem; column-gap: .5rem; }
   @media (max-width: 420px) { .glance-grid { grid-template-columns: 1rem minmax(0, 1fr) 2.5rem 4.1rem; } .glance-grid > :nth-child(5) { display: none; } }
+  .takeaway { font-size: 13.5px; font-weight: 600; color: var(--ink); border-left: 3px solid var(--s1); padding: 1px 0 1px 9px; margin: 6px 0 10px; }
   .glance-line { box-shadow: inset 0 -2px 0 0 var(--s1); }
   /* ---------- Playoff race */
   .hl-range { position: relative; }
@@ -2771,6 +2772,7 @@
                 <h3>Weekly scores</h3>
                 <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
               </div>
+              <div class="takeaway" x-show="tk('scores')" x-text="tk('scores')"></div>
               <div x-show="!tv" class="chart h-64" x-chart="scoresChart()"></div>
               <div x-show="tv" x-html="tableHtml(scoresChart())"></div>
             </div>
@@ -2883,6 +2885,7 @@
                 <h3>Odds over the season</h3>
                 <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
               </div>
+              <div class="takeaway" x-show="tk('odds')" x-text="tk('odds')"></div>
               <div x-show="!tv" class="chart h-56" x-chart="oddsChart()"></div>
               <div x-show="tv" x-html="tableHtml(oddsChart())"></div>
             </div>
@@ -3065,6 +3068,7 @@
                 <h3>Franchise history</h3>
                 <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
               </div>
+              <div class="takeaway" x-show="tk('finish')" x-text="tk('finish')"></div>
               <div x-show="!tv" class="chart h-56" x-chart="finishChart()"></div>
               <div x-show="tv" x-html="tableHtml(finishChart())"></div>
             </div>
@@ -3175,6 +3179,7 @@
         <div class="card">
           <div class="font-medium text-sm mb-0.5">Spots gained vs the league, by round</div>
           <div class="sub mb-1">How far each team's picks out- or under-performed where they were taken, compared with the league average.</div>
+          <div class="takeaway" x-show="tk('draft')" x-text="tk('draft')"></div>
           <div class="chart h-72" x-chart="drChart()"></div>
         </div>
 
@@ -4020,6 +4025,7 @@
             <div><h3>Actual vs expected wins</h3><div class="sub">A long gap means the schedule helped or hurt more than the scores did.</div></div>
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
           </div>
+          <div class="takeaway" x-show="tk('wins')" x-text="tk('wins')"></div>
           <div x-show="!tv" class="chart h-80" x-chart="winsChart()"></div>
           <div x-show="tv" x-html="tableHtml(winsChart())"></div>
         </div>
@@ -4033,6 +4039,7 @@
               <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
             </div>
           </div>
+          <div class="takeaway" x-show="tk('scores')" x-text="tk('scores')"></div>
           <div x-show="!tv" class="chart h-80" x-chart="scoresChart()"></div>
           <div x-show="tv" x-html="tableHtml(scoresChart())"></div>
         </div>
@@ -4052,6 +4059,7 @@
             <div><h3>Coaching Rating</h3><div class="sub">Share of the best possible points each team actually captured.</div></div>
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
           </div>
+          <div class="takeaway" x-show="tk('eff')" x-text="tk('eff')"></div>
           <div x-show="!tv" class="chart h-72" x-chart="effChart()"></div>
           <div x-show="tv" x-html="tableHtml(effChart())"></div>
         </div>
@@ -4060,6 +4068,7 @@
             <div><h3>Points left on the bench</h3><div class="sub">Season total of best possible minus actual.</div></div>
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
           </div>
+          <div class="takeaway" x-show="tk('bench')" x-text="tk('bench')"></div>
           <div x-show="!tv" class="chart h-72" x-chart="benchChart()"></div>
           <div x-show="tv" x-html="tableHtml(benchChart())"></div>
         </div>
@@ -4072,6 +4081,7 @@
           <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
         </div>
         <div class="text-[13px] text-ink2 mb-2" x-text="processHeadline"></div>
+        <div class="takeaway" x-show="tk('process')" x-text="tk('process')"></div>
         <div x-show="!tv" class="chart h-80" x-chart="processChart()"></div>
         <div x-show="tv" x-html="processRows.length > 1 ? tableHtml(processChart()) : ''"></div>
         <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 mt-3">
@@ -4134,6 +4144,7 @@
           <div><h3>Weekly games cap</h3><div class="sub">Only caps that differ from the usual week are labeled. Faded bars are playoff weeks.</div></div>
           <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
         </div>
+        <div class="takeaway" x-show="tk('cap')" x-text="tk('cap')"></div>
         <div x-show="!tv" class="chart h-64" x-chart="capChart()"></div>
         <div x-show="tv" x-html="tableHtml(capChart())"></div>
       </div>
@@ -4164,6 +4175,7 @@
             <div><h3>Unused games by week</h3><div class="sub">Games left on the table under each week's cap. "·" = used the full cap.</div></div>
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
           </div>
+          <div class="takeaway" x-show="tk('unused')" x-text="tk('unused')"></div>
           <div x-show="!tv" class="scroll-x"><div class="chart h-80" style="min-width: 640px" x-chart="unusedChart()"></div></div>
           <div x-show="!tv" class="legend-ramp"><span>0</span><span class="bar" :style="`background: linear-gradient(90deg, ${dark ? '#1b2c42, #2a78d6, #b7d3f6' : '#cde2fb, #3987e5, #0d366b'})`"></span><span>More unused</span></div>
           <div x-show="tv" x-html="tableHtml(unusedChart())"></div>
@@ -4220,6 +4232,7 @@
             <div><h3>Swings vs results</h3><div class="sub">Right = swingier than the league&rsquo;s typical team. Up = won more than the pregame odds said.</div></div>
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
           </div>
+          <div class="takeaway" x-show="tk('var')" x-text="tk('var')"></div>
           <div x-show="!tv" class="chart h-80" x-chart="varChart()"></div>
           <div x-show="tv" x-html="varRows.length ? tableHtml(varChart()) : ''"></div>
         </div>
@@ -4637,6 +4650,7 @@
             <div><h3>Luck leaderboard</h3><div class="sub">Wins above or below what each team's weekly scores earned in all-play.</div></div>
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
           </div>
+          <div class="takeaway" x-show="tk('luck')" x-text="tk('luck')"></div>
           <div x-show="!tv" class="chart h-72" x-chart="luckChart()"></div>
           <div x-show="tv" x-html="tableHtml(luckChart())"></div>
         </div>
@@ -4645,6 +4659,7 @@
             <div><h3>Opponent luck</h3><div class="sub">How many points per week your opponents scored compared with the league average that week. Red = you kept running into hot teams.</div></div>
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
           </div>
+          <div class="takeaway" x-show="tk('pa')" x-text="tk('pa')"></div>
           <div x-show="!tv" class="chart h-72" x-chart="paChart()"></div>
           <div x-show="tv" x-html="tableHtml(paChart())"></div>
           <div class="mt-4 pt-3 border-t" style="border-color: var(--grid)" x-show="oppSplitRows.length" x-data="{ tv2: false }">
@@ -4681,6 +4696,7 @@
           <div><h3>Schedule swap</h3><div class="sub">Each row is a team's record if it had played the schedule of the team in each column. The outlined diagonal is the real record.</div></div>
           <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
         </div>
+        <div class="takeaway" x-show="tk('swap')" x-text="tk('swap')"></div>
         <div x-show="!tv" class="scroll-x"><div class="chart h-80" style="min-width: 640px" x-chart="swapChart()"></div></div>
         <div x-show="!tv" class="legend-ramp"><span>Fewer wins</span><span class="bar" :style="`background: linear-gradient(90deg, ${dark ? '#1b2c42, #2a78d6, #b7d3f6' : '#cde2fb, #3987e5, #0d366b'})`"></span><span>More wins</span></div>
         <div x-show="tv" x-html="tableHtml(swapChart())"></div>
@@ -4754,6 +4770,7 @@
               <div><h3>Injury &amp; rest luck</h3><div class="sub">Average points lost when a team's top-10 players sat out games their NBA team played.</div></div>
               <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
             </div>
+            <div class="takeaway" x-show="tk('absence')" x-text="tk('absence')"></div>
             <div x-show="!tv" class="chart h-64" x-chart="absenceChart()"></div>
             <div x-show="tv" x-html="tableHtml(absenceChart())"></div>
           </div>
@@ -4824,6 +4841,7 @@
             <div><h3>Where each team's points came from</h3><div class="sub">Season total of each step versus the pregame expectation.</div></div>
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
           </div>
+          <div class="takeaway" x-show="tk('components')" x-text="tk('components')"></div>
           <div x-show="!tv" class="chart h-80" x-chart="componentsChart()"></div>
           <div x-show="tv" x-html="tableHtml(componentsChart())"></div>
         </div>
@@ -5534,6 +5552,7 @@
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
           </div>
           <div class="label mb-1">Final placement</div>
+          <div class="takeaway" x-show="tk('finish')" x-text="tk('finish')"></div>
           <div x-show="!tv" class="chart h-56" x-chart="finishChart()"></div>
           <div x-show="tv" x-html="tableHtml(finishChart())"></div>
         </div>
@@ -5569,6 +5588,7 @@
           <div><h3>All-time head-to-head</h3><div class="sub">Row franchise's record against each column franchise, regular season + playoffs.</div></div>
           <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
         </div>
+        <div class="takeaway" x-show="tk('h2h')" x-text="tk('h2h')"></div>
         <div x-show="!tv" class="scroll-x"><div class="chart h-96" style="min-width: 720px" x-chart="h2hChart()"></div></div>
         <div x-show="!tv" class="legend-ramp"><span>Losing record</span><span class="bar" :style="`background: linear-gradient(90deg, ${dark ? '#e66767, #383835, #3987e5' : '#e34948, #f0efec, #2a78d6'})`"></span><span>Winning record</span></div>
         <div x-show="tv" x-html="tableHtml(h2hChart())"></div>
@@ -5889,10 +5909,11 @@
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
+<script src="js/takeaways.js?v=fd5d877d99"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
 <script src="js/share.js?v=0a94cc2f23"></script>
 <script src="js/power.js?v=764e9865d2"></script>
-<script src="js/app.js?v=cf8a43b469"></script>
+<script src="js/app.js?v=8653087627"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>

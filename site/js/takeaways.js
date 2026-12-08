@@ -1,0 +1,146 @@
+/* One plain-English sentence above each main chart: what to notice, computed from the same data.
+   tk(key) returns '' when there isn't enough data, so the line hides. */
+window.Takeaways = {
+  tk(key) {
+    try { return (this['_tk_' + key] && this['_tk_' + key]()) || ''; } catch (e) { return ''; }
+  },
+  _tkTeams() { return (this.S?.teams || []).filter((t) => t.w + t.l + t.t > 0); },
+  _tkTop(rows, k, dir = -1) { return [...rows].filter((r) => r[k] != null).sort((a, b) => dir * (a[k] - b[k]))[0]; },
+  _tkPoss(n) { return /s$/i.test(n) ? `${n}’` : `${n}’s`; },
+  _tkW(v) { return `${fmt.signed(v, 1)} W`; },
+
+  // Standings: actual vs expected wins
+  _tk_wins() {
+    const T = this._tkTeams(); if (T.length < 2) return '';
+    const hi = this._tkTop(T, 'luck'), lo = this._tkTop(T, 'luck', 1);
+    const fair = T.filter((t) => Math.abs(t.luck) < 0.5).length;
+    return `${hi.name} has ${fmt.n(hi.luck, 1)} more wins than its scores earned; ${lo.name} is ${fmt.n(Math.abs(lo.luck), 1)} short. ${fair} of ${T.length} teams are within half a win of fair.`;
+  },
+  // Luck in detail: leaderboard
+  _tk_luck() {
+    const T = this._tkTeams(); if (T.length < 2) return '';
+    const hi = this._tkTop(T, 'luck'), lo = this._tkTop(T, 'luck', 1);
+    const spread = hi.luck - lo.luck;
+    return `Luckiest: ${hi.name} (${this._tkW(hi.luck)}). Unluckiest: ${lo.name} (${this._tkW(lo.luck)}). That ${fmt.n(spread, 1)}-win gap is the schedule alone, not how well they scored.`;
+  },
+  // Weekly scores for the selected team
+  _tk_scores() {
+    const W = (this.S?.weeks || []).filter((w) => w.team_id === this.teamSel && w.result && w.week_avg != null);
+    if (W.length < 2) return '';
+    const above = W.filter((w) => w.pts > w.week_avg).length, best = this._tkTop(W, 'pts');
+    const nm = this.tname(this.teamSel);
+    return `${nm} beat the league average in ${above} of ${W.length} weeks. Best week: ${fmt.n(best.pts)} in week ${best.mp}.`;
+  },
+  // Team page: odds over the season
+  _tk_odds() {
+    const t = this.T, h = t && this.oddsSeries(t.team_id);
+    if (!h || h.after.length < 2) return '';
+    const P = h.playoff, n = P.length, first = P[0], last = P[n - 1];
+    let lo = 0, hi = 0; P.forEach((p, i) => { if (p < P[lo]) lo = i; if (p > P[hi]) hi = i; });
+    const pct = (p) => fmt.pct(p, 0), wk = (i) => (h.after[i] === 0 ? 'the start' : `week ${h.after[i]}`);
+    const dir = last - first >= 0.05 ? 'climbed' : last - first <= -0.05 ? 'fell' : 'held steady';
+    let s = `Playoff odds ${dir} from ${pct(first)} at ${wk(0)} to ${pct(last)} now.`;
+    if (lo !== 0 && lo !== n - 1 && P[lo] < Math.min(first, last) - 0.05) s += ` Low point: ${pct(P[lo])} after ${wk(lo)}.`;
+    else if (hi !== 0 && hi !== n - 1 && P[hi] > Math.max(first, last) + 0.05) s += ` Peak: ${pct(P[hi])} after ${wk(hi)}.`;
+    return s;
+  },
+  // Coaching & style
+  _tk_eff() {
+    const T = this._tkTeams().filter((t) => t.efficiency != null); if (T.length < 2) return '';
+    const hi = this._tkTop(T, 'efficiency'), lo = this._tkTop(T, 'efficiency', 1);
+    const avg = T.reduce((s, t) => s + t.efficiency, 0) / T.length;
+    return `${hi.name} captured the most of its best lineups (${fmt.pct(hi.efficiency)}); ${lo.name} the least (${fmt.pct(lo.efficiency)}). League average: ${fmt.pct(avg)}.`;
+  },
+  _tk_bench() {
+    const T = this._tkTeams().filter((t) => t.bench_lost != null); if (T.length < 2) return '';
+    const hi = this._tkTop(T, 'bench_lost'), lo = this._tkTop(T, 'bench_lost', 1);
+    const wks = (t) => Math.max(1, t.w + t.l + t.t);
+    return `${hi.name} left the most on the bench: ${fmt.n(hi.bench_lost)} pts, about ${fmt.n(hi.bench_lost / wks(hi))} a week. ${lo.name} left the least (${fmt.n(lo.bench_lost)}).`;
+  },
+  _tk_process() {
+    const R = this.processRows; if (R.length < 2) return '';
+    const unlucky = R.filter((r) => this.processQuad(r, R) === 'Good calls, bad breaks').map((r) => r.name);
+    const lucky = R.filter((r) => this.processQuad(r, R) === 'Lucky breaks').map((r) => r.name);
+    const out = [];
+    if (unlucky.length) out.push(`Good calls that didn't pay off: ${unlucky.join(', ')}.`);
+    if (lucky.length) out.push(`Results better than the calls: ${lucky.join(', ')}.`);
+    return out.join(' ') || 'Every team’s results match its lineup calls: good calls paid off, rough ones didn’t.';
+  },
+  _tk_cap() {
+    const C = this.S?.caps || []; if (C.length < 2) return '';
+    const counts = {}; C.forEach((c) => { counts[c.cap] = (counts[c.cap] || 0) + 1; });
+    const usual = +Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+    const lo = this._tkTop(C, 'cap', 1), hi = this._tkTop(C, 'cap');
+    if (lo.cap === hi.cap) return `Every week so far has a ${usual}-game cap.`;
+    return `Most weeks allow ${usual} games. The tightest is week ${lo.mp} (${lo.cap}); the roomiest week ${hi.mp} (${hi.cap}). More NBA game days = a bigger cap.`;
+  },
+  _tk_unused() {
+    const W = this.regWeeks || []; if (!W.length) return '';
+    const by = {}; W.forEach((w) => { by[w.team_id] = (by[w.team_id] || 0) + Math.max(0, (w.cap ?? 0) - (w.gp ?? 0)); });
+    const R = Object.entries(by).map(([id, v]) => ({ name: this.tname(+id), v }));
+    const hi = this._tkTop(R, 'v'), lo = this._tkTop(R, 'v', 1);
+    if (!hi.v) return 'Every team used the full cap every week.';
+    return `${hi.name} left the most games unused (${hi.v}); ${lo.name} the fewest (${lo.v}). Each unused game is roughly one player’s night of points given away.`;
+  },
+  _tk_var() {
+    const R = this.varRows; if (R.length < 2) return '';
+    const sw = this._tkTop(R, 'boom'), up = this._tkTop(R, 'vs_odds'), dn = this._tkTop(R, 'vs_odds', 1);
+    return `Swingiest scorer: ${sw.name} (${sw.boom.toFixed(2)}× the league’s week-to-week swing). Most wins above the pregame odds: ${up.name} (${fmt.signed(up.vs_odds, 1)}); most below: ${dn.name} (${fmt.signed(dn.vs_odds, 1)}).`;
+  },
+  // Luck in detail
+  _tk_pa() {
+    const T = this._tkTeams().filter((t) => t.pa_vs_avg != null); if (T.length < 2) return '';
+    const hi = this._tkTop(T, 'pa_vs_avg'), lo = this._tkTop(T, 'pa_vs_avg', 1);
+    return `${hi.name} has faced the hottest opponents (${fmt.signed(hi.pa_vs_avg, 0)} pts/wk vs average); ${lo.name} the coldest (${fmt.signed(lo.pa_vs_avg, 0)}).`;
+  },
+  _tk_swap() {
+    const M = this.S?.schedule_swap, T = this.teams || []; if (!M || T.length < 2) return '';
+    let best = null;
+    T.forEach((a) => T.forEach((b) => {
+      const own = M[a.team_id]?.[a.team_id], r = M[a.team_id]?.[b.team_id];
+      if (!own || !r || a.team_id === b.team_id) return;
+      const d = r[0] - own[0];
+      if (!best || Math.abs(d) > Math.abs(best.d)) best = { a, b, r, own, d };
+    }));
+    if (!best || !best.d) return 'No team’s record would change with anyone else’s schedule.';
+    return `Biggest schedule effect: ${best.a.name} would be ${best.r[0]}–${best.r[1]} with ${this._tkPoss(best.b.name)} schedule, instead of ${best.own[0]}–${best.own[1]}.`;
+  },
+  _tk_absence() {
+    const T = this._tkTeams().filter((t) => t.missed_pts != null); if (T.length < 2) return '';
+    const hi = this._tkTop(T, 'missed_pts'), lo = this._tkTop(T, 'missed_pts', 1);
+    return `${hi.name} lost the most to stars sitting out (${fmt.n(hi.missed_pts)} pts); ${lo.name} the least (${fmt.n(lo.missed_pts)}). The Health page has who and when.`;
+  },
+  _tk_components() {
+    const T = this._tkTeams(); if (T.length < 2) return '';
+    const L = { availability: 'who played', moves: 'roster moves', lineup: 'lineup & cap', breakouts: 'breakouts', hot_cold: 'hot/cold weeks' };
+    const all = T.flatMap((t) => Object.keys(L).filter((k) => t[k] != null).map((k) => ({ name: t.name, k, v: t[k] })));
+    if (!all.length) return '';
+    const up = this._tkTop(all, 'v'), dn = this._tkTop(all, 'v', 1);
+    return `Biggest boost: ${this._tkPoss(up.name)} ${L[up.k]} (${fmt.signed(up.v, 0)} pts). Biggest drag: ${this._tkPoss(dn.name)} ${L[dn.k]} (${fmt.signed(dn.v, 0)} pts).`;
+  },
+  // Records + team History tab
+  _tk_finish() {
+    const R = this.ownerSeasons.filter((s) => s.complete); if (!R.length) return '';
+    const po = R.filter((s) => s.playoffs).length, ti = R.filter((s) => s.champion).length;
+    const best = this._tkTop(R.filter((s) => s.rank_final), 'rank_final', 1);
+    const nm = this.owner(this.ownerSel);
+    return `${nm}: playoffs in ${po} of ${R.length} finished seasons${ti ? `, ${ti} title${ti > 1 ? 's' : ''}` : ''}. Best finish: ${fmt.ord(best.rank_final)} (${fmt.seasonLabel(best.season)}).`;
+  },
+  _tk_h2h() {
+    const H = this.history?.h2h; if (!H) return '';
+    let best = null;
+    Object.entries(H).forEach(([a, row]) => Object.entries(row || {}).forEach(([b, r]) => {
+      const g = r.w + r.l + r.t; if (a === b || g < 6) return;
+      const p = (r.w + 0.5 * r.t) / g;
+      if (!best || p > best.p || (p === best.p && g > best.g)) best = { a, b, r, p, g };
+    }));
+    if (!best) return '';
+    return `Most one-sided rivalry: ${this.owner(best.a)} is ${best.r.w}–${best.r.l}${best.r.t ? '–' + best.r.t : ''} against ${this.owner(best.b)}.`;
+  },
+  // Draft grades
+  _tk_draft() {
+    const G = this.DR?.grades; if (!G?.length) return '';
+    const hi = this._tkTop(G, 'vs_avg'), lo = this._tkTop(G, 'vs_avg', 1);
+    return `${this.drName(hi.team_id)} got the most out of its picks (${fmt.signed(hi.vs_avg, 0)} draft spots gained vs the league average); ${this.drName(lo.team_id)} the least (${fmt.signed(lo.vs_avg, 0)}).`;
+  },
+};
