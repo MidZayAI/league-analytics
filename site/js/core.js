@@ -78,41 +78,89 @@ function memo(key, deps, fn) {
   return val;
 }
 
-// Six tabs. Each tab's views show as one row of pills (SUBNAV); pages keep their old ids.
+// Five sections, organized by the question you came with. Each section's views show as one row of
+// pills (SUBNAV); a few views still have a second row (SUBSUB) until they're merged in later stages.
 const SECTIONS = [
-  { id: 'live', label: 'Live', icon: 'M3 12h4l3-8 4 16 3-8h4' },
+  { id: 'live', label: 'This week', short: 'Week', icon: 'M3 12h4l3-8 4 16 3-8h4' },
   { id: 'league', label: 'League', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
   { id: 'teams', label: 'Teams', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 9c1-4 4-6 7-6s6 2 7 6' },
   { id: 'moves', label: 'Moves', icon: 'M7 4v16M7 4 3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4' },
-  { id: 'history', label: 'History', icon: 'M12 8v4l3 2M21 12a9 9 0 1 1-3-6.7M21 4v4h-4' },
-  { id: 'stats', label: 'Stats', icon: 'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18' },
+  { id: 'history', label: 'Records', icon: 'M12 8v4l3 2M21 12a9 9 0 1 1-3-6.7M21 4v4h-4' },
 ];
 const SUBNAV = {
   league: [
     { id: 'standings', label: 'Standings', href: '#/league/standings', pages: ['standings'] },
     { id: 'race', label: 'Playoff race', href: '#/league/race', pages: ['race'] },
-    { id: 'health', label: 'Health', href: '#/league/health', pages: ['health'] },
     { id: 'power', label: 'Power rankings', href: '#/league/power', pages: ['power'] },
-    { id: 'deep', label: 'Deep stats', href: '#/league/deep', pages: ['deep'] },
+    { id: 'luck', label: 'Luck', href: '#/league/luck', pages: ['ranks', 'luckstudy'] },
+    { id: 'health', label: 'Health', href: '#/league/health', pages: ['health'] },
+    { id: 'stats', label: 'Stats', href: '#/stats', pages: ['stats', 'deep'] },
+  ],
+  teams: [
+    { id: 'team', label: 'Team pages', href: '#/teams', pages: ['team'] },
+    { id: 'comps', label: 'Comps', href: '#/teams/comps', pages: ['comps'] },
   ],
   moves: [
     { id: 'waivers', label: 'Waiver wire', href: '#/moves/waivers', pages: ['waivers'] },
+    { id: 'streaming', label: 'Stream or keep', href: '#/moves/streaming', pages: ['streaming'] },
     { id: 'trades', label: 'Trade analyzer', href: '#/moves/trades', pages: ['trades'] },
     { id: 'draft', label: 'Draft grades', href: '#/moves/draft', pages: ['draft'] },
   ],
   history: [
     { id: 'franchises', label: 'All-time', href: '#/history', pages: ['franchises'] },
     { id: 'swings', label: 'Swings & comebacks', href: '#/history/swings', pages: ['swings'] },
-    { id: 'ranks', label: 'Luck & skill ranks', href: '#/history/ranks', pages: ['ranks'] },
-    { id: 'comps', label: 'Comps', href: '#/history/comps', pages: ['comps'] },
-    { id: 'streaming', label: 'Stream or keep', href: '#/history/streaming', pages: ['streaming'] },
-    { id: 'luck', label: 'When luck matters', href: '#/history/luck', pages: ['luckstudy'] },
   ],
 };
-// second-level pills inside a sub-view until those pages are merged (phase 2)
+// second row of pills inside a view, until those pages are merged (later stages)
 const SUBSUB = {
-  deep: [{ id: 'luck', label: 'Luck & expected', href: '#/league/deep' }, { id: 'coach', label: 'Coaching & games cap', href: '#/league/deep/coach' }, { id: 'variance', label: 'Variance & depth', href: '#/league/deep/variance' }],
+  luck: [{ id: 'ranks', label: 'Luck & skill ranks', href: '#/league/luck' }, { id: 'luckstudy', label: 'When luck matters', href: '#/league/luck/study' }],
+  stats: [{ id: 'stats', label: 'Stats table', href: '#/stats' }, { id: 'luck', label: 'Luck & expected', href: '#/league/deep' },
+          { id: 'coach', label: 'Coaching & games cap', href: '#/league/deep/coach' }, { id: 'variance', label: 'Variance & depth', href: '#/league/deep/variance' }],
 };
+// one plain line under the pills: the question each view answers
+const PAGE_LEDE = {
+  matchups: 'Every matchup this week: live scores, win chances and what is left to play.',
+  h2h: 'One matchup in full: how the week unfolded, who scored, and what luck and injuries did.',
+  standings: 'Who is on top: records, points, and the same table through luck, expected wins, coaching and the games cap.',
+  race: 'Who makes the playoffs: each team’s odds, what they need, and the projected bracket.',
+  power: 'Who is actually best right now, not just whose record is best.',
+  ranks: 'Who has been lucky and who has been good, week by week and over whole seasons.',
+  luckstudy: 'How much luck decides weeks and seasons in this league, and when it matters most.',
+  health: 'What injuries cost each team, compared with what a roster like theirs normally loses.',
+  stats: 'Every team-season in one sortable table: pick columns, filter, and compare any two.',
+  deep: 'The numbers behind the standings: expected wins, coaching, games cap use, and how steady each team is.',
+  team: 'One team: record and odds, roster and health, luck and skill grades, and its season so far.',
+  comps: 'Which past team-seasons each team plays most like.',
+  waivers: 'Who to pick up: the best free agents for the rest of this week and beyond, plus the injury report.',
+  streaming: 'Is it worth dropping a player for someone with more games this week? What this league’s history says.',
+  trades: 'Judge any trade: what each side gets now and for the rest of the season.',
+  draft: 'How each draft and each pickup turned out.',
+  franchises: 'All-time records, head-to-head results and the record book.',
+  swings: 'The biggest comebacks and collapses: weeks where the win chance swung the most.',
+};
+// Ctrl+K finder: stats and terms -> where they live (definitions come from GLOSSARY where there is one)
+const FIND_TERMS = [
+  ['Win chance', '#/live', 'winprob'], ['Projected score', '#/live', 'proj'], ['Games cap', '#/live', 'cap'],
+  ['Player luck', '#/league/luck', 'playerluck'], ['Matchup luck', '#/league/luck', 'matchupluck'], ['Bad beat', '#/history/swings', 'badbeat'],
+  ['Health luck', '#/league/health', 'health'], ['Injury outlook', '#/league/health', 'healthOutlook'], ['Injury cost', '#/league/health', 'health'],
+  ['Week breakdown (expected → scored)', '#/live', 'sofar'], ['Playoff odds', '#/league/race', 'odds'], ['Title odds', '#/league/race', 'odds'],
+  ['Seed chances', '#/league/race', 'seedgrid'], ['Rooting guide', '#/teams', 'rooting'], ['Power rankings', '#/league/power', 'power'],
+  ['Elo rating', '#/league/power', 'elo'], ['Expected wins', '#/league/deep', null, 'Wins a team’s scores would earn against an average schedule.'],
+  ['Schedule luck', '#/league/deep', null, 'Wins gained or lost from who you happened to face, vs the wins your scores deserved.'],
+  ['All-play record', '#/league/deep', null, 'Your record if you played every team every week.'],
+  ['Coaching rating', '#/league/deep/coach', 'process'], ['Process', '#/league/deep/coach', 'process'], ['Games cap use', '#/league/deep/coach', 'cap'],
+  ['Variance', '#/league/deep/variance', 'variance'], ['Depth', '#/league/deep/variance', 'depth'], ['Report card', '#/teams', 'report'],
+  ['Manager tendencies', '#/teams', 'tend'], ['Trade personality', '#/teams', 'offerOwners'], ['Comps (plays most like)', '#/teams/comps', 'comps'],
+  ['Luck & skill ranks', '#/league/luck', 'ranks'], ['When luck matters', '#/league/luck/study'], ['Stats table', '#/stats', 'explorer'],
+  ['Waiver wire', '#/moves/waivers', 'waivers'], ['Injury report', '#/moves/injuries', 'injuries'], ['Stream or keep', '#/moves/streaming', 'stream'],
+  ['Trade analyzer', '#/moves/trades', 'trades'], ['Trade grades', '#/moves/trades', 'tradeGrades'], ['Draft grades', '#/moves/draft', 'draft'],
+  ['Player projections', '#/moves/waivers', 'playerproj'], ['Swings & comebacks', '#/history/swings', 'swings'],
+  ['Head-to-head', '#/history', null, 'Every franchise’s record against every other, all time.'], ['Record book', '#/history', null, 'League records: highest scores, biggest wins, longest streaks.'],
+  ['Champions', '#/history', null, 'Every season’s champion and final standings.'],
+];
+// pages that moved in the 2026-12 reorganization: old link -> new home
+const MOVED = { 'history/ranks': 'league/luck', 'history/luck': 'league/luck/study', 'history/comps': 'teams/comps',
+                'history/streaming': 'moves/streaming', 'league/stats': 'stats' };
 const LEAGUE_VIEWS = [
   { id: 'standings', label: 'Standings' }, { id: 'luck', label: 'Luck' }, { id: 'expected', label: 'Expected' },
   { id: 'coaching', label: 'Coaching' }, { id: 'cap', label: 'Games cap' }, { id: 'odds', label: 'Playoff odds' },
@@ -130,12 +178,16 @@ window.Core = {
   section: 'live', page: 'matchups', loading: true, error: null, themeTick: 0, myOwner: null,
   teamSel: null, ownerSel: null, luckTeam: 'all', luckFilter: 'all', includeCurrent: false,
   weekSel: null, weekMid: null, gridView: false, rosterSide: 0, nowTick: Date.now(),
-  sections: SECTIONS, subnavs: SUBNAV, subsubs: SUBSUB, subHref: SUB_HREF, leagueViews: LEAGUE_VIEWS, glossary: GLOSSARY, silhouette: SILHOUETTE,
+  sections: SECTIONS, subnavs: SUBNAV, subsubs: SUBSUB, finderOpen: false, finderQ: '', finderSel: 0, subHref: SUB_HREF, leagueViews: LEAGUE_VIEWS, glossary: GLOSSARY, silhouette: SILHOUETTE,
   fmt, tableHtml, grade,
 
   async init() {
     try { this.myOwner = localStorage.getItem('myOwner') || null; } catch (e) { /* storage blocked */ }
     addEventListener('hashchange', () => this.route());
+    addEventListener('keydown', (e) => {  // Ctrl/Cmd+K or "/" opens the finder (not while typing in a field)
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+      if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) { e.preventDefault(); this.openFinder(); }
+    });
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.themeTick++);
     try {
       const get = (f) => fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(f); return r.json().then(rawData); });
@@ -204,6 +256,11 @@ window.Core = {
     if (parts.length && OLD_PAGES[parts[0]] && !(parts[0] === 'matchups' && parts.length > 1)) {
       parts = [...OLD_PAGES[parts[0]].split('/'), ...parts.slice(1)];
     }
+    const moved = MOVED[parts.slice(0, 2).join('/')];
+    if (moved) {  // keep old links working, and show the new address
+      parts = [...moved.split('/'), ...parts.slice(2)];
+      history.replaceState(null, '', '#/' + parts.join('/'));
+    }
     if (parts[0] === 'matchups') parts[0] = 'live';
     if (parts[0] === 'league' && parts[1] === 'draft') parts = ['moves', 'draft'];
     const [sec = 'live', a, b, c] = parts;
@@ -226,6 +283,9 @@ window.Core = {
       } else if (a === 'health') {
         Object.assign(this, { section: 'league', page: 'health' });
         this.loadHealth();
+      } else if (a === 'luck') {
+        Object.assign(this, { section: 'league', page: b === 'study' ? 'luckstudy' : 'ranks' });
+        if (b === 'study') this.loadLuckStudy(); else { this.loadRanks(); this.loadAll(); }
       } else if (a === 'power') {
         Object.assign(this, { section: 'league', page: 'power' });
         this.loadPower();
@@ -233,17 +293,22 @@ window.Core = {
         await this.seasonWithResults();
         this.section = 'league';
         const coach = ['coaching', 'cap'].includes(a) || (a === 'deep' && b === 'coach');
-        const deep = coach || ['deep', 'luck', 'expected'].includes(a);
+        const deep = coach || ['deep', 'expected'].includes(a);
         this.page = deep ? 'deep' : 'standings';
         if (!deep) this.loadOddsBacktest();
         if (deep) this.deepView = coach ? 'coach' : (a === 'deep' && b === 'variance') ? 'variance' : 'luck';
         if (coach) this.loadAll();
       }
     } else if (sec === 'moves') {
-      const view = ['trades', 'draft'].includes(a) ? a : 'waivers';
+      const view = ['trades', 'draft', 'streaming'].includes(a) ? a : 'waivers';
       Object.assign(this, { section: 'moves', page: view });
+      if (view === 'streaming') this.loadStream();
       if (a === 'injuries') this.injOpen = true;
       if (view === 'draft') { await this.seasonWithResults(); this.loadDraft(); }
+    } else if (sec === 'teams' && a === 'comps') {
+      await this.seasonWithResults();
+      Object.assign(this, { section: 'teams', page: 'comps' });
+      this.loadExplorer();
     } else if (sec === 'teams' || sec === 'team') {
       await this.seasonWithResults();
       const owner = sec === 'team' && a ? decodeURIComponent(a) : (this.myOwner || this.S?.teams.find((t) => t.team_id === this.teamSel)?.owner_id);
@@ -255,16 +320,12 @@ window.Core = {
       this.loadOffers();
       this.loadExplorer();
     } else if (sec === 'stats') {
-      Object.assign(this, { section: 'stats', page: 'stats' });
+      Object.assign(this, { section: 'league', page: 'stats' });
       this.exRoute();
       this.loadExplorer();
     } else if (sec === 'history') {
-      Object.assign(this, { section: 'history', page: a === 'luck' ? 'luckstudy' : ['swings', 'ranks', 'comps', 'streaming'].includes(a) ? a : 'franchises' });
-      if (a === 'luck') this.loadLuckStudy();
-      if (a === 'comps') this.loadExplorer();
-      if (a === 'streaming') this.loadStream();
+      Object.assign(this, { section: 'history', page: a === 'swings' ? 'swings' : 'franchises' });
       if (a === 'swings') this.loadSwings();
-      if (a === 'ranks') { this.loadRanks(); this.loadAll(); }
     } else {
       Object.assign(this, { section: 'live', page: 'matchups', weekSel: this.defaultWeek });
     }
@@ -275,6 +336,59 @@ window.Core = {
   get subActive() { return this.subnav.find((v) => v.pages.includes(this.page))?.id; },
   get subsub() { return SUBSUB[this.subActive] || []; },
   get subsubActive() { return this.page === 'deep' ? this.deepView : this.page; },
+  get pageLede() { return PAGE_LEDE[this.page] || ''; },
+
+  // ---------- Ctrl+K finder: pages, teams and stats, each one jump away
+  get finderItems() {
+    const out = [];
+    for (const sec of SECTIONS) {
+      const views = SUBNAV[sec.id] || [{ id: sec.id, label: sec.label, href: '#/' + sec.id, pages: ['matchups'] }];
+      for (const v of views) {
+        out.push({ kind: 'Page', label: v.label, where: sec.label, href: v.href, text: PAGE_LEDE[v.pages[0]] || '' });
+        for (const x of SUBSUB[v.id] || []) {
+          if (x.id !== v.pages[0]) out.push({ kind: 'Page', label: x.label, where: `${sec.label} › ${v.label}`, href: x.href, text: PAGE_LEDE[x.id] || '' });
+        }
+      }
+    }
+    for (const t of this.myTeamChoices) out.push({ kind: 'Team', label: t.name, where: 'Teams', href: `#/team/${encodeURIComponent(t.owner_id)}`, text: '' });
+    for (const [label, href, key, def] of FIND_TERMS) {
+      const where = this.finderWhere(href);
+      out.push({ kind: 'Stat', label, where, href, text: def || (key && GLOSSARY[key]) || '' });
+    }
+    return out;
+  },
+  finderWhere(href) {
+    for (const sec of SECTIONS) {
+      for (const v of SUBNAV[sec.id] || []) {
+        const sub = (SUBSUB[v.id] || []).find((x) => x.href === href);
+        if (sub) return `${sec.label} › ${v.label}` + (sub.id !== v.pages[0] ? ` › ${sub.label}` : '');
+        if (v.href === href || href.startsWith(v.href + '/')) return `${sec.label} › ${v.label}`;
+      }
+      if (href === '#/' + sec.id || href.startsWith('#/' + sec.id + '/')) return sec.label;
+    }
+    return '';
+  },
+  get finderHits() {
+    const q = this.finderQ.trim().toLowerCase();
+    const items = this.finderItems;
+    if (!q) return items.filter((x) => x.kind !== 'Stat').slice(0, 12);
+    const words = q.split(/\s+/);
+    const score = (x) => {
+      const l = x.label.toLowerCase(), all = `${l} ${x.where.toLowerCase()} ${x.text.toLowerCase()}`;
+      if (!words.every((w) => all.includes(w))) return -1;
+      return (l.startsWith(q) ? 4 : 0) + (l.includes(q) ? 2 : 0) + (words.every((w) => l.includes(w)) ? 1 : 0);
+    };
+    return items.map((x) => ({ x, s: score(x) })).filter((h) => h.s >= 0).sort((a, b) => b.s - a.s).slice(0, 12).map((h) => h.x);
+  },
+  openFinder() { this.finderOpen = true; this.finderQ = ''; this.finderSel = 0; this.$nextTick(() => this.$refs.finderInput?.focus()); },
+  finderGo(x) { if (!x) return; this.finderOpen = false; location.hash = x.href; },
+  finderKey(e) {
+    const n = this.finderHits.length;
+    if (e.key === 'ArrowDown') { e.preventDefault(); this.finderSel = n ? (this.finderSel + 1) % n : 0; }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); this.finderSel = n ? (this.finderSel - 1 + n) % n : 0; }
+    else if (e.key === 'Enter') { e.preventDefault(); this.finderGo(this.finderHits[this.finderSel]); }
+    else if (e.key === 'Escape') { this.finderOpen = false; }
+  },
 
   // ---------- My team (saved in this browser): highlighted everywhere, pinned to the top of Live
   setMyOwner(o) {

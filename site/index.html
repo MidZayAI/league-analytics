@@ -233,6 +233,15 @@
           animation: skel 1.3s linear infinite; border-radius: 10px; }
   @keyframes skel { to { background-position: -200% 0; } }
   /* sub-navigation: one row of pills per tab */
+  .page-lede { font-size: 13.5px; color: var(--ink2); margin-top: -6px; }
+  .finder-btn { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border-radius: 10px; font-size: 13px; color: var(--muted); background: var(--surface); border: 1px solid var(--border); }
+  .finder-btn:hover { color: var(--ink); }
+  kbd { font: 600 10.5px/1 inherit; padding: 3px 5px; border-radius: 5px; border: 1px solid var(--border); color: var(--muted); }
+  .finder-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; padding: 10vh 12px 12px; }
+  .finder { width: 100%; max-width: 620px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 20px 60px rgba(0,0,0,.5); overflow: hidden; }
+  .finder-row { display: flex; align-items: center; gap: 10px; padding: 8px 16px; min-width: 0; }
+  .finder-row.on { background: var(--wash); }
+  .finder-kind { flex-shrink: 0; width: 42px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
   .subnav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
   .subnav::-webkit-scrollbar { display: none; }
   .subnav a { padding: 8px 14px; border-radius: 99px; font-size: 13.5px; font-weight: 650; white-space: nowrap; color: var(--ink2); background: var(--surface); border: 1px solid var(--border); }
@@ -268,6 +277,10 @@
     </div>
     <div class="font-bold leading-tight text-[14px]" x-text="meta?.league_name || 'League'"></div>
   </div>
+  <button class="finder-btn mb-3" @click="openFinder()" aria-label="Find a page, team or stat">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <span class="flex-1 text-left">Find anything</span><kbd>Ctrl K</kbd>
+  </button>
   <template x-for="s in sections" :key="s.id">
     <a :href="'#/' + s.id" class="nav-item" :class="section === s.id && 'active'">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path :d="s.icon"/></svg>
@@ -307,6 +320,9 @@
       <div class="text-[12px] text-muted leading-tight truncate" :title="updatedExact" x-text="updated ? 'Updated ' + updated : ''"></div>
     </div>
     <div class="flex items-center gap-1.5 shrink-0">
+      <button class="btn-ghost !p-1.5" @click="openFinder()" aria-label="Find a page, team or stat">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      </button>
       <select class="select !py-1 !text-[12px] max-w-[118px]" @change="setMyOwner($event.target.value)" aria-label="My team">
         <option value="" :selected="!myOwner">My team…</option>
         <template x-for="t in myTeamChoices" :key="t.owner_id"><option :value="t.owner_id" :selected="t.owner_id === myOwner" x-text="t.name"></option></template>
@@ -327,10 +343,34 @@
   <template x-for="s in sections" :key="s.id">
     <a :href="'#/' + s.id" :class="section === s.id && 'active'">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path :d="s.icon"/></svg>
-      <span x-text="s.label"></span>
+      <span x-text="s.short || s.label"></span>
     </a>
   </template>
 </nav>
+
+<!-- Ctrl+K finder: every page, team and stat, one jump away -->
+<div class="finder-scrim" x-show="finderOpen" x-transition.opacity @click.self="finderOpen = false" style="display: none">
+  <div class="finder" role="dialog" aria-label="Find a page, team or stat" @keydown="finderKey($event)">
+    <div class="flex items-center gap-2 px-4 border-b" style="border-color: var(--border)">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" class="text-muted shrink-0"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input x-ref="finderInput" x-model="finderQ" @input="finderSel = 0" class="flex-1 bg-transparent py-3.5 text-[15px] outline-none" placeholder="Find a page, team or stat… (e.g. playoff odds, health, Diode)" aria-label="Search">
+      <kbd class="hidden md:inline">Esc</kbd>
+    </div>
+    <div class="max-h-[60vh] overflow-y-auto py-1.5">
+      <template x-for="(x, i) in finderHits" :key="x.kind + x.label + x.href">
+        <a :href="x.href" @click.prevent="finderGo(x)" @mouseenter="finderSel = i" class="finder-row" :class="i === finderSel && 'on'">
+          <span class="finder-kind" x-text="x.kind"></span>
+          <span class="min-w-0 flex-1">
+            <span class="flex items-baseline gap-2 min-w-0"><b class="shrink-0 max-w-full truncate" x-text="x.label"></b><span class="text-[11.5px] text-muted truncate min-w-0" x-text="x.where"></span></span>
+            <span class="block text-[12px] text-ink2 truncate" x-show="x.text" x-text="x.text"></span>
+          </span>
+        </a>
+      </template>
+      <div class="px-4 py-6 text-[13px] text-muted text-center" x-show="!finderHits.length">Nothing matches. Try a stat name like “luck” or a team name.</div>
+    </div>
+    <div class="px-4 py-2 text-[11.5px] text-muted border-t hidden md:block" style="border-color: var(--border)">↑↓ to move · Enter to open · Ctrl K or / anywhere to search</div>
+  </div>
+</div>
 
 <main class="md:pl-[236px]">
 <div class="mx-auto px-4 pt-4 md:pt-7 pb-28 md:pb-10 space-y-5" :class="page === 'ranks' || page === 'stats' ? 'max-w-[1600px]' : 'max-w-6xl'">
@@ -358,6 +398,7 @@
         <template x-for="v in subsub" :key="v.id"><a :href="v.href || subHref[v.id]" :class="subsubActive === v.id && 'active'" x-text="v.label"></a></template>
       </div>
     </div>
+    <p class="page-lede" x-show="pageLede" x-text="pageLede"></p>
     <div x-show="section === 'league' && page !== 'power' && !hasData" class="card text-sm text-ink2">
       No completed regular-season matchups yet for <b x-text="fmt.seasonLabel(season)"></b>. Pick an earlier season, or check back after week 1.
     </div>
@@ -392,7 +433,7 @@
               <span class="grid grid-cols-3 gap-x-2 text-[12px]"><span class="text-muted">Percentile</span><span class="text-muted text-right">Luck pts</span><span class="text-muted text-right">Wins</span>
                 <template x-for="b in history?.luck_scale || []" :key="b.band"><span class="contents"><span x-text="b.band"></span><span class="text-right" x-text="fmt.signed(b.pts, 0)"></span><span class="text-right font-bold" x-text="`${fmt.signed(b.w, 2)} W`"></span></span></template></span>
               <span class="block mt-1.5 text-muted text-[12px]" x-text="glossary.matchupluck"></span>
-              <a href="#/history/luck" class="block mt-2 text-[12px] font-semibold" style="color: var(--s1)">When luck matters: the study &rarr;</a>
+              <a href="#/league/luck/study" class="block mt-2 text-[12px] font-semibold" style="color: var(--s1)">When luck matters: the study &rarr;</a>
             </span></span></span>
           <span class="chip !text-[12.5px] !py-1" :class="weekHeader?.note && 'accent'"><span x-text="weekHeader?.bye ? 'Bye week · nothing counts' : `${weekHeader?.cap}-game cap` + (weekHeader?.note ? ' · league agreement' : '')"></span>
             <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop.prevent="o = !o" @click.outside="o = false" aria-label="About the games cap">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="weekHeader?.note ? `${weekHeader.note} Projections, lineup advice and grades use ${weekHeader.cap}; scores are ESPN's. ${glossary.agreedCap}` : glossary.cap"></span></span></span>
@@ -2570,7 +2611,7 @@
               <div class="sub" x-text="stHeadTxt(teamStream)"></div>
               <div class="text-[12px] mt-1" style="color: var(--warn)" x-show="stLive?.bye">Adds during the bye cost nothing this week, but a rival can claim anyone you drop before week <span x-text="stLive?.plan_mp"></span> starts.</div>
             </div>
-            <a href="#/history/streaming" class="week-chip shrink-0">League history &rarr;</a>
+            <a href="#/moves/streaming" class="week-chip shrink-0">League history &rarr;</a>
           </div>
           <div class="text-[13px] text-muted mt-2" x-show="!teamStream.pairs.length" x-text="stNone(teamStream)"></div>
           <div class="text-[13px] text-ink2 mt-2" x-show="stShortTxt(teamStream)" x-text="stShortTxt(teamStream)"></div>
@@ -2643,7 +2684,7 @@
                 <span class="shrink-0 rounded-full px-2 py-[1px] text-[11px] font-bold whitespace-nowrap" :style="`background: color-mix(in srgb, ${stTag[r.tag].color} 22%, transparent)`" x-text="stTag[r.tag].label" :title="stKeepWhy(r)"></span>
               </div>
             </template>
-            <div class="text-[11.5px] text-muted mt-1.5"><a href="#/history/streaming" class="underline">Why each player →</a> Compared with what's on the waiver wire now; a rival claim and re-adding him after waivers are both counted.</div>
+            <div class="text-[11.5px] text-muted mt-1.5"><a href="#/moves/streaming" class="underline">Why each player →</a> Compared with what's on the waiver wire now; a rival claim and re-adding him after waivers are both counted.</div>
           </div>
         </div>
         </template>
@@ -4463,7 +4504,7 @@
           <template x-for="p in exPresets" :key="p.id">
             <button class="week-chip" :class="exPreset === p.id && 'active'" @click="exSetPreset(p.id)" x-text="p.label"></button>
           </template>
-          <a class="week-chip" href="#/history/ranks">Weekly &amp; playoff ranks &rarr;</a>
+          <a class="week-chip" href="#/league/luck">Weekly &amp; playoff ranks &rarr;</a>
           <span class="flex gap-2 ml-auto">
             <button class="week-chip" @click="exReset()" title="Back to the Overview preset with no filters">Reset</button>
             <button class="week-chip" :class="exCopied && 'active'" @click="exCopyLink()" title="Copy a link to exactly this view: columns, sort, filters and compare">
@@ -4715,7 +4756,7 @@
                           </div>
                           <div class="flex gap-3 mt-2 text-[12px] font-semibold">
                             <a :href="teamHref(r.owner_id)" style="color: var(--s1)">Team page &rarr;</a>
-                            <a href="#/history/luck" style="color: var(--s1)">When luck matters &rarr;</a>
+                            <a href="#/league/luck/study" style="color: var(--s1)">When luck matters &rarr;</a>
                           </div>
                         </div>
                       </div>
@@ -5303,7 +5344,7 @@
     <section class="space-y-5">
       <div>
         <div class="label" x-text="`${fmt.seasonLabel(meta?.seasons?.[0])} – ${fmt.seasonLabel(meta?.seasons?.[meta.seasons.length - 1])}`"></div>
-        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5">History</h1>
+        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5">Records</h1>
       </div>
 
       <!-- trophy row -->
@@ -5746,7 +5787,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=995af73bad"></script>
+<script src="js/core.js?v=5c52998f93"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=a7bb8de332"></script>
