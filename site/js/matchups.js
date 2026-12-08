@@ -155,10 +155,42 @@ window.Matchups = {
     }
     steps.push({ key: 'perf', label: 'vs projection', info: "Points in the games that counted (pickups excluded) vs each game's pre-game projection.",
       val: v2 ? e.perf2 : (e.breakouts || 0) + (e.hot_cold || 0), pct: e.pct?.perf, kind: 'luck',
+      spread: e.weeks ? null : this.sfSpread(perf, v2 ? e.perf2 : null),  // weekly thresholds; season totals get none
       why: [...over.map((p) => `${L(p)} ${fmt.signed(p.d, 0)}`), ...under.map((p) => `${L(p)} ${fmt.signed(p.d, 0)}`)].join(' · ') || 'Right on projection' });
     if (e.in_progress) steps.push({ key: 'tonight', label: 'Still playing', info: 'Points from games in progress right now; they move into the steps above when final.',
       val: e.in_progress, pct: null, kind: 'live', why: e.live_games ? `${e.live_games} game${e.live_games > 1 ? 's' : ''} live` : 'Not final yet' });
     return steps;
+  },
+  // how the vs-projection total happened (flavor only: luck and wins use the total)
+  sfSpread(perf, total = null) {
+    if (!perf || !perf.length) return null;
+    const L = (x) => this.sfShort(x.name);
+    const tot = total ?? perf.reduce((a, p) => a + p.d, 0);  // the step's own total, so the tag matches the number shown
+    const hi = perf.reduce((a, p) => (p.d > a.d ? p : a)), lo = perf.reduce((a, p) => (p.d < a.d ? p : a));
+    const note = 'Only the total counts toward luck and wins; this is just how it happened. A one-player +60 week happens to about 3% of player-weeks, so roughly every third team-week has one somewhere.';
+    const tone = (v) => `color: var(${v > 0 ? '--good' : '--bad'}); border: 1px solid var(--grid)`;
+    // a big game cancelled out by the rest of the roster
+    for (const t of [hi, lo]) {
+      if (Math.abs(t.d) >= 60 && Math.abs(tot) < 0.4 * Math.abs(t.d)) {
+        const rest = tot - t.d;
+        return { txt: t.d > 0 ? 'Hidden heater' : 'Hidden slump', style: tone(t.d),
+          title: `${L(t)} ${fmt.signed(t.d, 0)} vs projection, cancelled out by the rest of the roster (${fmt.signed(rest, 0)}). ${note}` };
+      }
+    }
+    if (Math.abs(tot) < 50) return null;
+    const top = tot > 0 ? hi : lo;
+    const share = top.d / tot;
+    const next = perf.filter((p) => p !== top).reduce((a, p) => Math.max(a, Math.sign(tot) * p.d), 0);  // runner-up, same direction
+    if (share >= 0.6 && Math.abs(top.d) >= 40 && next < 0.5 * Math.abs(top.d)) {
+      return { txt: tot > 0 ? 'One-man heater' : 'One-man slump', style: tone(tot),
+        title: `${L(top)} ${fmt.signed(top.d, 0)} vs projection` + (share > 1 ? `; the rest of the roster ${fmt.signed(tot - top.d, 0)} (team ${fmt.signed(tot, 0)}). ` : ` of the team's ${fmt.signed(tot, 0)}. `) + note };
+    }
+    const side = perf.filter((p) => Math.sign(p.d) === Math.sign(tot) && Math.abs(p.d) >= 3).length;
+    if (share < 0.35 && side >= 5) {
+      return { txt: tot > 0 ? 'Spread-out heat' : 'Spread-out chill', style: tone(tot),
+        title: `${side} players ${tot > 0 ? 'beat' : 'missed'} their projections; nobody ${tot > 0 ? 'supplied' : 'cost'} more than ${Math.round(100 * share)}% of the ${fmt.signed(tot, 0)}. ${note}` };
+    }
+    return null;
   },
   sfExpected(e) { return e ? (e.e0x ?? e.e0) : null; },
   // the week in one word, from the luck percentile

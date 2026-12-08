@@ -1164,7 +1164,7 @@
                       </span>
                       <span class="font-bold tabular-nums text-[14px]" :class="st.val > 2 ? 'up' : st.val < -2 ? 'down' : 'text-ink2'" x-text="fmt.signed(st.val, 0)"></span>
                     </div>
-                    <div class="text-[12px] text-ink2 mt-0.5" x-text="st.why"></div>
+                    <div class="text-[12px] text-ink2 mt-0.5"><template x-if="st.spread"><span class="chip !text-[10.5px] !py-0 mr-1.5" :style="st.spread.style" :title="st.spread.title" x-text="st.spread.txt"></span></template><span x-text="st.why"></span></div>
                     <div class="flex items-center gap-2 mt-1.5" x-show="st.pct != null">
                       <div class="relative flex-1 h-1.5 rounded-full" style="background: linear-gradient(90deg, var(--bad), var(--grid) 50%, var(--good)); opacity: .8">
                         <div class="absolute -top-[3px] w-[3px] h-3 rounded-sm" :style="`left: calc(${(st.pct || 0) * 100}% - 1.5px); background: var(--ink)`"></div>
@@ -1487,7 +1487,7 @@
                         </span>
                         <span class="font-bold tabular-nums text-[14px]" :class="st.val > 2 ? 'up' : st.val < -2 ? 'down' : 'text-ink2'" x-text="fmt.signed(st.val, 0)"></span>
                       </div>
-                      <div class="text-[12px] text-ink2 mt-0.5" x-text="st.why"></div>
+                      <div class="text-[12px] text-ink2 mt-0.5"><template x-if="st.spread"><span class="chip !text-[10.5px] !py-0 mr-1.5" :style="st.spread.style" :title="st.spread.title" x-text="st.spread.txt"></span></template><span x-text="st.why"></span></div>
                       <div class="flex items-center gap-2 mt-1.5" x-show="st.pct != null">
                         <div class="relative flex-1 h-1.5 rounded-full" style="background: linear-gradient(90deg, var(--bad), var(--grid) 50%, var(--good)); opacity: .8">
                           <div class="absolute -top-[3px] w-[3px] h-3 rounded-sm" :style="`left: calc(${(st.pct || 0) * 100}% - 1.5px); background: var(--ink)`"></div>
@@ -2843,7 +2843,7 @@
                       </span>
                       <span class="font-bold tabular-nums text-[14px]" :class="st.val > 2 ? 'up' : st.val < -2 ? 'down' : 'text-ink2'" x-text="fmt.signed(st.val, 0)"></span>
                     </div>
-                    <div class="text-[12px] text-ink2 mt-0.5" x-text="st.why"></div>
+                    <div class="text-[12px] text-ink2 mt-0.5"><template x-if="st.spread"><span class="chip !text-[10.5px] !py-0 mr-1.5" :style="st.spread.style" :title="st.spread.title" x-text="st.spread.txt"></span></template><span x-text="st.why"></span></div>
                     <div class="flex items-center gap-2 mt-1.5" x-show="st.pct != null">
                       <div class="relative flex-1 h-1.5 rounded-full" style="background: linear-gradient(90deg, var(--bad), var(--grid) 50%, var(--good)); opacity: .8">
                         <div class="absolute -top-[3px] w-[3px] h-3 rounded-sm" :style="`left: calc(${(st.pct || 0) * 100}% - 1.5px); background: var(--ink)`"></div>
@@ -5746,9 +5746,9 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=d4dac37eff"></script>
+<script src="js/core.js?v=995af73bad"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
-<script src="js/matchups.js?v=2cb792f2b6"></script>
+<script src="js/matchups.js?v=d23a721a42"></script>
 <script src="js/teams.js?v=a7bb8de332"></script>
 <script src="js/league.js?v=9e0c212d95"></script>
 <script src="js/history.js?v=31b6fc2237"></script>
