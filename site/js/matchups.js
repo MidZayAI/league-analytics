@@ -29,7 +29,9 @@ window.Matchups = {
     if (!n || n.bye || !(this.isNextWeek || (this.isLiveWeek && this.live.bye_week))) return [];
     return n.matchups.slice().sort((x, y) => this.hasMine(y) - this.hasMine(x));
   },
-  get liveByes() { return this.isLiveWeek ? (this.live.byes || []).slice().sort((x, y) => y.pts - x.pts || y.proj - x.proj) : []; },
+  // bye-week scoreboard: depends on the live file only (the template's x-if checks the week), so leaving
+  // the page doesn't re-run the x-for on a block that is being removed
+  get liveByes() { return (this.live?.byes || []).slice().sort((x, y) => y.pts - x.pts || y.proj - x.proj); },
   get isNextWeek() { return !!this.nextWeek && this.weekSel === this.nextWeek.mp; },
   get weekList() {
     if (!this.S) return [];

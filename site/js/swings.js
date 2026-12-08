@@ -64,6 +64,7 @@ window.Swings = {
 
   // one line per matchup: the story in plain words
   swCaption(m) {
+    if (!m) return '';  // the matchup can vanish for a tick when the season changes
     const H = this.swName(m.home, m.season);
     if (!m.result) return `In progress · ${H} ${fmt.pct(m.series[m.series.length - 1].p, 0)} to win`;
     if (m.result === 'T') return 'Tied';
