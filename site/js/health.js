@@ -23,6 +23,24 @@ window.Health = {
     return `${fmt.seasonLabel(this.hSeason)} · ${d.complete ? 'full season' : `through week ${d.through_mp}`} · ${d.weeks} week${d.weeks === 1 ? '' : 's'} played`;
   },
   // tiles, luckiest first; bar widths share one scale (the biggest healthy-minus-actual cost)
+  // rest-of-season outlook (current season only): projected injury cost per week, ranges, odds
+  get hOutlook() {
+    return memo('hOutlook', [this.health, this.hSeason], () => {
+      const o = this.hData?.outlook;
+      if (!o || this.hComplete) return null;
+      const max = Math.max(1, ...o.teams.map((r) => Math.max(r.p90, r.so_far_w ?? 0)));
+      const at = (v) => `${Math.min(100, (100 * v) / max)}%`;
+      const teams = [...o.teams].sort((a, b) => a.ros_w - b.ros_w).map((r, i) => ({
+        ...r, rank: i + 1, lo: at(r.p10), w: `${Math.max(1, (100 * (r.p90 - r.p10)) / max)}%`, mid: at(r.ros_w),
+        now: r.so_far_w == null ? null : at(r.so_far_w),
+        odds: { txt: `${Math.round(100 * r.p_better_median)}% healthier than median`,
+                style: this.hTone(r.p_better_median - 0.5, 0.1),
+                title: `Chance this roster loses fewer points to injuries than the league's median team over weeks ${o.from_mp}–${o.to_mp}. Healthiest of all: ${Math.round(100 * r.p_healthiest)}%. Worse than its own pace so far: ${r.p_worse == null ? '—' : Math.round(100 * r.p_worse) + '%'}.` },
+        riskTxt: (r.risk || []).map((x) => `${x.name} out ~${x.games_out} of ${x.games}${x.out_now >= 3 ? ` (${x.out_now} straight now)` : ''}`).join(' · '),
+      }));
+      return { ...o, teams };
+    });
+  },
   get hTeams() {
     return memo('hTeams', [this.health, this.hSeason], () => {
       const T = this.hData?.teams || [];

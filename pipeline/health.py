@@ -44,6 +44,8 @@ SHRINK_K = 25              # team-games of league-average sit rate blended into 
 NORMAL_SIMS = 300
 GAME_SD = 12.0             # fantasy-point sd of one game: noise on a restored score
 MC = 4000
+ROS_K = 0.7                # outlook: scales the miss-rate fit so the league's rest-of-season level matches history
+ROS_SIMS = 2000
 RECOMPUTE_LAST = 2         # current season: finished weeks this recent are recomputed (runs can still grow)
 Phi = lambda z: 0.5 * (1 + erf(z / sqrt(2)))
 
@@ -365,6 +367,144 @@ def season_effects(sd_, W):
 
 # ---------------------------------------------------------------- per season, cached
 
+def miss_runs(current):
+    """Lengths of every NBA miss run (straight missed team games) by fantasy-relevant players
+    (20+ FP/g) in finished seasons since 2022. Cached per current season."""
+    path = TIDY / f"health_{VERSION}_runs_{current}.npy"
+    if path.exists():
+        return np.load(path)
+    runs = []
+    for s in range(2022, current):
+        try:
+            pg = u.player_games([s])
+        except Exception:  # noqa: BLE001
+            continue
+        if pg.empty:
+            continue
+        fp = pg.groupby("aid").fp.mean()
+        tdates = {team: [d for d, _ in v] for (ss, team), v in u.team_games(pg).items()}
+        for aid, g in pg.groupby("aid"):
+            if fp[aid] < 20:
+                continue
+            team, pl, k = g.team.mode().iloc[0], set(g.date), 0
+            for d in tdates.get(team, []):
+                if d in pl:
+                    if k:
+                        runs.append(k)
+                    k = 0
+                else:
+                    k += 1
+            if k:
+                runs.append(k)
+    runs = np.array(runs, dtype=int)
+    TIDY.mkdir(parents=True, exist_ok=True)
+    np.save(path, runs)
+    return runs
+
+
+def outlook(sd_):
+    """Rest-of-season injury cost per week for each current roster: every player's availability is
+    simulated game by game. Absences start at a rate from his own miss rate (this season 0.35,
+    prior seasons 0.08, base 0.18, x ROS_K) and last a length drawn from real NBA miss runs;
+    players out right now finish their current run first. Ghosts (dropped players) aren't counted."""
+    from simulate import allocate
+    t, season = sd_.t, sd_.season
+    rng = np.random.default_rng(season)
+    runs = miss_runs(season)
+    if not len(runs):
+        return None
+    mean_run = runs.mean()
+    m = t["matchups"]
+    d = t["daily"].drop_duplicates(["sp", "player_id"])
+    last_sp = int(d.sp.max())
+    today = sd_.date_of.get(last_sp)
+    weeks = sorted(int(x) for x in m[m.mp.isin(sd_.reg) & m.opp_id.notna() & m.result.isna()].mp.unique()
+                   if int(sd_.caps.loc[x].sp_start) > last_sp)
+    if not weeks:
+        return None
+    pro_of = {int(k): int(v) for k, v in d.sort_values("sp").groupby("player_id").pro.last().items()}
+    by_aid = {}
+    for (aid, dt), st in sd_.stat.items():
+        if dt <= today:
+            by_aid.setdefault(aid, []).append((dt, st))
+
+    def draw(k, n):
+        pool = runs[runs > k]
+        return np.full(n, 200) if not len(pool) else rng.choice(pool, n) - k
+
+    out, C = {}, []
+    tids = sorted(int(x) for x in d[d.sp == last_sp].team_id.unique())
+    for tid in tids:
+        pids = [int(x) for x in d[(d.sp == last_sp) & (d.team_id == tid)].player_id]
+        mu = sd_.model.finish(sd_.ctx.raw(last_sp + 1), pids).mu.clip(lower=1.0).to_dict()
+        info = {}
+        for pid in pids:
+            seq = sorted(by_aid.get(pid, []))
+            cur = float(np.mean([x != "P" for _, x in seq])) if seq else 1.0
+            k = 0
+            for _, x in reversed(seq):
+                if x == "P":
+                    break
+                k += 1
+            r = float(np.clip(ROS_K * (0.18 + 0.35 * cur + 0.08 * sd_.rate.get(pid, sd_.avg)), 0.01, 0.95))
+            info[pid] = (r, k)
+        G = [(mp, sp, pid, float(mu.get(pid, 1.0)))
+             for mp in weeks for sp in range(int(sd_.caps.loc[mp].sp_start), int(sd_.caps.loc[mp].sp_end) + 1)
+             for pid in pids if pro_of.get(pid) in t["pro_games"].get(sp, ())]
+        if not G:
+            continue
+        G = pd.DataFrame(G, columns=["mp", "sp", "pid", "mu"])
+        avail = np.ones((ROS_SIMS, len(G)), bool)
+        gp = G.pid.to_numpy()
+        miss_pts = {}
+        for pid in pids:
+            idx = np.where(gp == pid)[0]
+            if not len(idx):
+                continue
+            r, k = info[pid]
+            a = 1.0 / max(mean_run * (1 - r) / max(r, 1e-3), 1.0)   # chance a new absence starts each game
+            left = draw(k, ROS_SIMS) if k > 0 else np.zeros(ROS_SIMS, int)
+            out_ = np.zeros((ROS_SIMS, len(idx)), bool)
+            for i in range(len(idx)):
+                start = (left <= 0) & (rng.random(ROS_SIMS) < a)
+                if start.any():
+                    left[start] = draw(0, int(start.sum()))
+                o = left > 0
+                out_[:, i] = o
+                left = left - o
+            avail[:, idx] = ~out_
+            miss_pts[pid] = float(out_.mean(axis=0).sum() * mu.get(pid, 1.0))
+        cost = np.zeros(ROS_SIMS)
+        mu_all, sp_all, mp_all = G.mu.to_numpy(), G.sp.to_numpy(), G.mp.to_numpy()
+        for mp in weeks:
+            sel = mp_all == mp
+            if not sel.any():
+                continue
+            mu_w, sp_w, cap = mu_all[sel], sp_all[sel], int(sd_.caps.loc[mp].cap)
+            healthy = float((mu_w * allocate(np.ones((1, sel.sum()), bool), mu_w, sp_w, cap)[0]).sum())
+            cost += healthy - (allocate(avail[:, sel], mu_w, sp_w, cap) * mu_w).sum(axis=1)
+        cost /= len(weeks)
+        C.append(cost)
+        risk = sorted(miss_pts, key=lambda p: -miss_pts[p])[:4]
+        out[tid] = {"team_id": tid,
+                    "risk": [{"name": sd_.names.get(p), "games_out": int(round(float(
+                        (~avail[:, np.where(gp == p)[0]]).sum(axis=1).mean()))),
+                        "out_now": info[p][1], "games": int((gp == p).sum())} for p in risk if miss_pts[p] >= 5]}
+        out[tid]["_cost"] = cost
+    if not C:
+        return None
+    C = np.column_stack(C)
+    med = np.median(C, axis=1)
+    rank = np.argsort(np.argsort(C, axis=1), axis=1)
+    rows = []
+    for j, tid in enumerate([x for x in tids if x in out]):
+        c = out[tid].pop("_cost")
+        rows.append({**out[tid], "ros_w": round(float(c.mean()), 1), "p10": round(float(np.percentile(c, 10))),
+                     "p90": round(float(np.percentile(c, 90))), "p_better_median": round(float(np.mean(c < med)), 3),
+                     "p_healthiest": round(float(np.mean(rank[:, j] == 0)), 3), "_c": c})
+    return {"weeks": weeks, "from_mp": weeks[0], "to_mp": weeks[-1], "sims": ROS_SIMS, "teams": rows}
+
+
 def compute_season(season, t, model, current):
     path = TIDY / f"health_{VERSION}_{season}.pkl"
     cached = pd.read_pickle(path) if path.exists() else None
@@ -388,6 +528,13 @@ def compute_season(season, t, model, current):
            "names": sd_.names, "ongoing": {(r["aid"], r["dates"][0]) for r in sd_.runs if r["ret"] is None}}
     if not current:
         res["effects"], res["replay_ok"] = season_effects(sd_, W)
+    else:
+        try:
+            res["outlook"] = outlook(sd_)
+        except Exception as e:  # noqa: BLE001
+            import traceback
+            traceback.print_exc()
+            print(f"health {season}: outlook skipped ({e})")
     TIDY.mkdir(parents=True, exist_ok=True)
     pd.to_pickle(res, path)
     return res
@@ -564,6 +711,17 @@ def build(tables=None, model=None, current=None):
     out = {"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "current": current, "seasons": {}}
     for s, res in results.items():
         out["seasons"][str(s)] = summarize(s, res, tables[s]["teams"], pool)
+        ol = res.get("outlook")
+        if ol:
+            so_far = {r["team_id"]: r["cost_w"] for r in out["seasons"][str(s)]["teams"]}
+            ol = {**ol, "teams": [{k: v for k, v in r.items() if k != "_c"} |
+                                  {"so_far_w": so_far.get(r["team_id"]),
+                                   "p_worse": None if so_far.get(r["team_id"]) is None
+                                   else round(float(np.mean(r["_c"] > so_far[r["team_id"]])), 3)}
+                                  for r in ol["teams"]]}
+            ol["league_ros_w"] = round(float(np.mean([r["ros_w"] for r in ol["teams"]])), 1)
+            ol["league_so_far_w"] = round(float(np.mean([v for v in so_far.values() if v is not None])), 1)
+            out["seasons"][str(s)]["outlook"] = ol
         if not res["current"]:
             try:
                 out["seasons"][str(s)]["big_weeks"] = big_weeks(s, tables[s], res)

@@ -56,6 +56,7 @@
   .up { color: var(--good); } .down { color: var(--bad); }
 
   /* ---------- Playoff race */
+  .hl-range { position: relative; }
   .hl-page { --tc-long: color-mix(in srgb, var(--bad) 78%, var(--surface)); --tc-short: color-mix(in srgb, var(--bad) 35%, var(--surface)); }
   .hl-tile { color: inherit; text-decoration: none; }
   .hl-bar { position: relative; display: flex; height: 8px; border-radius: 99px; background: var(--wash); overflow: visible; }
@@ -3505,6 +3506,47 @@
           </div>
         </div>
 
+        <template x-if="hOutlook">
+        <div>
+          <div class="flex flex-wrap items-end justify-between gap-2 mb-2">
+            <div>
+              <h2 class="text-lg font-extrabold tracking-tight flex items-center gap-2">Rest-of-season outlook
+                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the outlook works">i</button><span class="pop" x-show="o" x-text="glossary.healthOutlook"></span></span></h2>
+              <div class="text-[12px] text-muted" x-text="`Weeks ${hOutlook.from_mp}–${hOutlook.to_mp}, today's rosters: projected points lost to missed games each week. League ${fmt.n(hOutlook.league_ros_w, 0)} a week ahead vs ${fmt.n(hOutlook.league_so_far_w, 0)} so far (injuries pile up as seasons go on).`"></div>
+            </div>
+            <div class="flex items-center gap-3 text-[11.5px] text-ink2">
+              <span class="flex items-center gap-1"><i class="hl-key" style="background: var(--tc-short)"></i>Likely range</span>
+              <span class="flex items-center gap-1"><i class="hl-key" style="background: var(--ink); border-radius: 99px"></i>Projected</span>
+              <span class="flex items-center gap-1"><i class="hl-key hl-norm"></i>So far</span>
+            </div>
+          </div>
+          <div class="card !p-0 overflow-hidden">
+            <template x-for="r in hOutlook.teams" :key="r.team_id">
+              <a class="flex items-center gap-3 px-4 py-2.5 border-b border-[var(--border)] last:border-0 min-w-0 hover:bg-[var(--surface2)]" :href="`#/team/${encodeURIComponent(team(r.team_id, hSeason)?.owner_id || '')}`">
+                <img class="rc-logo !w-8 !h-8 !rounded-lg shrink-0" :src="hLogo(r.team_id)" alt="">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <div class="font-bold text-[14px] truncate" x-text="hName(r.team_id)"></div>
+                    <span class="chip !text-[11px] !py-0" :style="r.odds.style" :title="r.odds.title" x-text="r.odds.txt"></span>
+                  </div>
+                  <div class="hl-bar hl-range mt-1.5" :title="`Likely ${r.p10}–${r.p90} pts a week (8 in 10 outcomes); projected ${fmt.n(r.ros_w, 0)}${r.so_far_w != null ? `; ${fmt.n(r.so_far_w, 0)} so far` : ''}`">
+                    <i :style="`position: absolute; left: ${r.lo}; width: ${r.w}; height: 100%; border-radius: 99px; background: var(--tc-short)`"></i>
+                    <b class="hl-norm-mark" :style="`left: ${r.mid}; top: 0; bottom: 0; width: 8px; margin-left: -4px; border-radius: 99px; background: var(--ink); box-shadow: 0 0 0 2px var(--surface)`"></b>
+                    <b class="hl-norm-mark" x-show="r.now" :style="`left: ${r.now}`"></b>
+                  </div>
+                  <div class="text-[11.5px] text-muted mt-1" x-show="r.riskTxt"><span style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden" :title="`Expected games missed out of games left: ${r.riskTxt}`" x-text="`Most at risk: ${r.riskTxt}`"></span></div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="font-black text-[20px] tabular-nums leading-none" x-text="fmt.n(r.ros_w, 0)"></div>
+                  <div class="text-[10.5px] text-muted mt-0.5">pts / wk ahead</div>
+                  <div class="text-[10.5px] text-ink2 mt-0.5 tabular-nums" x-show="r.so_far_w != null" x-text="`so far ${fmt.n(r.so_far_w, 0)}`"></div>
+                </div>
+              </a>
+            </template>
+          </div>
+        </div>
+        </template>
+
         <div>
           <h2 class="text-lg font-extrabold tracking-tight">Costliest injuries</h2>
           <div class="text-[12px] text-muted mb-2">Long absences, in points they cost their team's lineups (under the games cap). Counted for the team that had him when he got hurt, until he plays again.</div>
@@ -5704,7 +5746,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=7a7b9bc3f5"></script>
+<script src="js/core.js?v=d4dac37eff"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=2cb792f2b6"></script>
 <script src="js/teams.js?v=a7bb8de332"></script>
@@ -5720,7 +5762,7 @@
 <script src="js/luckstudy.js?v=73d77b532f"></script>
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=5a0461e18b"></script>
-<script src="js/health.js?v=efe4cdb065"></script>
+<script src="js/health.js?v=57c0640ec0"></script>
 <script src="js/share.js?v=0a94cc2f23"></script>
 <script src="js/power.js?v=764e9865d2"></script>
 <script src="js/app.js?v=df2d121729"></script>
