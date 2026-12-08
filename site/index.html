@@ -56,6 +56,16 @@
   .up { color: var(--good); } .down { color: var(--bad); }
 
   /* ---------- Playoff race */
+  .hl-page { --tc-long: color-mix(in srgb, var(--bad) 78%, var(--surface)); --tc-short: color-mix(in srgb, var(--bad) 35%, var(--surface)); }
+  .hl-tile { color: inherit; text-decoration: none; }
+  .hl-bar { position: relative; display: flex; height: 8px; border-radius: 99px; background: var(--wash); overflow: visible; }
+  .hl-bar > i { display: block; height: 100%; }
+  .hl-bar > i:first-child { border-radius: 99px 0 0 99px; }
+  .hl-ghost { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--bad) 78%, var(--surface)) 0 3px, transparent 3px 6px); }
+  .hl-norm-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 2px; }
+  .hl-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+  .hl-key.hl-norm { width: 2px; height: 12px; background: var(--ink); }
+  .hl-key.hl-ghost { border: 1px solid color-mix(in srgb, var(--bad) 60%, var(--surface)); }
   .rc-card { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
   .rc-kicker { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
   .rc-big { font-size: 34px; line-height: 1; font-weight: 900; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
@@ -3375,6 +3385,91 @@
     </template>
 
     <!-- ============ PLAYOFF RACE ============ -->
+    <template x-if="section === 'league' && page === 'health'">
+    <section class="space-y-5 hl-page">
+      <div>
+        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight flex items-center gap-2">Health
+          <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How health luck works">i</button><span class="pop" x-show="o" x-text="glossary.health"></span></span></h1>
+        <div class="text-[12.5px] text-muted mt-0.5" x-show="hOk" x-text="`${hWeeksTxt} · points lost to missed games vs a fully healthy roster`"></div>
+      </div>
+      <div class="card text-sm text-ink2" x-show="health && !hOk">Health numbers appear after the first finished week.</div>
+      <div class="card text-sm text-muted" x-show="!health">Loading…</div>
+
+      <template x-if="hOk">
+      <div class="space-y-6">
+        <div>
+          <div class="flex flex-wrap items-end justify-between gap-2 mb-2">
+            <div>
+              <h2 class="text-lg font-extrabold tracking-tight">Health luck</h2>
+              <div class="text-[12px] text-muted">Luckiest first: points lost to missed games each week vs what a roster like theirs normally loses. Long injuries count all the way through, even after a drop.</div>
+            </div>
+            <div class="flex items-center gap-3 text-[11.5px] text-ink2">
+              <span class="flex items-center gap-1"><i class="hl-key" style="background: var(--tc-long)"></i>Long (3+ games)</span>
+              <span class="flex items-center gap-1"><i class="hl-key hl-ghost"></i>After a drop</span>
+              <span class="flex items-center gap-1"><i class="hl-key" style="background: var(--tc-short)"></i>Short</span>
+              <span class="flex items-center gap-1"><i class="hl-key hl-norm"></i>Normal</span>
+            </div>
+          </div>
+          <div class="grid gap-2.5 md:grid-cols-2">
+            <template x-for="r in hTeams" :key="r.team_id">
+              <a class="rc-tile hl-tile" :class="isMine(r.team_id, hSeason) && 'mine'" :href="`#/team/${encodeURIComponent(team(r.team_id, hSeason)?.owner_id || '')}`" :style="`--tc: ${hColor(r.team_id)}`">
+                <span class="rb-seed" x-text="r.rank"></span>
+                <img class="rc-logo" :src="hLogo(r.team_id)" alt="">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <div class="font-bold text-[14.5px] truncate" x-text="hName(r.team_id)"></div>
+                    <template x-if="healthChip(r)"><span class="chip !text-[11px]" :style="healthChip(r).style" :title="healthChip(r).title" x-text="healthChip(r).txt"></span></template>
+                    <template x-if="hWinsTag(r)"><span class="chip !text-[11px]" :style="hWinsTag(r).style" :title="hWinsTag(r).title" x-text="hWinsTag(r).txt"></span></template>
+                  </div>
+                  <div class="hl-bar mt-1.5" :title="`Long ${fmt.n(r.long_w, 0)} (after a drop ${fmt.n(r.ghost_w, 0)}) + short ${fmt.n(r.short_w, 0)} pts a week; normal for this roster ${fmt.n(r.normal_w, 0)}`">
+                    <i :style="`background: var(--tc-long); width: ${r.longPct}%`"></i><i class="hl-ghost" :style="`width: ${r.ghostPct}%`"></i><i :style="`background: var(--tc-short); width: ${r.shortPct}%`"></i>
+                    <b class="hl-norm-mark" :style="`left: ${r.normalPct}%`"></b>
+                  </div>
+                  <div class="text-[11.5px] text-muted mt-1 truncate" x-text="hTopTxt(r)"></div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="font-black text-[20px] tabular-nums leading-none" x-text="fmt.n(r.cost_w, 0)"></div>
+                  <div class="text-[10.5px] text-muted mt-0.5">pts / wk lost</div>
+                  <div class="text-[10.5px] text-ink2 mt-0.5 tabular-nums" x-text="`normal ${fmt.n(r.normal_w, 0)}`"></div>
+                </div>
+              </a>
+            </template>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="text-lg font-extrabold tracking-tight">Costliest injuries</h2>
+          <div class="text-[12px] text-muted mb-2">Long absences this season, in points they cost their team's lineups (under the games cap). Counted for the team that had him when he got hurt, until he plays again.</div>
+          <div class="card !p-0 overflow-hidden">
+            <template x-for="(x, i) in hInjuries" :key="x.id + '-' + x.first_mp">
+              <div class="flex items-center gap-3 px-4 py-2.5 border-b border-[var(--border)] last:border-0">
+                <span class="text-[12px] text-muted w-4 text-right tabular-nums" x-text="i + 1"></span>
+                <img class="rc-logo !w-7 !h-7 !rounded-lg" :src="hLogo(x.team_id)" alt="" :title="hName(x.team_id)">
+                <div class="min-w-0 flex-1">
+                  <div class="font-semibold text-[14px] truncate" x-text="x.name"></div>
+                  <div class="text-[11.5px] text-muted truncate" x-text="`${hName(x.team_id)} · ${x.games} games · week ${x.first_mp}${x.last_mp !== x.first_mp ? '–' + x.last_mp : ''}`"></div>
+                  <div class="flex items-center gap-1.5 flex-wrap mt-0.5" x-show="x.ongoing || x.after_drop">
+                    <span class="chip !text-[10.5px] !py-0" x-show="x.ongoing" style="border: 1px solid var(--grid); color: var(--bad)">Still out</span>
+                    <span class="chip !text-[10.5px] !py-0" x-show="x.after_drop" style="border: 1px solid var(--grid); color: var(--ink2)" :title="`Dropped or traded while hurt; ${x.after_drop} of these games came after, still counted for this team`" x-text="`${x.after_drop} g after drop`"></span>
+                  </div>
+                </div>
+                <div class="w-24 hidden sm:block"><div class="rc-bar" :style="`--tc: ${hColor(x.team_id)}`"><i :style="`width: ${100 * x.pts / hInjMax()}%`"></i></div></div>
+                <div class="text-right shrink-0 w-14"><div class="font-bold tabular-nums" x-text="fmt.n(x.pts, 0)"></div><div class="text-[10px] text-muted">pts</div></div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <div class="card text-[13px] text-ink2 leading-relaxed space-y-1.5">
+          <div class="font-bold text-ink">How this differs from Who played</div>
+          <div>Who played (in each week&rsquo;s breakdown) only counts surprises: once a player is ruled out, the next weeks expect him to sit, so a long injury stops counting, and a dropped player disappears. Health counts every game a hurt player misses, for the team that had him when he got hurt, until he plays again. Pickups that filled in still count as roster moves, not as healthier luck.</div>
+          <div>The chip compares each team with every team-season since 2022-23 after the same number of weeks; the wins tag is how many results injuries (yours minus your opponent&rsquo;s, each vs normal) likely flipped.</div>
+        </div>
+      </div>
+      </template>
+    </section>
+    </template>
+
     <template x-if="section === 'league' && page === 'race'">
     <section class="space-y-5">
       <div class="flex flex-wrap items-end justify-between gap-3">
@@ -5484,7 +5579,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=c84fbdef3b"></script>
+<script src="js/core.js?v=2386f7a910"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=2cb792f2b6"></script>
 <script src="js/teams.js?v=a7bb8de332"></script>
@@ -5500,9 +5595,10 @@
 <script src="js/luckstudy.js?v=73d77b532f"></script>
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=5a0461e18b"></script>
+<script src="js/health.js?v=65d41e7fb8"></script>
 <script src="js/share.js?v=0a94cc2f23"></script>
 <script src="js/power.js?v=764e9865d2"></script>
-<script src="js/app.js?v=e67b48c8c3"></script>
+<script src="js/app.js?v=df2d121729"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>

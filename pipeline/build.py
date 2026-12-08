@@ -1050,6 +1050,13 @@ def main():
         import traceback
         traceback.print_exc()
         print(f"stream study skipped: {e}")
+    try:  # League > Health: injury cost incl. dropped players, health luck (finished seasons cached)
+        import health
+        health.build(tables, model, CURRENT)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"health step skipped: {e}")
     stamp_assets()
     print(f"wrote {len(seasons) + 2} files to {SITE_DATA}")
 

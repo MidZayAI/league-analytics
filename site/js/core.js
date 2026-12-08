@@ -9,6 +9,7 @@ const GLOSSARY = {
   start: 'How often this game makes the lineup in the simulations, given the remaining cap and better options that day.',
   upset: 'Upset: the winner had under a 35% chance before the week started.',
   playerluck: 'Player luck: points gained or lost to injuries/rest and to players beating or missing their projections, as a percentile of every week since 2022 (50 = average; schedule not included). In wins, that luck is how many more or fewer teams your score beats: about what the table shows, more when scores are bunched near yours (then you’ll see a Timely luck tag).',
+  health: 'Health luck: what missed games cost each team, compared with what a roster like theirs normally loses. Injury cost = the week-start roster’s best lineups under the games cap with everyone healthy, minus with who actually played. Long = absences inside a run of 3+ straight missed games; short = rest days and knocks. Unlike Who played (which only counts surprises each week), a long injury counts the whole way through, and a player who got hurt keeps counting for the team that had him until he plays again, even if they dropped or traded him. Not counted: players picked up while already hurt, and players out from day 1 (known at the draft). Normal = each player’s sit rate over the two previous seasons. The chip is a percentile vs every team-season since 2022-23 over the same number of weeks (50 = typical). Wins = how many results your injury luck (minus your opponent’s that week) likely flipped.',
   matchupluck: 'Matchup luck: your result (win = 1, loss = 0) minus the share of the league your score would have beaten that week. +0.9 W = won with a score most teams beat; −0.9 W = lost with a score that beat almost everyone.',
   badbeat: 'Bad beat: lost while scoring in the top half of the league that week.',
   flipped: 'Hot/cold flip: with every player at his season average, the other team would have won.',
@@ -89,6 +90,7 @@ const SUBNAV = {
   league: [
     { id: 'standings', label: 'Standings', href: '#/league/standings', pages: ['standings'] },
     { id: 'race', label: 'Playoff race', href: '#/league/race', pages: ['race'] },
+    { id: 'health', label: 'Health', href: '#/league/health', pages: ['health'] },
     { id: 'power', label: 'Power rankings', href: '#/league/power', pages: ['power'] },
     { id: 'deep', label: 'Deep stats', href: '#/league/deep', pages: ['deep'] },
   ],
@@ -219,6 +221,9 @@ window.Core = {
         Object.assign(this, { section: 'league', page: 'race' });
         if (!this.odds) this.loadOdds();
         preloadShareLib();
+      } else if (a === 'health') {
+        Object.assign(this, { section: 'league', page: 'health' });
+        this.loadHealth();
       } else if (a === 'power') {
         Object.assign(this, { section: 'league', page: 'power' });
         this.loadPower();
