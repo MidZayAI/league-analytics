@@ -64,10 +64,10 @@ const LEAGUE_COLUMNS = {
 window.League = {
   leagueSort: null, leagueAsc: false, leagueCharts: false, deepView: 'luck',
 
-  get leagueKey() { return this.page === 'deep' ? this.deepView : 'standings'; },
+  get leagueKey() { return this.page === 'coaching' ? 'coach' : 'standings'; },
   // pills without a table (Variance & depth) get an empty spec, so the shared table hides instead of erroring
   get leagueSpec() { return LEAGUE_COLUMNS[this.leagueKey] || { sort: null, asc: false, cols: [] }; },
-  get leagueTitle() { return this.page === 'deep' ? 'Deep stats' : 'Standings'; },
+  get leagueTitle() { return this.page === 'coaching' ? 'Coaching & style' : 'Standings'; },
   // teams with this season's playoff odds attached (Standings shows them as columns)
   get leagueTeams() {
     return memo('leagueTeams', [this.S, this.odds, this.season], () => {

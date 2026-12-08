@@ -95,7 +95,8 @@ const SUBNAV = {
     { id: 'power', label: 'Power rankings', href: '#/league/power', pages: ['power'] },
     { id: 'luck', label: 'Luck', href: '#/league/luck', pages: ['luck'] },
     { id: 'health', label: 'Health', href: '#/league/health', pages: ['health'] },
-    { id: 'stats', label: 'Stats', href: '#/stats', pages: ['stats', 'deep'] },
+    { id: 'coaching', label: 'Coaching & style', href: '#/league/coaching', pages: ['coaching'] },
+    { id: 'stats', label: 'Stats table', href: '#/stats', pages: ['stats'] },
   ],
   moves: [
     { id: 'waivers', label: 'Waiver wire', href: '#/moves/waivers', pages: ['waivers'] },
@@ -110,8 +111,6 @@ const SUBNAV = {
 };
 // second row of pills inside a view, until those pages are merged (later stages)
 const SUBSUB = {
-  stats: [{ id: 'stats', label: 'Stats table', href: '#/stats' }, { id: 'luck', label: 'Luck & expected', href: '#/league/deep' },
-          { id: 'coach', label: 'Coaching & games cap', href: '#/league/deep/coach' }, { id: 'variance', label: 'Variance & depth', href: '#/league/deep/variance' }],
 };
 // one plain line under the pills: the question each view answers
 const TEAM_TABS = [{ id: 'overview', label: 'Overview' }, { id: 'manager', label: 'Manager' }, { id: 'history', label: 'History' }];
@@ -124,7 +123,7 @@ const PAGE_LEDE = {
   luck: 'Who has been lucky and who hasn’t, in wins: injuries and hot or cold players, plus the schedule. Then how much luck matters here, and every team and week ranked.',
   health: 'What injuries cost each team, compared with what a roster like theirs normally loses.',
   stats: 'Every team-season in one sortable table: pick columns, filter, and compare any two.',
-  deep: 'The numbers behind the standings: expected wins, coaching, games cap use, and how steady each team is.',
+  coaching: 'Who gets the most out of their roster: lineup calls, points left on the bench, games cap use, and how steady or streaky each team is.',
   team: 'One team in three tabs: this season (Overview), how they manage (Manager), and their record over time (History).',
   comps: 'Which past team-seasons each team plays most like.',
   waivers: 'Who to pick up: the best free agents for the rest of this week and beyond, plus the injury report.',
@@ -141,10 +140,10 @@ const FIND_TERMS = [
   ['Health luck', '#/league/health', 'health'], ['Injury outlook', '#/league/health', 'healthOutlook'], ['Injury cost', '#/league/health', 'health'],
   ['Week breakdown (expected → scored)', '#/live', 'sofar'], ['Playoff odds', '#/league/race', 'odds'], ['Title odds', '#/league/race', 'odds'],
   ['Seed chances', '#/league/race', 'seedgrid'], ['Rooting guide', '#/teams', 'rooting'], ['Power rankings', '#/league/power', 'power'],
-  ['Elo rating', '#/league/power', 'elo'], ['Expected wins', '#/league/deep', null, 'Wins a team’s scores would earn against an average schedule.'],
-    ['All-play record', '#/league/deep', null, 'Your record if you played every team every week.'],
-  ['Coaching rating', '#/league/deep/coach', 'process'], ['Process', '#/league/deep/coach', 'process'], ['Games cap use', '#/league/deep/coach', 'cap'],
-  ['Variance', '#/league/deep/variance', 'variance'], ['Depth', '#/league/deep/variance', 'depth'], ['Report card', '#/teams', 'report'],
+  ['Elo rating', '#/league/power', 'elo'], ['Expected wins', '#/league/luck/detail', null, 'Wins a team’s scores would earn against an average schedule.'],
+    ['All-play record', '#/league/luck/detail', null, 'Your record if you played every team every week.'],
+  ['Coaching rating', '#/league/coaching', 'process'], ['Process', '#/league/coaching', 'process'], ['Games cap use', '#/league/coaching', 'cap'],
+  ['Variance', '#/league/coaching', 'variance'], ['Depth', '#/league/coaching', 'depth'], ['Report card', '#/teams', 'report'],
   ['Manager tendencies', '#/teams/manager', 'tend'], ['Trade personality', '#/teams/manager', 'offerOwners'], ['Comps (plays most like)', '#/teams/manager', 'comps'],
   ['Game log', '#/teams/history', null, 'Every matchup this team played, with scores and results.'], ['Franchise history', '#/teams/history', null, 'Each season of this franchise: record, finish and points.'],
   ['Luck & skill ranks', '#/league/luck/ranks', 'ranks'], ['When luck matters', '#/league/luck/study', 'playerluck'], ['Stats table', '#/stats', 'explorer'],
@@ -282,21 +281,21 @@ window.Core = {
       } else if (a === 'luck') {
         Object.assign(this, { section: 'league', page: 'luck' });
         this.loadExplorer(); this.loadRanks(); this.loadAll(); this.loadLuckStudy(); this.loadHealth();
-        if (b === 'study' || b === 'ranks') {  // old links to the study / the ranks land on their section
-          setTimeout(() => document.getElementById(b === 'study' ? 'luck-study' : 'luck-ranks')?.scrollIntoView(), 400);
-        }
+        const anchor = { study: 'luck-study', ranks: 'luck-ranks', detail: 'luck-detail' }[b];
+        if (anchor) setTimeout(() => document.getElementById(anchor)?.scrollIntoView(), 500);  // links to one section of the page
       } else if (a === 'power') {
         Object.assign(this, { section: 'league', page: 'power' });
         this.loadPower();
       } else {
         await this.seasonWithResults();
         this.section = 'league';
-        const coach = ['coaching', 'cap'].includes(a) || (a === 'deep' && b === 'coach');
-        const deep = coach || ['deep', 'expected'].includes(a);
-        this.page = deep ? 'deep' : 'standings';
-        if (!deep) this.loadOddsBacktest();
-        if (deep) this.deepView = coach ? 'coach' : (a === 'deep' && b === 'variance') ? 'variance' : 'luck';
-        if (coach) this.loadAll();
+        // the old Deep stats tabs: coaching & cap and variance -> Coaching & style; luck & expected -> Luck (in detail)
+        const coaching = ['coaching', 'cap'].includes(a) || (a === 'deep' && ['coach', 'variance'].includes(b));
+        if (a === 'deep' || a === 'expected') {
+          if (!coaching) { location.replace('#/league/luck/detail'); return; }
+        }
+        this.page = coaching ? 'coaching' : 'standings';
+        if (coaching) this.loadAll(); else this.loadOddsBacktest();
       }
     } else if (sec === 'moves') {
       const view = ['trades', 'draft', 'streaming'].includes(a) ? a : 'waivers';

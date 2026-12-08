@@ -69,9 +69,9 @@ window.Teams = {
       return p == null ? null : { key, kind: 'grade', label, p, g: grade.of(p), txt, href, info, sub: `beats ${Math.round(p * 100)}% of ${unit}` };
     };
     const tiles = [
-      G('process', 'Process', row.process, P.process, `${fmt.signed(row.process, 2)} pts/game vs projections`, '#/league/deep/coach', this.glossary.process),
-      G('results', 'Coaching', row.results, P.results, `${fmt.pct(row.results)} of the best lineup`, '#/league/deep/coach', 'Coaching Rating: points scored ÷ the best lineup possible from the same roster under the cap (hindsight).'),
-      G('depth', 'Depth', row.depth_drop, P.depth_drop, row.depth_drop == null ? '' : `${fmt.signed(row.depth_drop * 100, 0)}% per cap game when short-handed`, '#/league/deep/variance', this.glossary.depth),
+      G('process', 'Process', row.process, P.process, `${fmt.signed(row.process, 2)} pts/game vs projections`, '#/league/coaching', this.glossary.process),
+      G('results', 'Coaching', row.results, P.results, `${fmt.pct(row.results)} of the best lineup`, '#/league/coaching', 'Coaching Rating: points scored ÷ the best lineup possible from the same roster under the cap (hindsight).'),
+      G('depth', 'Depth', row.depth_drop, P.depth_drop, row.depth_drop == null ? '' : `${fmt.signed(row.depth_drop * 100, 0)}% per cap game when short-handed`, '#/league/coaching', this.glossary.depth),
     ];
     const ep = this.eloPool, ev = ep.at[o]?.[s];
     if (ev != null) tiles.push(G('elo', 'Elo', ev, ep.pool, `${Math.round(ev)} rating${live ? ' now' : ' at season end'}`, '#/history', this.glossary.elo));
@@ -87,7 +87,7 @@ window.Teams = {
       const lv = this.luckVerdict(p);
       luck.push({ key, kind: 'luck', label, p, word: lv.word, color: lv.color, txt, href, info, sub: `luckier than ${Math.round(p * 100)}% of ${unit}` });
     };
-    L('vs_odds', 'Results vs the odds', row.vs_odds, P.vs_odds, row.vs_odds_total == null ? '' : `${fmt.signed(row.vs_odds_total, 1)} wins vs pregame odds`, '#/league/deep/variance', this.glossary.variance);
+    L('vs_odds', 'Results vs the odds', row.vs_odds, P.vs_odds, row.vs_odds_total == null ? '' : `${fmt.signed(row.vs_odds_total, 1)} wins vs pregame odds`, '#/league/coaching', this.glossary.variance);
     L('opp_luck', 'Opponents’ luck', row.opp_luck, P.opp_luck, row.opp_luck == null ? '' : `opponents ran ${row.opp_luck >= 0 ? 'cold' : 'hot'} by ${fmt.n(Math.abs(row.opp_luck))} pts/wk`, '#/league/luck', this.glossary.oppSplit);
     const style = [];
     const S_ = (label, v, pool, hiWord, loWord, txt) => {

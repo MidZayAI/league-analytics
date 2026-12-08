@@ -130,6 +130,19 @@ window.Race = {
     }
     return out;
   },
+  // This week home: standings by seed with playoff/title odds, plus a two-line race snapshot
+  get glanceRows() {
+    if (!this.raceOk) return [];
+    return memo('glanceRows', [this.odds, this.oddsHistory, this.seasons[this.raceSeason]], () => {
+      const S = this.seasons[this.raceSeason]?.teams || [], seed = (tid) => S.find((t) => t.team_id === tid)?.seed ?? 99;
+      return [...this.odds.teams].sort((a, b) => seed(a.team_id) - seed(b.team_id) || b.w - a.w)
+        .map((r, i) => ({ ...r, seed: i + 1, dPlayoff: this.raceDelta(r.team_id, 'playoff'), line: i + 1 === this.odds.n_playoff }));
+    });
+  },
+  get glanceNotes() {
+    return ['riser', 'faller', 'game', 'bubble'].map((id) => this.raceInsight(id)).filter(Boolean).slice(0, 3)
+      .map((x) => ({ id: x.id, kicker: x.kicker, txt: x.id === 'game' ? `${x.head}: ${x.big} pts of playoff odds on the line.` : x.id === 'bubble' ? x.body.split('.')[0] + '.' : `${x.head}, ${x.body.charAt(0).toLowerCase()}${x.body.slice(1).split('.')[0]}.`, tone: x.tone }));
+  },
   raceInsight(id) { return this.raceInsights.find((x) => x.id === id) || null; },
   raceToneStyle(tone) {
     const c = tone === 'up' ? '--good' : tone === 'down' ? '--bad' : tone === 'accent' ? '--s1' : '--ink2';

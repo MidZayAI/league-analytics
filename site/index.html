@@ -55,6 +55,9 @@
   .chip.accent { background: var(--accent-wash); color: var(--ink); }
   .up { color: var(--good); } .down { color: var(--bad); }
 
+  .glance-grid { display: grid; align-items: center; min-width: 0; grid-template-columns: 1.1rem minmax(0, 1fr) 2.7rem 4.3rem 2.7rem; column-gap: .5rem; }
+  @media (max-width: 420px) { .glance-grid { grid-template-columns: 1rem minmax(0, 1fr) 2.5rem 4.1rem; } .glance-grid > :nth-child(5) { display: none; } }
+  .glance-line { box-shadow: inset 0 -2px 0 0 var(--s1); }
   /* ---------- Playoff race */
   .hl-range { position: relative; }
   .hl-page { --tc-long: color-mix(in srgb, var(--bad) 78%, var(--surface)); --tc-short: color-mix(in srgb, var(--bad) 35%, var(--surface)); }
@@ -599,6 +602,41 @@
             </div>
           </a>
         </template>
+      </div>
+      <!-- league at a glance: standings by seed + race snapshot (current season only) -->
+      <div class="grid md:grid-cols-5 gap-3 md:gap-4" x-show="raceOk && odds?.season === season">
+        <div class="card md:col-span-3">
+          <div class="flex items-center justify-between gap-2">
+            <h3>Standings</h3>
+            <a class="text-[12.5px] font-semibold" style="color: var(--s1)" href="#/league">Full table &rarr;</a>
+          </div>
+          <div class="sub mb-1" x-text="`By seed. Top ${odds?.n_playoff} make the playoffs; odds from ${odds?.sims?.toLocaleString?.() || ''} simulated seasons.`"></div>
+          <div class="glance-grid text-[12px] text-muted pt-1">
+            <span></span><span>Team</span><span class="text-right">W–L</span><span class="text-right">Playoffs</span><span class="text-right">Title</span>
+          </div>
+          <template x-for="r in glanceRows" :key="r.team_id">
+            <a class="glance-grid py-1.5 border-t" style="border-color: var(--grid)" :class="r.line && 'glance-line'" :href="stTeamLink(r.team_id)">
+              <span class="text-right text-muted tabular-nums text-[13px]" x-text="r.seed"></span>
+              <span class="flex items-center gap-2 min-w-0"><img class="logo w-7 h-7 shrink-0" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)"><span class="font-semibold text-[14px] truncate" x-text="r.name"></span><span class="you shrink-0" x-show="isMine(r.team_id)">YOU</span></span>
+              <span class="text-right tabular-nums text-[13.5px]" x-text="`${r.w}–${r.l}`"></span>
+              <span class="text-right tabular-nums text-[13.5px] font-bold"><span x-text="oddsPct(r.playoff)"></span> <span class="text-[11px] font-semibold" :style="raceArrow(r.dPlayoff).style" x-text="raceArrow(r.dPlayoff).txt"></span></span>
+              <span class="text-right tabular-nums text-[13.5px] text-ink2" x-text="oddsPct(r.title)"></span>
+            </a>
+          </template>
+        </div>
+        <div class="card md:col-span-2">
+          <div class="flex items-center justify-between gap-2">
+            <h3>Playoff race</h3>
+            <a class="text-[12.5px] font-semibold" style="color: var(--s1)" href="#/league/race">Race page &rarr;</a>
+          </div>
+          <div class="sub mb-1" x-text="`What moved ${raceMoveTxt}, and what's next.`"></div>
+          <template x-for="n in glanceNotes" :key="n.id">
+            <div class="py-2 border-t" style="border-color: var(--grid)">
+              <div class="label !text-[11px]" :style="raceToneStyle(n.tone)" x-text="n.kicker"></div>
+              <div class="text-[13.5px] text-ink2 mt-0.5" x-text="n.txt"></div>
+            </div>
+          </template>
+        </div>
       </div>
     </section>
     </template>
@@ -3447,7 +3485,7 @@
     </template>
 
     <!-- ============ LEAGUE TABLE ============ -->
-    <template x-if="section === 'league' && hasData && ['standings', 'deep'].includes(page)">
+    <template x-if="section === 'league' && hasData && ['standings', 'coaching'].includes(page)">
     <section class="space-y-3">
       <div class="flex flex-wrap items-end justify-between gap-2">
         <div>
@@ -3968,7 +4006,7 @@
     </section>
     </template>
 
-    <div x-show="section !== 'league' || page === 'deep' || leagueCharts" class="space-y-5">
+    <div x-show="section !== 'league' || page === 'coaching' || page === 'luck' || leagueCharts" class="space-y-5">
     <!-- ============ STANDINGS ============ -->
     <template x-if="page === 'standings' && hasData">
     <section class="space-y-5">
@@ -3998,369 +4036,7 @@
     </section>
     </template>
 
-    <!-- ============ LUCK LAB ============ -->
-    <template x-if="page === 'deep' && deepView === 'luck' && hasData">
-    <section class="space-y-5">
-      <div class="grid lg:grid-cols-2 gap-5">
-        <div class="card" x-data="{ tv: false }">
-          <div class="flex items-start justify-between gap-3 mb-2">
-            <div><h3>Luck leaderboard</h3><div class="sub">Wins above or below what each team's weekly scores earned in all-play.</div></div>
-            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
-          </div>
-          <div x-show="!tv" class="chart h-72" x-chart="luckChart()"></div>
-          <div x-show="tv" x-html="tableHtml(luckChart())"></div>
-        </div>
-        <div class="card" x-data="{ tv: false }">
-          <div class="flex items-start justify-between gap-3 mb-2">
-            <div><h3>Opponent luck</h3><div class="sub">How many points per week your opponents scored compared with the league average that week. Red = you kept running into hot teams.</div></div>
-            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
-          </div>
-          <div x-show="!tv" class="chart h-72" x-chart="paChart()"></div>
-          <div x-show="tv" x-html="tableHtml(paChart())"></div>
-          <div class="mt-4 pt-3 border-t" style="border-color: var(--grid)" x-show="oppSplitRows.length" x-data="{ tv2: false }">
-            <div class="flex items-start justify-between gap-3 mb-2">
-              <div><div class="font-medium text-sm flex items-center gap-2">Tough roster or hot week?
-                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the split works">i</button><span class="pop" x-show="o" x-text="glossary.oppSplit"></span></span></div>
-                <div class="sub">Blue = how good your opponents&rsquo; rosters were going in. Orange = how lucky they got that week. Diamond = total. Words and percentiles compare with every team-season since 2021-22 (luck is from your side: opponents running cold is lucky for you).</div></div>
-              <button class="btn-ghost" @click="tv2 = !tv2" x-text="tv2 ? 'Chart' : 'Table'"></button>
-            </div>
-            <div class="text-[13px] text-ink2 mb-2" x-text="oppSplitHeadline"></div>
-            <div x-show="!tv2" class="chart h-72" x-chart="oppSplitChart()"></div>
-            <div x-show="tv2" x-html="oppSplitRows.length ? tableHtml(oppSplitChart()) : ''"></div>
-            <div class="grid grid-cols-1 gap-1.5 mt-3">
-              <template x-for="t in [...oppSplitRows].sort((a, b) => (b.luck_p ?? 0) - (a.luck_p ?? 0))" :key="t.team_id">
-                <div class="rounded-lg p-2.5 flex items-center gap-2.5 min-w-0" style="background: var(--wash)">
-                  <img class="logo w-7 h-7" :src="logoOf(t.team_id)" alt="" @error="$el.src = silhouette">
-                  <div class="min-w-0 flex-1">
-                    <div class="text-[12.5px] font-semibold truncate" x-text="t.name"></div>
-                    <div class="text-[11.5px] text-muted truncate" x-text="`${t.str_word} (${fmt.signed(t.strength, 0)}/wk)`"></div>
-                  </div>
-                  <div class="text-right shrink-0">
-                    <div class="text-[13px] font-bold" :style="`color: ${t.luck_color}`" x-text="t.luck_word"></div>
-                    <div class="text-[11px] text-muted" x-text="`opp. ran ${t.luck >= 0 ? 'hot' : 'cold'} · ${pctTxt(t.luck_p)}`"></div>
-                  </div>
-                </div>
-              </template>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card" x-data="{ tv: false }">
-        <div class="flex items-start justify-between gap-3 mb-2">
-          <div><h3>Schedule swap</h3><div class="sub">Each row is a team's record if it had played the schedule of the team in each column. The outlined diagonal is the real record.</div></div>
-          <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
-        </div>
-        <div x-show="!tv" class="scroll-x"><div class="chart h-80" style="min-width: 640px" x-chart="swapChart()"></div></div>
-        <div x-show="!tv" class="legend-ramp"><span>Fewer wins</span><span class="bar" :style="`background: linear-gradient(90deg, ${dark ? '#1b2c42, #2a78d6, #b7d3f6' : '#cde2fb, #3987e5, #0d366b'})`"></span><span>More wins</span></div>
-        <div x-show="tv" x-html="tableHtml(swapChart())"></div>
-      </div>
-
-      <div class="grid lg:grid-cols-3 gap-5">
-        <div class="card lg:col-span-2">
-          <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
-            <div><h3>Every matchup</h3><div class="sub">Bad beat 💀 = lost with a top-half score. Lucky win 🍀 = won with a bottom-half score.</div></div>
-            <div class="flex gap-2">
-              <select class="select !py-1 !text-[12px]" x-model="luckTeam" aria-label="Filter by team">
-                <option value="all">All teams</option>
-                <template x-for="t in teams" :key="t.team_id"><option :value="t.team_id" x-text="t.name"></option></template>
-              </select>
-              <select class="select !py-1 !text-[12px]" x-model="luckFilter" aria-label="Filter by type">
-                <option value="all">All games</option><option value="bad">Bad beats</option><option value="lucky">Lucky wins</option>
-              </select>
-            </div>
-          </div>
-          <div class="tbl-wrap max-h-[520px] overflow-y-auto">
-            <table class="tbl">
-              <thead class="sticky top-0" style="background: var(--surface)"><tr>
-                <th>Wk</th><th>Team</th><th class="num">Score</th><th>Opponent</th><th class="num">Opp</th><th class="num">Would beat</th><th class="num">Rank</th><th></th>
-              </tr></thead>
-              <tbody>
-                <template x-for="w in luckRows" :key="w.mp + '-' + w.team_id">
-                  <tr>
-                    <td class="text-muted" x-text="w.mp + (w.playoff ? ' P' : '')"></td>
-                    <td class="font-medium" x-text="tname(w.team_id)"></td>
-                    <td class="num" x-text="fmt.n(w.pts)"></td>
-                    <td class="text-ink2" x-text="tname(w.opp_id)"></td>
-                    <td class="num text-ink2" x-text="fmt.n(w.opp_pts)"></td>
-                    <td class="num" x-text="`${w.beat}/${w.n_others}`"></td>
-                    <td class="num" x-text="`${w.rank} vs ${w.opp_rank}`"></td>
-                    <td>
-                      <span class="chip" x-show="w.result === 'W' && !w.lucky_win">W</span>
-                      <span class="chip" x-show="w.result === 'L' && !w.bad_beat">L</span>
-                      <span class="chip" x-show="w.bad_beat">💀 Bad beat</span>
-                      <span class="chip" x-show="w.lucky_win">🍀 Lucky win</span>
-                    </td>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <div class="space-y-5">
-          <div class="card">
-            <h3>Worst bad beats</h3><div class="sub mb-2">Highest-ranked weekly scores that still lost.</div>
-            <template x-for="w in badBeats" :key="w.mp + '-' + w.team_id">
-              <div class="py-2.5 border-b last:border-0" style="border-color: var(--grid)">
-                <div class="flex justify-between gap-2 text-sm"><span class="font-medium truncate" x-text="tname(w.team_id)"></span><span class="text-muted shrink-0" x-text="wk(w.mp)"></span></div>
-                <div class="text-[12px] text-ink2 mt-0.5">
-                  <span x-text="`${fmt.n(w.pts)} (${fmt.ord(w.rank)} of ${w.n_others + 1}) lost to ${tname(w.opp_id)}'s ${fmt.n(w.opp_pts)}`"></span>
-                </div>
-              </div>
-            </template>
-            <div x-show="!badBeats.length" class="text-sm text-muted">None this season.</div>
-          </div>
-          <div class="card" x-show="upsets.length">
-            <h3>Biggest upsets</h3><div class="sub mb-2">Winners the predictor gave the lowest chance before the week started.</div>
-            <template x-for="u in upsets" :key="u.mp + '-' + u.team_id">
-              <div class="py-2.5 border-b last:border-0" style="border-color: var(--grid)">
-                <div class="flex justify-between gap-2 text-sm"><span class="font-medium truncate" x-text="tname(u.team_id)"></span><span class="text-muted shrink-0" x-text="wk(u.mp)"></span></div>
-                <div class="text-[12px] text-ink2 mt-0.5" x-text="`Beat ${tname(u.opp_id)} with a ${fmt.pct(u.p, 0)} pregame chance`"></div>
-              </div>
-            </template>
-          </div>
-          <div class="card" x-data="{ tv: false }">
-            <div class="flex items-start justify-between gap-3 mb-2">
-              <div><h3>Injury &amp; rest luck</h3><div class="sub">Average points lost when a team's top-10 players sat out games their NBA team played.</div></div>
-              <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
-            </div>
-            <div x-show="!tv" class="chart h-64" x-chart="absenceChart()"></div>
-            <div x-show="tv" x-html="tableHtml(absenceChart())"></div>
-          </div>
-        </div>
-      </div>
-    </section>
-    </template>
-
-    <!-- ============ EXPECTED ============ -->
-    <template x-if="page === 'deep' && deepView === 'luck' && hasData">
-    <section class="space-y-5">
-      <div class="card !py-3 text-sm text-ink2" x-show="!hasExpected">Expected points aren't available for this season yet.</div>
-      <template x-if="hasExpected">
-      <div class="space-y-5">
-      <div class="card !py-3 text-sm text-ink2">
-        <b class="text-ink">How a score is broken down:</b> we start from what each roster was <b class="text-ink">expected</b> to score before the week, using each player's
-        projected average and chance to play (same model as the predictor, using only information known at the time). Then we add, step by step:
-        <b class="text-ink">availability</b> (who actually played), <b class="text-ink">roster moves</b> (pickups and drops),
-        <b class="text-ink">lineup &amp; cap</b> (which games you actually used vs. the best use of the cap), <b class="text-ink">breakouts</b> (players who were simply better or worse this season than expected going in) and <b class="text-ink">hot/cold</b> (week-to-week swings around each player's own season average; close to zero over a season).
-        The steps always add up exactly to the real score.
-        <span x-show="season === meta?.seasons?.[0]" class="block mt-1.5 down">⚠ Lower confidence: there's no earlier season to base projections on, so breakouts are overstated this year.</span>
-      </div>
-
-      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        <template x-for="t in expTiles" :key="t.label">
-          <div class="card !py-3.5">
-            <div class="label" x-text="t.label"></div>
-            <div class="tile-value mt-1" x-text="t.value"></div>
-            <div class="text-[12px] text-ink2 truncate mt-0.5" x-text="t.sub"></div>
-          </div>
-        </template>
-      </div>
-
-      <div class="card">
-        <h3>Season breakdown</h3>
-        <div class="sub mb-3">Regular-season totals. Expected record = every matchup re-decided with each player at his season average in the games you used, i.e. with week-to-week hot and cold swings removed.</div>
-        <div class="tbl-wrap">
-          <table class="tbl">
-            <thead><tr><th>Team</th><th class="num">Pregame exp.</th><th class="num">Availability</th><th class="num">Moves</th><th class="num">Lineup</th><th class="num">Breakouts</th>
-              <th class="num">Hot/cold</th><th class="num">Actual</th><th class="num">Exp. W-L</th><th class="num">W-L</th></tr></thead>
-            <tbody>
-              <template x-for="t in expTeams" :key="t.team_id">
-                <tr>
-                  <td class="font-medium" x-text="t.name"></td>
-                  <td class="num" x-text="fmt.n(t.e0)"></td>
-                  <template x-for="k in ['availability', 'moves', 'lineup', 'breakouts', 'hot_cold']" :key="k">
-                    <td class="num" :class="signClass(t[k] - expAvg[k], 25)" x-text="fmt.signed(t[k], 0)"></td>
-                  </template>
-                  <td class="num font-medium" x-text="fmt.n(t.x_actual)"></td>
-                  <td class="num" x-text="`${fmt.n(t.x_w)}-${fmt.n(t.x_l)}`"></td>
-                  <td class="num" x-text="fmt.rec(t)"></td>
-                </tr>
-              </template>
-              <tr style="background: var(--wash)">
-                <td class="text-ink2">League average</td>
-                <td class="num text-ink2" x-text="fmt.n(expAvg?.e0)"></td>
-                <template x-for="k in ['availability', 'moves', 'lineup', 'breakouts', 'hot_cold']" :key="k"><td class="num text-ink2" x-text="fmt.signed(expAvg?.[k], 0)"></td></template>
-                <td class="num text-ink2" x-text="fmt.n(expAvg?.x_actual)"></td><td></td><td></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="text-[12px] text-muted mt-2">Green/red = better/worse than the league-average team. Availability tends to run slightly negative league-wide (stars miss a bit more time than their recent play rate suggests), and roster moves positive (streaming adds value), so compare teams against the average row.</div>
-      </div>
-
-      <div class="grid lg:grid-cols-2 gap-5">
-        <div class="card" x-data="{ tv: false }">
-          <div class="flex items-start justify-between gap-3 mb-2">
-            <div><h3>Where each team's points came from</h3><div class="sub">Season total of each step versus the pregame expectation.</div></div>
-            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
-          </div>
-          <div x-show="!tv" class="chart h-80" x-chart="componentsChart()"></div>
-          <div x-show="tv" x-html="tableHtml(componentsChart())"></div>
-        </div>
-        <div class="card" x-data="{ tv: false }">
-          <div class="flex flex-wrap items-start justify-between gap-3 mb-2">
-            <div><h3>One matchup, step by step</h3><div class="sub">From the pregame expectation to the final score.</div></div>
-            <div class="flex items-center gap-2">
-              <select class="select !py-1 !text-[12px]" x-model.number="teamSel" aria-label="Team">
-                <template x-for="t in teams" :key="t.team_id"><option :value="t.team_id" :selected="t.team_id === teamSel" x-text="t.name"></option></template>
-              </select>
-              <select class="select !py-1 !text-[12px]" @change="expWeek = +$event.target.value" aria-label="Week">
-                <template x-for="mp in expWeekList" :key="mp"><option :value="mp" :selected="mp === expWeekSel" x-text="'Wk ' + mp"></option></template>
-              </select>
-              <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
-            </div>
-          </div>
-          <div x-show="!tv" class="chart h-72" x-chart="waterfallChart()"></div>
-          <div x-show="tv" x-html="tableHtml(waterfallChart())"></div>
-          <div class="text-[12px] text-ink2 mt-2" x-show="expRow">
-            <span x-text="`${expRow?.result === 'W' ? 'Won' : 'Lost'} vs ${tname(expRow?.opp_id)}. Hottest: `"></span>
-            <span x-text="(expRow?.hot || []).filter(p => p.diff > 0).map(p => `${p.name} ${fmt.signed(p.diff, 0)}`).join(', ') || '–'"></span>
-            <span> · Coldest: </span>
-            <span x-text="(expRow?.cold || []).filter(p => p.diff < 0).map(p => `${p.name} ${fmt.signed(p.diff, 0)}`).join(', ') || '–'"></span>
-          </div>
-        </div>
-      </div>
-
-      <div class="grid lg:grid-cols-2 gap-5">
-        <div class="card">
-          <h3>Games flipped by hot &amp; cold players</h3>
-          <div class="sub mb-3" x-text="`${flippedGames.length} matchups where the team whose players' season averages said they should lose won anyway, thanks to hot/cold swings.`"></div>
-          <div class="tbl-wrap max-h-[460px] overflow-y-auto">
-            <table class="tbl">
-              <thead class="sticky top-0" style="background: var(--surface)"><tr><th>Wk</th><th>Winner</th><th class="num">Score</th><th class="num">Expected</th><th>Who flipped it</th></tr></thead>
-              <tbody>
-                <template x-for="w in flippedGames" :key="w.mp + '-' + w.team_id">
-                  <tr>
-                    <td class="text-muted" x-text="w.mp"></td>
-                    <td><div class="font-medium" x-text="tname(w.team_id)"></div><div class="text-[12px] text-muted" x-text="'over ' + tname(w.opp_id)"></div></td>
-                    <td class="num" x-text="`${fmt.n(w.pts)}–${fmt.n(w.opp_pts)}`"></td>
-                    <td class="num text-ink2" x-text="`${fmt.n(w.e4)}–${fmt.n(w.opp_e4)}`"></td>
-                    <td class="text-[12px] text-ink2" x-text="(w.hot || []).filter(p => p.diff > 0).slice(0, 2).map(p => `${p.name} ${fmt.signed(p.diff, 0)}`).join(', ')"></td>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <div class="card">
-          <div class="flex items-start justify-between gap-3 mb-3">
-            <div><h3>Breakouts, hot &amp; cold players</h3><div class="sub">Games that counted for this team. Breakout = season average vs. expected going in. Hot/cold = points vs. his own season average. Minimum 3 games.</div></div>
-            <div class="flex gap-1">
-              <button class="btn-ghost" :class="playerSort === 'breakout' && '!text-ink font-semibold'" @click="playerSort = 'breakout'">Breakouts</button>
-              <button class="btn-ghost" :class="playerSort === 'hot' && '!text-ink font-semibold'" @click="playerSort = 'hot'">Hottest</button>
-              <button class="btn-ghost" :class="playerSort === 'cold' && '!text-ink font-semibold'" @click="playerSort = 'cold'">Coldest</button>
-            </div>
-          </div>
-          <div class="tbl-wrap">
-            <table class="tbl">
-              <thead><tr><th>Player</th><th>Team</th><th class="num">G</th><th class="num">Actual</th><th class="num">Expected</th><th class="num">Breakout</th><th class="num">Hot/cold</th></tr></thead>
-              <tbody>
-                <template x-for="p in expPlayers" :key="p.team_id + p.name">
-                  <tr>
-                    <td class="font-medium" x-text="p.name"></td>
-                    <td class="text-ink2 text-[12px]" x-text="tname(p.team_id)"></td>
-                    <td class="num" x-text="p.games"></td>
-                    <td class="num" x-text="fmt.n(p.pts)"></td>
-                    <td class="num text-ink2" x-text="fmt.n(p.exp)"></td>
-                    <td class="num font-medium" :class="signClass(p.breakout)" x-text="fmt.signed(p.breakout, 0)"></td>
-                    <td class="num font-medium" :class="signClass(p.diff)" x-text="fmt.signed(p.diff, 0)"></td>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <div class="card !py-3 text-sm text-ink2" x-show="expBias">
-        <b class="text-ink">Calibration check:</b> across the league this season, players' season averages came in
-        <b class="text-ink" x-text="`${fmt.signed(expBias?.per_week, 1)} points per team-week (${fmt.signed(100 * (expBias?.pct || 0), 1)}%)`"></b>
-        versus what was expected going in, so the starting expectations were fair if that's near zero. League-wide hot/cold averaged
-        <b class="text-ink" x-text="fmt.signed(expBias?.hot, 1)"></b> per team-week (always close to zero by design).
-      </div>
-      </div>
-      </template>
-    </section>
-    </template>
-
-    <!-- ============ COACHING ============ -->
-    <template x-if="page === 'deep' && deepView === 'variance' && hasData">
-    <section class="space-y-5">
-      <div class="card !py-3 text-sm text-ink2">
-        <b class="text-ink">Variance:</b> how boom-or-bust each team is, and whether its results beat the pregame odds. Underdogs want big swings; favorites want steady weeks.
-        <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How variance is measured">i</button><span class="pop" x-show="o" x-text="glossary.variance"></span></span>
-      </div>
-      <div class="card text-sm text-ink2" x-show="!varRows.length">Not enough finished weeks this season yet.</div>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" x-show="varHeadline.length">
-        <template x-for="h in varHeadline" :key="h.label">
-          <a :href="teamHref(h.t.owner_id || S?.teams.find((x) => x.team_id === h.t.team_id)?.owner_id)" class="card !py-3 !px-3.5 block min-w-0">
-            <div class="label truncate" x-text="h.label"></div>
-            <div class="flex items-center gap-2 mt-1.5 min-w-0">
-              <img class="logo w-7 h-7" :src="logoOf(h.t.team_id)" alt="" @error="$el.src = silhouette">
-              <span class="text-[13px] font-semibold truncate" x-text="h.t.name"></span>
-            </div>
-            <div class="text-[20px] font-extrabold tracking-tight mt-1.5 leading-tight" :style="`color: ${h.color}`" x-text="h.big"></div>
-            <div class="text-[11.5px] text-muted mt-0.5" x-text="h.sub"></div>
-          </a>
-        </template>
-      </div>
-      <div class="grid lg:grid-cols-2 gap-5" x-show="varRows.length">
-        <div class="card" x-data="{ tv: false }">
-          <div class="flex items-start justify-between gap-3 mb-2">
-            <div><h3>Swings vs results</h3><div class="sub">Right = swingier than the league&rsquo;s typical team. Up = won more than the pregame odds said.</div></div>
-            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
-          </div>
-          <div x-show="!tv" class="chart h-80" x-chart="varChart()"></div>
-          <div x-show="tv" x-html="varRows.length ? tableHtml(varChart()) : ''"></div>
-        </div>
-        <div class="card !p-0 overflow-x-auto">
-          <div class="p-4 pb-2"><h3>Underdogs &amp; favorites</h3><div class="sub">Regular season, luckiest first. Records as underdog / favorite with (wins the odds expected). Luck words and percentiles compare with every team-season since 2021-22.</div></div>
-          <table class="tbl w-full">
-            <thead><tr><th>Team</th><th>vs the odds</th><th>Swings</th><th class="num">As underdog</th><th class="num">As favorite</th></tr></thead>
-            <tbody>
-              <template x-for="t in varRows" :key="t.team_id">
-                <tr>
-                  <td><div class="flex items-center gap-2 min-w-0"><img class="logo w-6 h-6" :src="logoOf(t.team_id)" alt="" @error="$el.src = silhouette"><span class="truncate font-medium" x-text="t.name"></span></div></td>
-                  <td class="whitespace-nowrap"><div class="font-semibold text-[13px]" :style="`color: ${t.luck_color}`" x-text="t.luck_word"></div>
-                    <div class="text-[11px] text-muted" x-text="`${fmt.signed(t.vs_odds, 1)} wins · ${pctTxt(t.luck_p)}`"></div></td>
-                  <td class="whitespace-nowrap"><div class="font-semibold text-[13px]" :class="t.swing_word === 'Typical' ? 'text-ink2' : 'text-ink'" x-text="t.swing_word"></div>
-                    <div class="text-[11px] text-muted" x-text="`${t.boom.toFixed(2)}× · ${pctTxt(t.swing_p)}`"></div></td>
-                  <td class="num" x-text="t.dog_n ? `${t.dog_w}–${t.dog_n - t.dog_w} (${t.dog_x.toFixed(1)})` : '–'"></td>
-                  <td class="num" x-text="t.fav_n ? `${t.fav_w}–${t.fav_n - t.fav_w} (${t.fav_x.toFixed(1)})` : '–'"></td>
-                </tr>
-              </template>
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <div class="card !p-0 overflow-x-auto" x-show="depthRows.length">
-        <div class="p-4 pb-2">
-          <h3 class="flex items-center gap-2">Star dependence &amp; depth
-            <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How depth is measured">i</button><span class="pop" x-show="o" x-text="glossary.depth"></span></span></h3>
-          <div class="sub">Depth grade = how well the team kept scoring in weeks a top-3 player missed 2+ games, vs every team-season since 2021-22. Star reliance is style, not good or bad. Regular season, best depth first.</div>
-        </div>
-        <table class="tbl w-full">
-          <thead><tr><th>Team</th><th class="num">Depth</th><th>Star reliance</th><th class="num">Short-handed wks</th><th class="num">Per cap game: full / short</th></tr></thead>
-          <tbody>
-            <template x-for="t in depthRows" :key="t.team_id">
-              <tr>
-                <td><div class="flex items-center gap-2 min-w-0"><img class="logo w-6 h-6" :src="logoOf(t.team_id)" alt="" @error="$el.src = silhouette"><span class="truncate font-medium" x-text="t.name"></span></div></td>
-                <td class="num whitespace-nowrap"><div class="text-[19px] font-extrabold leading-none" :style="`color: ${grade.color(t.g)}`" x-text="t.g || '–'"></div>
-                  <div class="text-[11px] text-muted mt-0.5" x-text="t.drop == null ? 'no short weeks' : `${fmt.signed(Math.round(t.drop * 100) || 0, 0)}% · ${pctTxt(t.drop_p)}`"></div></td>
-                <td class="whitespace-nowrap"><div class="font-semibold text-[13px]" :class="t.top2_word === 'Typical' ? 'text-ink2' : 'text-ink'" x-text="t.top2_word"></div>
-                  <div class="text-[11px] text-muted" x-text="`${fmt.pct(t.top2_share, 0)} from ${t.top.slice(0, 2).map((p) => (p.name || '').split(' ').slice(-1)[0]).join(' + ')}`"></div></td>
-                <td class="num" x-text="`${t.out_weeks} of ${t.out_weeks + t.full_weeks}`"></td>
-                <td class="num text-ink2" x-text="t.out_ppc == null ? fmt.n(t.full_ppc, 1) + ' / –' : `${fmt.n(t.full_ppc, 1)} / ${fmt.n(t.out_ppc, 1)}`"></td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-      </div>
-    </section>
-    </template>
-
-    <template x-if="page === 'deep' && deepView === 'coach' && hasData">
+    <template x-if="page === 'coaching' && hasData">
     <section class="space-y-5">
       <div class="card !py-3 text-sm text-ink2">
         <b class="text-ink">How the Coaching Rating works:</b> for every week we find the best lineup each team could have set using only the players on its roster each day,
@@ -4442,9 +4118,8 @@
       </div>
     </section>
     </template>
-
     <!-- ============ GAMES CAP ============ -->
-    <template x-if="page === 'deep' && deepView === 'coach' && hasData">
+    <template x-if="page === 'coaching' && hasData">
     <section class="space-y-5">
       <div class="card !py-3 text-sm text-ink2">
         <b class="text-ink">How the cap works:</b> each week's cap = 38 games per 7 NBA game days, rounded (for example, 6 game days → 33, the 14-day All-Star week with 8 game days → 43).
@@ -4512,6 +4187,88 @@
       </div>
     </section>
     </template>
+
+    <!-- ============ STYLE: swings, favorites, depth ============ -->
+    <!-- ============ COACHING ============ -->
+    <template x-if="page === 'coaching' && hasData">
+    <section class="space-y-5">
+      <div class="card !py-3 text-sm text-ink2">
+        <b class="text-ink">Variance:</b> how boom-or-bust each team is, and whether its results beat the pregame odds. Underdogs want big swings; favorites want steady weeks.
+        <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How variance is measured">i</button><span class="pop" x-show="o" x-text="glossary.variance"></span></span>
+      </div>
+      <div class="card text-sm text-ink2" x-show="!varRows.length">Not enough finished weeks this season yet.</div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" x-show="varHeadline.length">
+        <template x-for="h in varHeadline" :key="h.label">
+          <a :href="teamHref(h.t.owner_id || S?.teams.find((x) => x.team_id === h.t.team_id)?.owner_id)" class="card !py-3 !px-3.5 block min-w-0">
+            <div class="label truncate" x-text="h.label"></div>
+            <div class="flex items-center gap-2 mt-1.5 min-w-0">
+              <img class="logo w-7 h-7" :src="logoOf(h.t.team_id)" alt="" @error="$el.src = silhouette">
+              <span class="text-[13px] font-semibold truncate" x-text="h.t.name"></span>
+            </div>
+            <div class="text-[20px] font-extrabold tracking-tight mt-1.5 leading-tight" :style="`color: ${h.color}`" x-text="h.big"></div>
+            <div class="text-[11.5px] text-muted mt-0.5" x-text="h.sub"></div>
+          </a>
+        </template>
+      </div>
+      <div class="grid lg:grid-cols-2 gap-5" x-show="varRows.length">
+        <div class="card" x-data="{ tv: false }">
+          <div class="flex items-start justify-between gap-3 mb-2">
+            <div><h3>Swings vs results</h3><div class="sub">Right = swingier than the league&rsquo;s typical team. Up = won more than the pregame odds said.</div></div>
+            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+          </div>
+          <div x-show="!tv" class="chart h-80" x-chart="varChart()"></div>
+          <div x-show="tv" x-html="varRows.length ? tableHtml(varChart()) : ''"></div>
+        </div>
+        <div class="card !p-0 overflow-x-auto">
+          <div class="p-4 pb-2"><h3>Underdogs &amp; favorites</h3><div class="sub">Regular season, luckiest first. Records as underdog / favorite with (wins the odds expected). Luck words and percentiles compare with every team-season since 2021-22.</div></div>
+          <table class="tbl w-full">
+            <thead><tr><th>Team</th><th>vs the odds</th><th>Swings</th><th class="num">As underdog</th><th class="num">As favorite</th></tr></thead>
+            <tbody>
+              <template x-for="t in varRows" :key="t.team_id">
+                <tr>
+                  <td><div class="flex items-center gap-2 min-w-0"><img class="logo w-6 h-6" :src="logoOf(t.team_id)" alt="" @error="$el.src = silhouette"><span class="truncate font-medium" x-text="t.name"></span></div></td>
+                  <td class="whitespace-nowrap"><div class="font-semibold text-[13px]" :style="`color: ${t.luck_color}`" x-text="t.luck_word"></div>
+                    <div class="text-[11px] text-muted" x-text="`${fmt.signed(t.vs_odds, 1)} wins · ${pctTxt(t.luck_p)}`"></div></td>
+                  <td class="whitespace-nowrap"><div class="font-semibold text-[13px]" :class="t.swing_word === 'Typical' ? 'text-ink2' : 'text-ink'" x-text="t.swing_word"></div>
+                    <div class="text-[11px] text-muted" x-text="`${t.boom.toFixed(2)}× · ${pctTxt(t.swing_p)}`"></div></td>
+                  <td class="num" x-text="t.dog_n ? `${t.dog_w}–${t.dog_n - t.dog_w} (${t.dog_x.toFixed(1)})` : '–'"></td>
+                  <td class="num" x-text="t.fav_n ? `${t.fav_w}–${t.fav_n - t.fav_w} (${t.fav_x.toFixed(1)})` : '–'"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card !p-0 overflow-x-auto" x-show="depthRows.length">
+        <div class="p-4 pb-2">
+          <h3 class="flex items-center gap-2">Star dependence &amp; depth
+            <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How depth is measured">i</button><span class="pop" x-show="o" x-text="glossary.depth"></span></span></h3>
+          <div class="sub">Depth grade = how well the team kept scoring in weeks a top-3 player missed 2+ games, vs every team-season since 2021-22. Star reliance is style, not good or bad. Regular season, best depth first.</div>
+        </div>
+        <table class="tbl w-full">
+          <thead><tr><th>Team</th><th class="num">Depth</th><th>Star reliance</th><th class="num">Short-handed wks</th><th class="num">Per cap game: full / short</th></tr></thead>
+          <tbody>
+            <template x-for="t in depthRows" :key="t.team_id">
+              <tr>
+                <td><div class="flex items-center gap-2 min-w-0"><img class="logo w-6 h-6" :src="logoOf(t.team_id)" alt="" @error="$el.src = silhouette"><span class="truncate font-medium" x-text="t.name"></span></div></td>
+                <td class="num whitespace-nowrap"><div class="text-[19px] font-extrabold leading-none" :style="`color: ${grade.color(t.g)}`" x-text="t.g || '–'"></div>
+                  <div class="text-[11px] text-muted mt-0.5" x-text="t.drop == null ? 'no short weeks' : `${fmt.signed(Math.round(t.drop * 100) || 0, 0)}% · ${pctTxt(t.drop_p)}`"></div></td>
+                <td class="whitespace-nowrap"><div class="font-semibold text-[13px]" :class="t.top2_word === 'Typical' ? 'text-ink2' : 'text-ink'" x-text="t.top2_word"></div>
+                  <div class="text-[11px] text-muted" x-text="`${fmt.pct(t.top2_share, 0)} from ${t.top.slice(0, 2).map((p) => (p.name || '').split(' ').slice(-1)[0]).join(' + ')}`"></div></td>
+                <td class="num" x-text="`${t.out_weeks} of ${t.out_weeks + t.full_weeks}`"></td>
+                <td class="num text-ink2" x-text="t.out_ppc == null ? fmt.n(t.full_ppc, 1) + ' / –' : `${fmt.n(t.full_ppc, 1)} / ${fmt.n(t.out_ppc, 1)}`"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    </template>
+
+
+
+
+
 
     </div>
 
@@ -4816,6 +4573,7 @@
         <div class="text-[14px] text-ink2 mt-1" x-show="luckHeadline" x-text="luckHeadline"></div>
         <div class="flex gap-1.5 flex-wrap mt-3">
           <a class="week-chip" href="#luck-season" @click.prevent="document.getElementById('luck-season')?.scrollIntoView({ behavior: 'smooth' })">This season</a>
+          <a class="week-chip" href="#luck-detail" @click.prevent="document.getElementById('luck-detail')?.scrollIntoView({ behavior: 'smooth' })">Luck in detail</a>
           <a class="week-chip" href="#luck-study" @click.prevent="document.getElementById('luck-study')?.scrollIntoView({ behavior: 'smooth' })">How much luck matters</a>
           <a class="week-chip" href="#luck-ranks" @click.prevent="document.getElementById('luck-ranks')?.scrollIntoView({ behavior: 'smooth' })">Every team &amp; week, ranked</a>
         </div>
@@ -4857,6 +4615,297 @@
           </template>
         </div>
       </div>
+    </section>
+    </template>
+
+    <template x-if="page === 'luck' && hasData">
+    <div id="luck-detail" class="scroll-mt-20 pt-4 border-t" style="border-color: var(--grid)">
+      <h2 class="text-xl md:text-2xl font-extrabold tracking-tight">Luck in detail</h2>
+      <div class="text-[13px] text-ink2 mt-1">The charts behind the numbers above: luck leaderboards, opponents' luck, the schedule swap, bad beats and upsets, injuries and rest, and each team's season step by step.</div>
+    </div>
+    </template>
+    <!-- ============ LUCK LAB ============ -->
+    <template x-if="page === 'luck' && hasData">
+    <section class="space-y-5">
+      <div class="grid lg:grid-cols-2 gap-5">
+        <div class="card" x-data="{ tv: false }">
+          <div class="flex items-start justify-between gap-3 mb-2">
+            <div><h3>Luck leaderboard</h3><div class="sub">Wins above or below what each team's weekly scores earned in all-play.</div></div>
+            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+          </div>
+          <div x-show="!tv" class="chart h-72" x-chart="luckChart()"></div>
+          <div x-show="tv" x-html="tableHtml(luckChart())"></div>
+        </div>
+        <div class="card" x-data="{ tv: false }">
+          <div class="flex items-start justify-between gap-3 mb-2">
+            <div><h3>Opponent luck</h3><div class="sub">How many points per week your opponents scored compared with the league average that week. Red = you kept running into hot teams.</div></div>
+            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+          </div>
+          <div x-show="!tv" class="chart h-72" x-chart="paChart()"></div>
+          <div x-show="tv" x-html="tableHtml(paChart())"></div>
+          <div class="mt-4 pt-3 border-t" style="border-color: var(--grid)" x-show="oppSplitRows.length" x-data="{ tv2: false }">
+            <div class="flex items-start justify-between gap-3 mb-2">
+              <div><div class="font-medium text-sm flex items-center gap-2">Tough roster or hot week?
+                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the split works">i</button><span class="pop" x-show="o" x-text="glossary.oppSplit"></span></span></div>
+                <div class="sub">Blue = how good your opponents&rsquo; rosters were going in. Orange = how lucky they got that week. Diamond = total. Words and percentiles compare with every team-season since 2021-22 (luck is from your side: opponents running cold is lucky for you).</div></div>
+              <button class="btn-ghost" @click="tv2 = !tv2" x-text="tv2 ? 'Chart' : 'Table'"></button>
+            </div>
+            <div class="text-[13px] text-ink2 mb-2" x-text="oppSplitHeadline"></div>
+            <div x-show="!tv2" class="chart h-72" x-chart="oppSplitChart()"></div>
+            <div x-show="tv2" x-html="oppSplitRows.length ? tableHtml(oppSplitChart()) : ''"></div>
+            <div class="grid grid-cols-1 gap-1.5 mt-3">
+              <template x-for="t in [...oppSplitRows].sort((a, b) => (b.luck_p ?? 0) - (a.luck_p ?? 0))" :key="t.team_id">
+                <div class="rounded-lg p-2.5 flex items-center gap-2.5 min-w-0" style="background: var(--wash)">
+                  <img class="logo w-7 h-7" :src="logoOf(t.team_id)" alt="" @error="$el.src = silhouette">
+                  <div class="min-w-0 flex-1">
+                    <div class="text-[12.5px] font-semibold truncate" x-text="t.name"></div>
+                    <div class="text-[11.5px] text-muted truncate" x-text="`${t.str_word} (${fmt.signed(t.strength, 0)}/wk)`"></div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="text-[13px] font-bold" :style="`color: ${t.luck_color}`" x-text="t.luck_word"></div>
+                    <div class="text-[11px] text-muted" x-text="`opp. ran ${t.luck >= 0 ? 'hot' : 'cold'} · ${pctTxt(t.luck_p)}`"></div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" x-data="{ tv: false }">
+        <div class="flex items-start justify-between gap-3 mb-2">
+          <div><h3>Schedule swap</h3><div class="sub">Each row is a team's record if it had played the schedule of the team in each column. The outlined diagonal is the real record.</div></div>
+          <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+        </div>
+        <div x-show="!tv" class="scroll-x"><div class="chart h-80" style="min-width: 640px" x-chart="swapChart()"></div></div>
+        <div x-show="!tv" class="legend-ramp"><span>Fewer wins</span><span class="bar" :style="`background: linear-gradient(90deg, ${dark ? '#1b2c42, #2a78d6, #b7d3f6' : '#cde2fb, #3987e5, #0d366b'})`"></span><span>More wins</span></div>
+        <div x-show="tv" x-html="tableHtml(swapChart())"></div>
+      </div>
+
+      <div class="grid lg:grid-cols-3 gap-5">
+        <div class="card lg:col-span-2">
+          <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+            <div><h3>Every matchup</h3><div class="sub">Bad beat 💀 = lost with a top-half score. Lucky win 🍀 = won with a bottom-half score.</div></div>
+            <div class="flex gap-2">
+              <select class="select !py-1 !text-[12px]" x-model="luckTeam" aria-label="Filter by team">
+                <option value="all">All teams</option>
+                <template x-for="t in teams" :key="t.team_id"><option :value="t.team_id" x-text="t.name"></option></template>
+              </select>
+              <select class="select !py-1 !text-[12px]" x-model="luckFilter" aria-label="Filter by type">
+                <option value="all">All games</option><option value="bad">Bad beats</option><option value="lucky">Lucky wins</option>
+              </select>
+            </div>
+          </div>
+          <div class="tbl-wrap max-h-[520px] overflow-y-auto">
+            <table class="tbl">
+              <thead class="sticky top-0" style="background: var(--surface)"><tr>
+                <th>Wk</th><th>Team</th><th class="num">Score</th><th>Opponent</th><th class="num">Opp</th><th class="num">Would beat</th><th class="num">Rank</th><th></th>
+              </tr></thead>
+              <tbody>
+                <template x-for="w in luckRows" :key="w.mp + '-' + w.team_id">
+                  <tr>
+                    <td class="text-muted" x-text="w.mp + (w.playoff ? ' P' : '')"></td>
+                    <td class="font-medium" x-text="tname(w.team_id)"></td>
+                    <td class="num" x-text="fmt.n(w.pts)"></td>
+                    <td class="text-ink2" x-text="tname(w.opp_id)"></td>
+                    <td class="num text-ink2" x-text="fmt.n(w.opp_pts)"></td>
+                    <td class="num" x-text="`${w.beat}/${w.n_others}`"></td>
+                    <td class="num" x-text="`${w.rank} vs ${w.opp_rank}`"></td>
+                    <td>
+                      <span class="chip" x-show="w.result === 'W' && !w.lucky_win">W</span>
+                      <span class="chip" x-show="w.result === 'L' && !w.bad_beat">L</span>
+                      <span class="chip" x-show="w.bad_beat">💀 Bad beat</span>
+                      <span class="chip" x-show="w.lucky_win">🍀 Lucky win</span>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="space-y-5">
+          <div class="card">
+            <h3>Worst bad beats</h3><div class="sub mb-2">Highest-ranked weekly scores that still lost.</div>
+            <template x-for="w in badBeats" :key="w.mp + '-' + w.team_id">
+              <div class="py-2.5 border-b last:border-0" style="border-color: var(--grid)">
+                <div class="flex justify-between gap-2 text-sm"><span class="font-medium truncate" x-text="tname(w.team_id)"></span><span class="text-muted shrink-0" x-text="wk(w.mp)"></span></div>
+                <div class="text-[12px] text-ink2 mt-0.5">
+                  <span x-text="`${fmt.n(w.pts)} (${fmt.ord(w.rank)} of ${w.n_others + 1}) lost to ${tname(w.opp_id)}'s ${fmt.n(w.opp_pts)}`"></span>
+                </div>
+              </div>
+            </template>
+            <div x-show="!badBeats.length" class="text-sm text-muted">None this season.</div>
+          </div>
+          <div class="card" x-show="upsets.length">
+            <h3>Biggest upsets</h3><div class="sub mb-2">Winners the predictor gave the lowest chance before the week started.</div>
+            <template x-for="u in upsets" :key="u.mp + '-' + u.team_id">
+              <div class="py-2.5 border-b last:border-0" style="border-color: var(--grid)">
+                <div class="flex justify-between gap-2 text-sm"><span class="font-medium truncate" x-text="tname(u.team_id)"></span><span class="text-muted shrink-0" x-text="wk(u.mp)"></span></div>
+                <div class="text-[12px] text-ink2 mt-0.5" x-text="`Beat ${tname(u.opp_id)} with a ${fmt.pct(u.p, 0)} pregame chance`"></div>
+              </div>
+            </template>
+          </div>
+          <div class="card" x-data="{ tv: false }">
+            <div class="flex items-start justify-between gap-3 mb-2">
+              <div><h3>Injury &amp; rest luck</h3><div class="sub">Average points lost when a team's top-10 players sat out games their NBA team played.</div></div>
+              <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+            </div>
+            <div x-show="!tv" class="chart h-64" x-chart="absenceChart()"></div>
+            <div x-show="tv" x-html="tableHtml(absenceChart())"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    </template>
+    <!-- ============ EXPECTED ============ -->
+    <template x-if="page === 'luck' && hasData">
+    <section class="space-y-5">
+      <div class="card !py-3 text-sm text-ink2" x-show="!hasExpected">Expected points aren't available for this season yet.</div>
+      <template x-if="hasExpected">
+      <div class="space-y-5">
+      <div class="card !py-3 text-sm text-ink2">
+        <b class="text-ink">How a score is broken down:</b> we start from what each roster was <b class="text-ink">expected</b> to score before the week, using each player's
+        projected average and chance to play (same model as the predictor, using only information known at the time). Then we add, step by step:
+        <b class="text-ink">availability</b> (who actually played), <b class="text-ink">roster moves</b> (pickups and drops),
+        <b class="text-ink">lineup &amp; cap</b> (which games you actually used vs. the best use of the cap), <b class="text-ink">breakouts</b> (players who were simply better or worse this season than expected going in) and <b class="text-ink">hot/cold</b> (week-to-week swings around each player's own season average; close to zero over a season).
+        The steps always add up exactly to the real score.
+        <span x-show="season === meta?.seasons?.[0]" class="block mt-1.5 down">⚠ Lower confidence: there's no earlier season to base projections on, so breakouts are overstated this year.</span>
+      </div>
+
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <template x-for="t in expTiles" :key="t.label">
+          <div class="card !py-3.5">
+            <div class="label" x-text="t.label"></div>
+            <div class="tile-value mt-1" x-text="t.value"></div>
+            <div class="text-[12px] text-ink2 truncate mt-0.5" x-text="t.sub"></div>
+          </div>
+        </template>
+      </div>
+
+      <div class="card">
+        <h3>Season breakdown</h3>
+        <div class="sub mb-3">Regular-season totals. Expected record = every matchup re-decided with each player at his season average in the games you used, i.e. with week-to-week hot and cold swings removed.</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>Team</th><th class="num">Pregame exp.</th><th class="num">Availability</th><th class="num">Moves</th><th class="num">Lineup</th><th class="num">Breakouts</th>
+              <th class="num">Hot/cold</th><th class="num">Actual</th><th class="num">Exp. W-L</th><th class="num">W-L</th></tr></thead>
+            <tbody>
+              <template x-for="t in expTeams" :key="t.team_id">
+                <tr>
+                  <td class="font-medium" x-text="t.name"></td>
+                  <td class="num" x-text="fmt.n(t.e0)"></td>
+                  <template x-for="k in ['availability', 'moves', 'lineup', 'breakouts', 'hot_cold']" :key="k">
+                    <td class="num" :class="signClass(t[k] - expAvg[k], 25)" x-text="fmt.signed(t[k], 0)"></td>
+                  </template>
+                  <td class="num font-medium" x-text="fmt.n(t.x_actual)"></td>
+                  <td class="num" x-text="`${fmt.n(t.x_w)}-${fmt.n(t.x_l)}`"></td>
+                  <td class="num" x-text="fmt.rec(t)"></td>
+                </tr>
+              </template>
+              <tr style="background: var(--wash)">
+                <td class="text-ink2">League average</td>
+                <td class="num text-ink2" x-text="fmt.n(expAvg?.e0)"></td>
+                <template x-for="k in ['availability', 'moves', 'lineup', 'breakouts', 'hot_cold']" :key="k"><td class="num text-ink2" x-text="fmt.signed(expAvg?.[k], 0)"></td></template>
+                <td class="num text-ink2" x-text="fmt.n(expAvg?.x_actual)"></td><td></td><td></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="text-[12px] text-muted mt-2">Green/red = better/worse than the league-average team. Availability tends to run slightly negative league-wide (stars miss a bit more time than their recent play rate suggests), and roster moves positive (streaming adds value), so compare teams against the average row.</div>
+      </div>
+
+      <div class="grid lg:grid-cols-2 gap-5">
+        <div class="card" x-data="{ tv: false }">
+          <div class="flex items-start justify-between gap-3 mb-2">
+            <div><h3>Where each team's points came from</h3><div class="sub">Season total of each step versus the pregame expectation.</div></div>
+            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+          </div>
+          <div x-show="!tv" class="chart h-80" x-chart="componentsChart()"></div>
+          <div x-show="tv" x-html="tableHtml(componentsChart())"></div>
+        </div>
+        <div class="card" x-data="{ tv: false }">
+          <div class="flex flex-wrap items-start justify-between gap-3 mb-2">
+            <div><h3>One matchup, step by step</h3><div class="sub">From the pregame expectation to the final score.</div></div>
+            <div class="flex items-center gap-2">
+              <select class="select !py-1 !text-[12px]" x-model.number="teamSel" aria-label="Team">
+                <template x-for="t in teams" :key="t.team_id"><option :value="t.team_id" :selected="t.team_id === teamSel" x-text="t.name"></option></template>
+              </select>
+              <select class="select !py-1 !text-[12px]" @change="expWeek = +$event.target.value" aria-label="Week">
+                <template x-for="mp in expWeekList" :key="mp"><option :value="mp" :selected="mp === expWeekSel" x-text="'Wk ' + mp"></option></template>
+              </select>
+              <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+            </div>
+          </div>
+          <div x-show="!tv" class="chart h-72" x-chart="waterfallChart()"></div>
+          <div x-show="tv" x-html="tableHtml(waterfallChart())"></div>
+          <div class="text-[12px] text-ink2 mt-2" x-show="expRow">
+            <span x-text="`${expRow?.result === 'W' ? 'Won' : 'Lost'} vs ${tname(expRow?.opp_id)}. Hottest: `"></span>
+            <span x-text="(expRow?.hot || []).filter(p => p.diff > 0).map(p => `${p.name} ${fmt.signed(p.diff, 0)}`).join(', ') || '–'"></span>
+            <span> · Coldest: </span>
+            <span x-text="(expRow?.cold || []).filter(p => p.diff < 0).map(p => `${p.name} ${fmt.signed(p.diff, 0)}`).join(', ') || '–'"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid lg:grid-cols-2 gap-5">
+        <div class="card">
+          <h3>Games flipped by hot &amp; cold players</h3>
+          <div class="sub mb-3" x-text="`${flippedGames.length} matchups where the team whose players' season averages said they should lose won anyway, thanks to hot/cold swings.`"></div>
+          <div class="tbl-wrap max-h-[460px] overflow-y-auto">
+            <table class="tbl">
+              <thead class="sticky top-0" style="background: var(--surface)"><tr><th>Wk</th><th>Winner</th><th class="num">Score</th><th class="num">Expected</th><th>Who flipped it</th></tr></thead>
+              <tbody>
+                <template x-for="w in flippedGames" :key="w.mp + '-' + w.team_id">
+                  <tr>
+                    <td class="text-muted" x-text="w.mp"></td>
+                    <td><div class="font-medium" x-text="tname(w.team_id)"></div><div class="text-[12px] text-muted" x-text="'over ' + tname(w.opp_id)"></div></td>
+                    <td class="num" x-text="`${fmt.n(w.pts)}–${fmt.n(w.opp_pts)}`"></td>
+                    <td class="num text-ink2" x-text="`${fmt.n(w.e4)}–${fmt.n(w.opp_e4)}`"></td>
+                    <td class="text-[12px] text-ink2" x-text="(w.hot || []).filter(p => p.diff > 0).slice(0, 2).map(p => `${p.name} ${fmt.signed(p.diff, 0)}`).join(', ')"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="flex items-start justify-between gap-3 mb-3">
+            <div><h3>Breakouts, hot &amp; cold players</h3><div class="sub">Games that counted for this team. Breakout = season average vs. expected going in. Hot/cold = points vs. his own season average. Minimum 3 games.</div></div>
+            <div class="flex gap-1">
+              <button class="btn-ghost" :class="playerSort === 'breakout' && '!text-ink font-semibold'" @click="playerSort = 'breakout'">Breakouts</button>
+              <button class="btn-ghost" :class="playerSort === 'hot' && '!text-ink font-semibold'" @click="playerSort = 'hot'">Hottest</button>
+              <button class="btn-ghost" :class="playerSort === 'cold' && '!text-ink font-semibold'" @click="playerSort = 'cold'">Coldest</button>
+            </div>
+          </div>
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <thead><tr><th>Player</th><th>Team</th><th class="num">G</th><th class="num">Actual</th><th class="num">Expected</th><th class="num">Breakout</th><th class="num">Hot/cold</th></tr></thead>
+              <tbody>
+                <template x-for="p in expPlayers" :key="p.team_id + p.name">
+                  <tr>
+                    <td class="font-medium" x-text="p.name"></td>
+                    <td class="text-ink2 text-[12px]" x-text="tname(p.team_id)"></td>
+                    <td class="num" x-text="p.games"></td>
+                    <td class="num" x-text="fmt.n(p.pts)"></td>
+                    <td class="num text-ink2" x-text="fmt.n(p.exp)"></td>
+                    <td class="num font-medium" :class="signClass(p.breakout)" x-text="fmt.signed(p.breakout, 0)"></td>
+                    <td class="num font-medium" :class="signClass(p.diff)" x-text="fmt.signed(p.diff, 0)"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card !py-3 text-sm text-ink2" x-show="expBias">
+        <b class="text-ink">Calibration check:</b> across the league this season, players' season averages came in
+        <b class="text-ink" x-text="`${fmt.signed(expBias?.per_week, 1)} points per team-week (${fmt.signed(100 * (expBias?.pct || 0), 1)}%)`"></b>
+        versus what was expected going in, so the starting expectations were fair if that's near zero. League-wide hot/cold averaged
+        <b class="text-ink" x-text="fmt.signed(expBias?.hot, 1)"></b> per team-week (always close to zero by design).
+      </div>
+      </div>
+      </template>
     </section>
     </template>
 
@@ -5812,11 +5861,11 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=b25c3ae892"></script>
+<script src="js/core.js?v=8357efb23f"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
-<script src="js/teams.js?v=a7bb8de332"></script>
-<script src="js/league.js?v=9e0c212d95"></script>
+<script src="js/teams.js?v=d251579f03"></script>
+<script src="js/league.js?v=3a6c55e0e4"></script>
 <script src="js/history.js?v=31b6fc2237"></script>
 <script src="js/odds.js?v=e5300c4f44"></script>
 <script src="js/injuries.js?v=41d2d133dc"></script>
@@ -5827,7 +5876,7 @@
 <script src="js/explorer.js?v=7942aaf889"></script>
 <script src="js/luckstudy.js?v=73d77b532f"></script>
 <script src="js/stream.js?v=3487b4ddb5"></script>
-<script src="js/race.js?v=5a0461e18b"></script>
+<script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
 <script src="js/share.js?v=0a94cc2f23"></script>
