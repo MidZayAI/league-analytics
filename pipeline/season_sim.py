@@ -5,8 +5,9 @@ week (current roster, player projections, NBA schedule and that week's cap):
     score = expected * strength * (1 + week_cv * noise)
 where strength is a per-team random walk over the weeks ahead (trades, waivers, injuries make
 far-off weeks less certain). The current week can instead use the live simulation's draws, so
-season odds agree with the matchup odds. Standings follow the league rules: wins, then
-head-to-head record among tied teams, then points for. Then the bracket is played out.
+season odds agree with the matchup odds. Standings follow the league rules: wins, then for two tied teams
+head-to-head record, then points for; three or more tied teams go by points for unless they all met
+equally often (then head-to-head), as ESPN seeds them. Then the bracket is played out.
 """
 import json
 import sys
@@ -59,6 +60,31 @@ def expected_scores(players, weeks, caps, games, sp_now, rng, avail):
             cands = pd.DataFrame(rows, columns=["sp", "mu", "p", "player_id"])
             out[(tid, mp)] = expected_value(cands, int(c.cap), 300, rng)[0]
     return out
+
+
+def rank_standings(wins, h2h, pf):
+    """Seed order per sim: wins, then ESPN's tiebreak among teams tied on wins.
+    2 tied teams: head-to-head record, then points for. 3+ tied teams: head-to-head only when every
+    pair of them met equally often, else points for (matches the real seeds 2023-2026).
+    wins, pf: [sims, n]; h2h: [sims, n, n] with h2h[s, i, j] = wins of i over j.
+    Returns [sims, n] team indices, best seed first."""
+    n = wins.shape[1]
+    same = wins[:, :, None] == wins[:, None, :]
+    games = h2h + np.transpose(h2h, (0, 2, 1))
+    other = same & ~np.eye(n, dtype=bool)
+    tie_w = (h2h * same).sum(axis=2)
+    tie_g = (games * same).sum(axis=2)
+    tie_pct = np.where(tie_g > 0, tie_w / np.maximum(tie_g, 1), 0.5)
+    # meetings with the other tied teams: a group met evenly iff each member met every other the same number of
+    # times (games is symmetric, so constant rows across the group make all pairs equal)
+    g_max = np.where(other, games, -np.inf).max(axis=2)
+    g_min = np.where(other, games, np.inf).min(axis=2)
+    uneven = other.any(axis=2) & (g_max != g_min)
+    group_uneven = (same & uneven[:, None, :]).any(axis=2)
+    use_pf = (same.sum(axis=2) >= 3) & group_uneven
+    tie_pct = np.where(use_pf, 0.5, tie_pct)
+    key = wins * 1e3 + tie_pct * 10 + pf / (np.abs(pf).max() + 1)
+    return np.argsort(-key, axis=1, kind="stable")
 
 
 def simulate(teams, done, future_games, exp, rounds, n_playoff, params, sims, rng, current=None, stakes_mp=None):
@@ -120,13 +146,7 @@ def simulate(teams, done, future_games, exp, rounds, n_playoff, params, sims, rn
         if mp == (current["mp"] if current else stakes_mp):
             cur_win[(a, b)] = a_wins
 
-    # standings: wins, then head-to-head among teams tied on wins, then points for
-    same = wins[:, :, None] == wins[:, None, :]
-    tie_w = (h2h * same).sum(axis=2)
-    tie_g = ((h2h + np.transpose(h2h, (0, 2, 1))) * same).sum(axis=2)
-    tie_pct = np.where(tie_g > 0, tie_w / np.maximum(tie_g, 1), 0.5)
-    key = wins * 1e3 + tie_pct * 10 + pf / (pf.max() + 1)
-    seeds = np.argsort(-key, axis=1)  # seeds[s, k] = team index at seed k+1
+    seeds = rank_standings(wins, h2h, pf)  # seeds[s, k] = team index at seed k+1
 
     # bracket (team indices); ties in a playoff game go to the higher seed
     def play(hi, lo, mp):
