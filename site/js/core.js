@@ -210,6 +210,7 @@ window.Core = {
       if (+a !== this.season) await this.selectSeason(+a);
       Object.assign(this, { section: 'live', page: 'h2h', weekSel: +b, weekMid: +c });
       this.loadSwings();
+      this.loadHealth();
     } else if (sec === 'live') {
       // a bare #/live always means "now": the live week if one is running
       const target = a ? +a : (this.live?.active ? this.live.season : this.season);
@@ -249,6 +250,7 @@ window.Core = {
       Object.assign(this, { section: 'teams', page: 'team', teamOwner: owner, ownerSel: owner });
       if (t) this.teamSel = t.team_id;
       this.loadTend();
+      this.loadHealth();
       this.loadOffers();
       this.loadExplorer();
     } else if (sec === 'stats') {

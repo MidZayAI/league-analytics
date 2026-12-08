@@ -59,8 +59,8 @@ window.Health = {
     return t ? `Biggest: ${t.name} · ${t.games} g · ${fmt.n(t.pts, 0)} pts` : 'No costly absences';
   },
   // finished seasons: what injury luck (yours and your opponents') was worth in playoff spots, byes and titles
-  hSwings(r) {
-    if (!this.hComplete) return [];
+  hSwings(r, complete = this.hComplete) {
+    if (!complete) return [];
     const out = [];
     if (r.won) out.push({ txt: 'Champion', style: 'background: color-mix(in srgb, var(--s4, #c98500) 22%, var(--wash)); color: var(--ink); white-space: nowrap', title: 'Won the title this season.' });
     const add = (v, what, extra = '') => {
@@ -91,6 +91,38 @@ window.Health = {
   get hFranchise() { return this.health?.franchise || []; },
   hPctTxt(v) { if (v == null) return '–'; const n = Math.round(v * 100); return n === 0 ? '0' : `${n > 0 ? '+' : '−'}${Math.abs(n)}%`; },
   hTone(v, cut = 0.02) { return v == null || Math.abs(v) < cut ? 'color: var(--ink2)' : `color: var(${v > 0 ? '--good' : '--bad'})`; },
+  // ---------- team and matchup pages (any season with health data)
+  hRow(season, tid) { return this.health?.seasons?.[season]?.teams?.find((r) => r.team_id === tid) || null; },
+  hWeekRow(season, mp, tid) {
+    const idx = memo('hWeekIdx', [this.health], () => {
+      const m = new Map();
+      Object.entries(this.health?.seasons || {}).forEach(([s, d]) => (d.week_rows || []).forEach((w) => m.set(`${s}-${w.mp}-${w.team_id}`, w)));
+      return m;
+    });
+    return idx.get(`${season}-${mp}-${tid}`) || null;
+  },
+  hBar(r) {
+    const max = Math.max(1, r.cost_w, r.normal_w) * 1.1;
+    return { long: (100 * Math.max(r.long_w - r.ghost_w, 0)) / max, ghost: (100 * r.ghost_w) / max, short: (100 * r.short_w) / max, normal: (100 * r.normal_w) / max };
+  },
+  hOutTxt(out) {
+    return (out || []).map(([name, g, pts, ghost]) => `${name}${ghost ? ' (after drop)' : ''} −${fmt.n(pts, 0)} (${g} ${g === 1 ? 'game' : 'games'})`).join(' · ');
+  },
+  // a finished matchup: each side's injury cost vs normal, and whether injuries likely decided it
+  hMatch(season, mp, a, b) {
+    const A = this.hWeekRow(season, mp, a.team_id), B = this.hWeekRow(season, mp, b.team_id);
+    if (!A || !B) return null;
+    const exA = A.cost - A.normal, exB = B.cost - B.normal, net = exA - exB;
+    const loser = a.result === 'W' ? b : a, L = loser === a ? A : B, W = loser === a ? B : A;
+    const p = L.dwin ?? 0;
+    const harder = Math.abs(net) < 20 ? null : net > 0 ? a : b;
+    let verdict;
+    if (p >= 0.5) verdict = `Injuries likely decided this one: ${Math.round(p * 100)}% chance ${this.tname(loser.team_id, season)} wins with normal injuries on both sides.`;
+    else if (p >= 0.15) verdict = `Injuries may have decided it: ${Math.round(p * 100)}% chance the result flips with normal injuries on both sides.`;
+    else if (harder) verdict = `Injuries hit ${this.tname(harder.team_id, season)} harder (${fmt.n(Math.abs(net), 0)} pts more vs normal), but didn't decide it.`;
+    else verdict = 'Injuries were about even this week.';
+    return { sides: [{ s: a, r: A, ex: exA }, { s: b, r: B, ex: exB }], verdict, decided: p >= 0.15, W };
+  },
   get hInjuries() { return this.hData?.injuries || []; },
   hInjMax() { return Math.max(1, ...this.hInjuries.map((x) => x.pts)); },
 };

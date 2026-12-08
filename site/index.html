@@ -1414,6 +1414,27 @@
           </div>
         </div>
 
+        <template x-for="hm in (h2hPast ? [hMatch(season, weekSel, h2hPast.a, h2hPast.b)].filter(Boolean) : [])" :key="'hm-' + weekMid">
+          <div class="card space-y-3 hl-page">
+            <div class="flex items-center gap-2">
+              <h3 class="flex-1">Injuries this week</h3>
+              <a href="#/league/health" class="text-[12px] font-semibold" style="color: var(--s1)">Health &rarr;</a>
+              <span class="info-wrap shrink-0" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How health luck works">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="glossary.health"></span></span>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <template x-for="(sd, i) in hm.sides" :key="sd.s.team_id">
+                <div class="min-w-0" :class="i === 1 && 'text-right'">
+                  <div class="text-[12px] text-muted truncate" x-text="tname(sd.s.team_id)"></div>
+                  <div class="flex items-baseline gap-1.5" :class="i === 1 && 'justify-end'"><span class="font-black text-[20px] tabular-nums" x-text="fmt.n(sd.r.cost, 0)"></span><span class="text-[11px] text-muted">pts lost</span></div>
+                  <div class="text-[12px] tabular-nums" :style="hTone(-sd.ex, 15)" x-text="`${sd.ex > 0 ? '+' : sd.ex < 0 ? '−' : ''}${fmt.n(Math.abs(sd.ex), 0)} vs normal (${fmt.n(sd.r.normal, 0)})`"></div>
+                  <div class="text-[11.5px] text-ink2 mt-1 leading-snug" x-text="hOutTxt(sd.r.out) || 'Nobody costly out'"></div>
+                </div>
+              </template>
+            </div>
+            <div class="rounded-lg px-3 py-2 text-[13px]" :class="hm.decided ? 'font-semibold' : 'text-ink2'" style="background: var(--wash)" x-text="hm.verdict"></div>
+          </div>
+        </template>
+
         <template x-if="swFind(season, weekSel, weekMid)">
           <div class="card" x-data="{ tv: false }">
             <div class="flex items-center justify-between gap-3 mb-1">
@@ -2738,6 +2759,45 @@
             </div>
           </template>
         </a>
+
+        <template x-for="hr in [hRow(season, T.team_id)].filter(Boolean)" :key="'hl-' + T.team_id + '-' + season">
+          <div class="card space-y-3 hl-page">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <img class="logo w-8 h-8" :src="logoOf(T.team_id)" :style="`--ring: ${teamColor(T.team_id)}`" alt="" @error="$el.src = avatarOf(T.team_id)">
+              <h3 class="truncate flex-1">Health</h3>
+              <a href="#/league/health" class="text-[12px] font-semibold shrink-0" style="color: var(--s1)">Every team &rarr;</a>
+              <span class="info-wrap shrink-0" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How health luck works">i</button><span class="pop !left-auto !right-0 !translate-x-0" x-show="o" x-text="glossary.health"></span></span>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <template x-if="healthChip(hr)"><span class="chip !text-[11.5px]" :style="healthChip(hr).style" :title="healthChip(hr).title" x-text="healthChip(hr).txt"></span></template>
+              <template x-if="hWinsTag(hr)"><span class="chip !text-[11.5px]" :style="hWinsTag(hr).style" :title="hWinsTag(hr).title" x-text="hWinsTag(hr).txt"></span></template>
+              <template x-for="c in hSwings(hr, health?.seasons?.[season]?.complete)" :key="c.txt"><span class="chip !text-[11.5px]" :style="c.style" :title="c.title" x-text="c.txt"></span></template>
+            </div>
+            <div>
+              <div class="text-[13px] text-ink2">Lost <b class="text-ink" x-text="fmt.n(hr.cost_w, 0)"></b> pts a week to missed games &middot; a roster like this normally loses <b class="text-ink" x-text="fmt.n(hr.normal_w, 0)"></b></div>
+              <div class="hl-bar mt-2" :title="`Long ${fmt.n(hr.long_w, 0)} (after a drop ${fmt.n(hr.ghost_w, 0)}) + short ${fmt.n(hr.short_w, 0)} pts a week; normal ${fmt.n(hr.normal_w, 0)}`">
+                <i :style="`background: var(--tc-long); width: ${hBar(hr).long}%`"></i><i class="hl-ghost" :style="`width: ${hBar(hr).ghost}%`"></i><i :style="`background: var(--tc-short); width: ${hBar(hr).short}%`"></i>
+                <b class="hl-norm-mark" :style="`left: ${hBar(hr).normal}%`"></b>
+              </div>
+              <div class="flex items-center gap-3 text-[11px] text-muted mt-1.5">
+                <span x-text="`Long ${fmt.n(hr.long_w, 0)}`"></span><span x-show="hr.ghost_w >= 1" x-text="`after a drop ${fmt.n(hr.ghost_w, 0)}`"></span><span x-text="`Short ${fmt.n(hr.short_w, 0)}`"></span><span>| normal</span>
+              </div>
+            </div>
+            <div x-show="hr.injuries?.length">
+              <div class="rc-kicker mb-1">Biggest injuries</div>
+              <template x-for="x in hr.injuries" :key="x.id + '-' + x.first_mp">
+                <div class="flex items-center gap-2 py-1.5 border-t border-[var(--border)] first:border-0">
+                  <div class="min-w-0 flex-1">
+                    <div class="text-[13.5px] font-semibold truncate" x-text="x.name"></div>
+                    <div class="text-[11.5px] text-muted" x-text="`${x.games} games · week ${x.first_mp}${x.last_mp !== x.first_mp ? '–' + x.last_mp : ''}${x.after_drop ? ' · ' + x.after_drop + ' after the drop' : ''}`"></div>
+                  </div>
+                  <span class="chip !text-[10.5px] !py-0" x-show="x.ongoing" style="border: 1px solid var(--grid); color: var(--bad)">Still out</span>
+                  <div class="text-right w-12"><div class="font-bold tabular-nums text-[13.5px]" x-text="fmt.n(x.pts, 0)"></div><div class="text-[10px] text-muted">pts</div></div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
 
         <div class="grid lg:grid-cols-2 gap-4">
           <div class="card" x-data="{ tv: false }">
@@ -5644,7 +5704,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=2386f7a910"></script>
+<script src="js/core.js?v=7a7b9bc3f5"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=2cb792f2b6"></script>
 <script src="js/teams.js?v=a7bb8de332"></script>
@@ -5660,7 +5720,7 @@
 <script src="js/luckstudy.js?v=73d77b532f"></script>
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=5a0461e18b"></script>
-<script src="js/health.js?v=a6652e8bac"></script>
+<script src="js/health.js?v=efe4cdb065"></script>
 <script src="js/share.js?v=0a94cc2f23"></script>
 <script src="js/power.js?v=764e9865d2"></script>
 <script src="js/app.js?v=df2d121729"></script>

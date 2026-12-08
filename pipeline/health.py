@@ -427,9 +427,20 @@ def summarize(season, res, teams_df, pool):
                         "after_drop": int(g[g.kind == "ghost"].games.sum()), "pts": round(float(g.pts.sum())),
                         "first_mp": int(g.mp.min()), "last_mp": int(g.mp.max()),
                         "ongoing": tuple(run) in res["ongoing"]})
-        inj = sorted(inj, key=lambda x: -x["pts"])[:15]
+        inj = sorted(inj, key=lambda x: -x["pts"])
+    for row in team_rows:   # team pages: each team's own biggest long injuries
+        row["injuries"] = [x for x in inj if x["team_id"] == row["team_id"] and x["pts"] >= 1][:4]
+    # matchup pages: each team-week's cost, normal, flip chance and who was out
+    weeks = []
+    for w in res["W"]:
+        out = L[(L.mp == w["mp"]) & (L.team_id == w["team_id"])].sort_values("pts", ascending=False).head(4) if len(L) else L
+        weeks.append({"mp": w["mp"], "team_id": w["team_id"], "cost": round(w["cost"]), "normal": round(w["normal"]),
+                      "dwin": None if w.get("dwin") is None else round(w["dwin"], 2),
+                      "out": [[names.get(int(r.pid)), int(r.games), round(float(r.pts)), int(r.kind == "ghost"), int(r.long > 0)]
+                              for r in out.itertuples() if r.pts >= 1]})
     return {"complete": not res["current"], "through_mp": int(reg.mp.max()) if len(reg) else None, "weeks": n_weeks,
-            "replay_ok": res["replay_ok"], "teams": sorted(team_rows, key=lambda r: -r["luck_w_pts"]), "injuries": inj}
+            "replay_ok": res["replay_ok"], "teams": sorted(team_rows, key=lambda r: -r["luck_w_pts"]), "injuries": inj[:15],
+            "week_rows": weeks}
 
 
 def big_weeks(season, t, res, top=8):
