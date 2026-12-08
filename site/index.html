@@ -233,6 +233,10 @@
           animation: skel 1.3s linear infinite; border-radius: 10px; }
   @keyframes skel { to { background-position: -200% 0; } }
   /* sub-navigation: one row of pills per tab */
+  .lk-bar { position: relative; height: 7px; border-radius: 99px; background: var(--wash); }
+  .lk-bar::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--axis); }
+  .lk-bar > i { position: absolute; left: 50%; top: 0; bottom: 0; border-radius: 0 99px 99px 0; background: var(--good); }
+  .lk-bar > i.neg { left: auto; right: 50%; border-radius: 99px 0 0 99px; background: var(--bad); }
   .page-lede { font-size: 13.5px; color: var(--ink2); margin-top: -6px; }
   .finder-btn { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border-radius: 10px; font-size: 13px; color: var(--muted); background: var(--surface); border: 1px solid var(--border); }
   .finder-btn:hover { color: var(--ink); }
@@ -373,7 +377,7 @@
 </div>
 
 <main class="md:pl-[236px]">
-<div class="mx-auto px-4 pt-4 md:pt-7 pb-28 md:pb-10 space-y-5" :class="page === 'ranks' || page === 'stats' ? 'max-w-[1600px]' : 'max-w-6xl'">
+<div class="mx-auto px-4 pt-4 md:pt-7 pb-28 md:pb-10 space-y-5" :class="page === 'luck' || page === 'stats' ? 'max-w-[1600px]' : 'max-w-6xl'">
   <div x-show="loading" class="space-y-4" aria-busy="true" aria-label="Loading">
     <div class="skel h-9 w-64"></div>
     <div class="skel h-6 w-40"></div>
@@ -464,7 +468,7 @@
                   <img class="logo w-11 h-11" :src="logoOf(s.team_id)" :style="`--ring: ${teamColor(s.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(s.team_id)">
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5 min-w-0"><span class="font-bold text-[15.5px] truncate" :class="s.pts < (s === m.home ? m.away : m.home).pts && 'text-ink2'" x-text="s.name"></span><span class="you shrink-0" x-show="isMine(s.team_id)">YOU</span></div>
-                    <div class="text-[12px] text-muted"><span x-text="`${fmt.n(s.gp_used)}/${s.cap} games · proj ${fmt.n(s.proj)}`"></span><span class="inline-flex items-center rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" style="background: rgba(239,68,68,.15); color: #f87171" x-show="s.over_cap > 0" title="Used more games than the agreed cap. The score is ESPN's, unchanged." x-text="`Over the cap +${s.over_cap}`"></span><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" x-show="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)" :style="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.style" :title="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.title" x-text="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.txt"></span><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-semibold ml-1.5" x-show="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)" :style="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.style" :title="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.title" x-text="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.txt"></span></div>
+                    <div class="text-[12px] text-muted"><span x-text="`${fmt.n(s.gp_used)}/${s.cap} games · proj ${fmt.n(s.proj)}`"></span><span class="inline-flex items-center rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" style="background: rgba(239,68,68,.15); color: #f87171" x-show="s.over_cap > 0" title="Used more games than the agreed cap. The score is ESPN's, unchanged." x-text="`Over the cap +${s.over_cap}`"></span><span class="cursor-pointer inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" role="link" @click.stop.prevent="go('#/league/luck')" x-show="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)" :style="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.style" :title="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.title" x-text="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.txt"></span><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-semibold ml-1.5" x-show="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)" :style="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.style" :title="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.title" x-text="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.txt"></span></div>
                   </div>
                   <div class="score-live" :class="s.pts < (s === m.home ? m.away : m.home).pts && 'text-ink2'" x-text="fmt.n(s.pts)"></div>
                 </div>
@@ -479,7 +483,7 @@
                   <div class="min-w-0">
                     <div class="flex items-center gap-1.5 min-w-0" :class="i === 1 && 'justify-end'"><span class="font-bold text-[17px] truncate" x-text="s.name"></span><span class="you shrink-0" x-show="isMine(s.team_id)">YOU</span></div>
                     <div class="score-xl my-1" :class="s.pts < (i ? m.home : m.away).pts && 'text-ink2'" x-text="fmt.n(s.pts)"></div>
-                    <div class="text-[12.5px] text-muted"><span x-text="`${fmt.n(s.gp_used)}/${s.cap} games · proj ${fmt.n(s.proj)}`"></span><span class="inline-flex items-center rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" style="background: rgba(239,68,68,.15); color: #f87171" x-show="s.over_cap > 0" title="Used more games than the agreed cap. The score is ESPN's, unchanged." x-text="`Over the cap +${s.over_cap}`"></span><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" x-show="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)" :style="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.style" :title="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.title" x-text="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.txt"></span><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-semibold ml-1.5" x-show="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)" :style="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.style" :title="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.title" x-text="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.txt"></span></div>
+                    <div class="text-[12.5px] text-muted"><span x-text="`${fmt.n(s.gp_used)}/${s.cap} games · proj ${fmt.n(s.proj)}`"></span><span class="inline-flex items-center rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" style="background: rgba(239,68,68,.15); color: #f87171" x-show="s.over_cap > 0" title="Used more games than the agreed cap. The score is ESPN's, unchanged." x-text="`Over the cap +${s.over_cap}`"></span><span class="cursor-pointer inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" role="link" @click.stop.prevent="go('#/league/luck')" x-show="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)" :style="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.style" :title="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.title" x-text="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.txt"></span><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-semibold ml-1.5" x-show="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)" :style="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.style" :title="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.title" x-text="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.txt"></span></div>
                   </div>
                 </div>
               </template>
@@ -581,7 +585,7 @@
                     <span class="text-[12px] font-extrabold up shrink-0" x-show="s.result === 'W'">W</span></div>
                   <div class="text-[12px] text-muted" x-show="s.e4 != null" x-text="`${fmt.n(s.e4)} at season-average play`"></div>
                   <div class="flex flex-wrap gap-1 mt-1">
-                    <span class="rounded-md px-1.5 py-[1px] text-[11.5px] font-bold" x-show="luckChip(s.luck_w, s.pct?.luck)" :style="luckChip(s.luck_w, s.pct?.luck)?.style" :title="luckChip(s.luck_w, s.pct?.luck)?.title" x-text="luckChip(s.luck_w, s.pct?.luck)?.txt"></span><span class="rounded-md px-1.5 py-[1px] text-[11.5px] font-semibold" x-show="luckTag(s.luck_w, s.luck_lev)" :style="luckTag(s.luck_w, s.luck_lev)?.style" :title="luckTag(s.luck_w, s.luck_lev)?.title" x-text="luckTag(s.luck_w, s.luck_lev)?.txt"></span>
+                    <span class="cursor-pointer rounded-md px-1.5 py-[1px] text-[11.5px] font-bold" role="link" @click.stop.prevent="go('#/league/luck')" x-show="luckChip(s.luck_w, s.pct?.luck)" :style="luckChip(s.luck_w, s.pct?.luck)?.style" :title="luckChip(s.luck_w, s.pct?.luck)?.title" x-text="luckChip(s.luck_w, s.pct?.luck)?.txt"></span><span class="rounded-md px-1.5 py-[1px] text-[11.5px] font-semibold" x-show="luckTag(s.luck_w, s.luck_lev)" :style="luckTag(s.luck_w, s.luck_lev)?.style" :title="luckTag(s.luck_w, s.luck_lev)?.title" x-text="luckTag(s.luck_w, s.luck_lev)?.txt"></span>
                     <span class="rounded-md px-1.5 py-[1px] text-[11.5px] font-bold" x-show="matchupLuck(s)" :title="matchupLuck(s)?.title"
                           :style="matchupLuck(s)?.style"
                           x-text="matchupLuck(s)?.txt"></span>
@@ -1129,7 +1133,7 @@
                 <div class="score-xl" :class="s.pts < (i ? h2hLive?.home : h2hLive?.away)?.pts && 'text-ink2'" x-text="fmt.n(s.pts)"></div>
                 <div class="text-[12.5px] text-muted">proj <b class="text-ink" x-text="fmt.n(s.proj)"></b> <span x-text="`(${fmt.n(s.p10)}–${fmt.n(s.p90)})`"></span></div>
                 <div class="text-[12.5px] text-muted"><b class="text-ink" x-text="`${fmt.n(s.gp_used)}/${s.cap}`"></b> games · <b class="text-ink" x-text="s.rem_cap"></b> left<span class="inline-flex items-center rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" style="background: rgba(239,68,68,.15); color: #f87171" x-show="s.over_cap > 0" title="Used more games than the agreed cap. The score is ESPN's, unchanged." x-text="`Over the cap +${s.over_cap}`"></span></div>
-                <div><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold" x-show="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)" :style="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.style" :title="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.title" x-text="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.txt"></span><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-semibold ml-1" x-show="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)" :style="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.style" :title="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.title" x-text="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.txt"></span></div>
+                <div><span class="cursor-pointer inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold" role="link" @click.stop.prevent="go('#/league/luck')" x-show="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)" :style="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.style" :title="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.title" x-text="luckChip(s.expected_so_far?.luck_w, s.expected_so_far?.pct?.luck, true)?.txt"></span><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-semibold ml-1" x-show="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)" :style="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.style" :title="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.title" x-text="luckTag(s.expected_so_far?.luck_w, s.expected_so_far?.luck_lev)?.txt"></span></div>
               </div>
             </template>
             <div class="order-2 flex flex-col items-center pt-16 text-muted font-bold text-[13px]">vs</div>
@@ -1443,7 +1447,7 @@
                 <div class="stat" x-show="pregameP(season, s.mp, s.team_id) != null">pregame <b x-text="fmt.pct(pregameP(season, s.mp, s.team_id), 0)"></b></div>
                 <div class="stat" x-show="s.e4 != null">at season level <b x-text="fmt.n(s.e4)"></b></div>
                 <div class="stat"><b x-text="`${fmt.n(s.gp)}/${s.cap}`"></b> games · coaching <b x-text="fmt.pct(s.efficiency, 0)"></b><span class="inline-flex items-center rounded-md px-1.5 py-[1px] text-[12px] font-bold ml-1.5" style="background: rgba(239,68,68,.15); color: #f87171" x-show="(s.gp - s.cap) > 0" title="Used more games than the agreed cap. The score is ESPN's, unchanged." x-text="`Over the cap +${(s.gp - s.cap)}`"></span></div>
-                <div><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold" x-show="luckChip(s.luck_w, s.pct?.luck)" :style="luckChip(s.luck_w, s.pct?.luck)?.style" :title="luckChip(s.luck_w, s.pct?.luck)?.title" x-text="luckChip(s.luck_w, s.pct?.luck)?.txt"></span><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-semibold ml-1" x-show="luckTag(s.luck_w, s.luck_lev)" :style="luckTag(s.luck_w, s.luck_lev)?.style" :title="luckTag(s.luck_w, s.luck_lev)?.title" x-text="luckTag(s.luck_w, s.luck_lev)?.txt"></span></div>
+                <div><span class="cursor-pointer inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-bold" role="link" @click.stop.prevent="go('#/league/luck')" x-show="luckChip(s.luck_w, s.pct?.luck)" :style="luckChip(s.luck_w, s.pct?.luck)?.style" :title="luckChip(s.luck_w, s.pct?.luck)?.title" x-text="luckChip(s.luck_w, s.pct?.luck)?.txt"></span><span class="inline-flex items-center gap-1 rounded-md px-1.5 py-[1px] text-[12px] font-semibold ml-1" x-show="luckTag(s.luck_w, s.luck_lev)" :style="luckTag(s.luck_w, s.luck_lev)?.style" :title="luckTag(s.luck_w, s.luck_lev)?.title" x-text="luckTag(s.luck_w, s.luck_lev)?.txt"></span></div>
               </div>
             </template>
           </div>
@@ -2336,6 +2340,7 @@
               <span class="tag" x-show="!T.champion && T.rank_final" x-text="`Finished ${fmt.ord(T.rank_final)}`"></span>
               <span class="tag" x-show="T.seed" x-text="`Seed ${T.seed}`"></span>
               <span class="tag" x-text="`${fmt.n(T.pf)} PF`"></span>
+              <template x-if="luckChipFor(exTeamRow)"><a class="tag !font-bold" href="#/league/luck" :style="luckChipFor(exTeamRow).style" :title="luckChipFor(exTeamRow).title" x-text="luckChipFor(exTeamRow).txt"></a></template>
             </div>
           </div>
         </div>
@@ -4779,12 +4784,66 @@
     </template>
 
     <!-- ============ WHEN LUCK MATTERS (league study) ============ -->
-    <template x-if="page === 'luckstudy'">
+    <!-- ============ LEAGUE > LUCK: one luck story (this season), how much it matters, every team ranked ============ -->
+    <template x-if="page === 'luck'">
     <section class="space-y-4">
       <div>
+        <div class="label" x-text="fmt.seasonLabel(season) + (luckSeasonDone ? '' : ' so far') + ' · regular season'"></div>
+        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Luck
+          <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How luck is measured">i</button><span class="pop" x-show="o" x-text="glossary.luckhub"></span></span></h1>
+        <div class="text-[14px] text-ink2 mt-1" x-show="luckHeadline" x-text="luckHeadline"></div>
+        <div class="flex gap-1.5 flex-wrap mt-3">
+          <a class="week-chip" href="#luck-season" @click.prevent="document.getElementById('luck-season')?.scrollIntoView({ behavior: 'smooth' })">This season</a>
+          <a class="week-chip" href="#luck-study" @click.prevent="document.getElementById('luck-study')?.scrollIntoView({ behavior: 'smooth' })">How much luck matters</a>
+          <a class="week-chip" href="#luck-ranks" @click.prevent="document.getElementById('luck-ranks')?.scrollIntoView({ behavior: 'smooth' })">Every team &amp; week, ranked</a>
+        </div>
+      </div>
+      <div class="card text-sm text-muted" x-show="!exData">Loading…</div>
+      <div id="luck-season" class="scroll-mt-20" x-show="exData">
+        <div class="flex flex-wrap items-end justify-between gap-2 mb-2">
+          <div class="text-[12px] text-muted max-w-2xl">Luckiest first. <b class="text-ink2">Total luck</b> = player luck (injuries and rest, players beating or missing projections) + schedule luck (who you happened to face), in wins. The chip compares each team's luck per week with every team-season since 2021-22.</div>
+        </div>
+        <div class="grid gap-2.5 md:grid-cols-2">
+          <template x-for="r in luckRows" :key="r.team_id">
+            <a class="rc-tile min-w-0 !items-start" :class="isMine(r.team_id) && 'mine'" :href="`#/team/${encodeURIComponent(r.owner_id)}`" :style="`--tc: ${teamColor(r.team_id)}`">
+              <img class="rc-logo" :src="logoOf(r.team_id)" alt="" @error="$el.src = avatarOf(r.team_id)">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <div class="font-bold text-[14.5px] truncate" x-text="r.name"></div>
+                  <template x-if="r.verdict"><span class="chip !text-[11px]" :style="`background: ${r.verdict.bg}; color: ${r.verdict.color}`" :title="`Luckier than ${r.verdict.n}% of team-seasons since 2021-22 (luck in wins per week).`" x-text="`Luck · ${r.verdict.word} ${r.verdict.n}`"></span></template>
+                </div>
+                <div class="grid grid-cols-[64px_1fr_44px] items-center gap-x-2 gap-y-1 mt-2 text-[11.5px]">
+                  <span class="text-ink2">Players</span>
+                  <span class="lk-bar"><i :class="(r.players ?? 0) < 0 && 'neg'" :style="`width: ${r.plPct}%`"></i></span>
+                  <span class="tabular-nums text-right font-semibold" :style="luckTint(r.players)" x-text="luckWinsTxt(r.players)"></span>
+                  <span class="text-ink2">Schedule</span>
+                  <span class="lk-bar"><i :class="(r.schedule ?? 0) < 0 && 'neg'" :style="`width: ${r.mlPct}%`"></i></span>
+                  <span class="tabular-nums text-right font-semibold" :style="luckTint(r.schedule)" x-text="luckWinsTxt(r.schedule)"></span>
+                </div>
+                <div class="text-[11.5px] text-muted mt-1.5" x-text="`Players, per week: injuries & rest ${fmt.signed(r.who, 0)} pts · vs projection ${fmt.signed(r.perf, 0)} pts`"></div>
+                <div class="text-[11.5px] text-muted" x-text="luckFlipTxt(r)"></div>
+                <template x-if="r.health">
+                  <span class="chip !text-[10.5px] !py-0 mt-1.5 !inline-block" :style="r.health.style" :title="`${r.health.title} A fuller injury view (long injuries all the way through, even after a drop); shown beside luck, not added to it. Click for the Health page.`" @click.prevent.stop="go('#/league/health')" x-text="r.health.txt"></span>
+                </template>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-black text-[22px] tabular-nums leading-none" :style="luckTint(r.total)" x-text="fmt.signed(r.total, 1)"></div>
+                <div class="text-[10.5px] text-muted mt-0.5">wins from luck</div>
+                <div class="text-[10.5px] text-ink2 mt-0.5 tabular-nums" x-text="fmt.rec(r)"></div>
+              </div>
+            </a>
+          </template>
+        </div>
+      </div>
+    </section>
+    </template>
+
+    <template x-if="page === 'luck'">
+    <section id="luck-study" class="space-y-4 scroll-mt-20 pt-4 border-t" style="border-color: var(--grid)">
+      <div>
         <div class="label" x-text="lkData ? `${fmt.n(lkData.weeks)} regular-season team-weeks since 2021-22` : 'League history'"></div>
-        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">When luck matters
-          <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How this works">i</button><span class="pop" x-show="o" x-text="glossary.playerluck"></span></span></h1>
+        <h2 class="text-xl md:text-2xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">How much luck matters
+          <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How this works">i</button><span class="pop" x-show="o" x-text="glossary.playerluck"></span></span></h2>
         <div class="text-[13.5px] text-ink2 mt-1 max-w-3xl">Player luck (injuries/rest and players beating or missing projections) is ranked as a percentile, but what it does to your record depends on where everyone else finished. Here's how luck turns into wins in this league.</div>
       </div>
       <div class="card text-sm text-ink2" x-show="!lkData">Loading…</div>
@@ -5088,12 +5147,12 @@
     </section>
     </template>
 
-    <template x-if="page === 'ranks'">
-    <section class="space-y-4">
+    <template x-if="page === 'luck'">
+    <section id="luck-ranks" class="space-y-4 scroll-mt-20 pt-4 border-t" style="border-color: var(--grid)">
       <div>
         <div class="label">Every team since 2021-22</div>
-        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Luck &amp; skill ranks
-          <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How these ranks work">i</button><span class="pop" x-show="o" x-text="glossary.ranks"></span></span></h1>
+        <h2 class="text-xl md:text-2xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Every team &amp; week, ranked
+          <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How these ranks work">i</button><span class="pop" x-show="o" x-text="glossary.ranks"></span></span></h2>
       </div>
       <a href="#/stats?p=classic" class="card !py-3 flex items-center gap-3 hover:brightness-110" style="border-left: 4px solid var(--s7)">
         <span class="text-[13.5px] text-ink2 flex-1"><b class="text-ink">Season ranks now live in the Stats tab</b> with every other stat: sort, pick columns, compare teams, share a view. This page keeps the weekly and playoff ranks.</span>
@@ -5291,7 +5350,7 @@
                                 <span class="w-24 text-muted" x-text="rkRound(x, k, r.report.playoffs)"></span>
                                 <span class="font-extrabold w-5" :class="x.result === 'W' ? 'up' : 'down'" x-text="x.result"></span>
                                 <span class="flex-1 min-w-[150px]" x-text="`${fmt.n(x.pts)}–${fmt.n(x.opp_pts)} vs ${x.opp || ''} (${fmt.signed((x.pts || 0) - (x.opp_pts || 0), 0)})`"></span>
-                                <span class="rounded-md px-1.5 py-[1px] text-[12px] font-bold" x-show="luckChip(x.luck_w, x.luck)" :style="luckChip(x.luck_w, x.luck)?.style" :title="luckChip(x.luck_w, x.luck)?.title" x-text="luckChip(x.luck_w, x.luck)?.txt"></span><span class="rounded-md px-1.5 py-[1px] text-[12px] font-semibold" x-show="luckTag(x.luck_w, x.luck_lev)" :style="luckTag(x.luck_w, x.luck_lev)?.style" :title="luckTag(x.luck_w, x.luck_lev)?.title" x-text="luckTag(x.luck_w, x.luck_lev)?.txt"></span>
+                                <span class="cursor-pointer rounded-md px-1.5 py-[1px] text-[12px] font-bold" role="link" @click.stop.prevent="go('#/league/luck')" x-show="luckChip(x.luck_w, x.luck)" :style="luckChip(x.luck_w, x.luck)?.style" :title="luckChip(x.luck_w, x.luck)?.title" x-text="luckChip(x.luck_w, x.luck)?.txt"></span><span class="rounded-md px-1.5 py-[1px] text-[12px] font-semibold" x-show="luckTag(x.luck_w, x.luck_lev)" :style="luckTag(x.luck_w, x.luck_lev)?.style" :title="luckTag(x.luck_w, x.luck_lev)?.title" x-text="luckTag(x.luck_w, x.luck_lev)?.txt"></span>
                                 <span class="text-[12px] text-muted" x-text="`decisions ${fmt.signed(x.decisions, 0)}`"></span>
                               </div>
                             </template>
@@ -5787,7 +5846,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=5c52998f93"></script>
+<script src="js/core.js?v=9ea3476dc6"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=a7bb8de332"></script>
@@ -5803,10 +5862,11 @@
 <script src="js/luckstudy.js?v=73d77b532f"></script>
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=5a0461e18b"></script>
+<script src="js/luck.js?v=773bb71063"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
 <script src="js/share.js?v=0a94cc2f23"></script>
 <script src="js/power.js?v=764e9865d2"></script>
-<script src="js/app.js?v=df2d121729"></script>
+<script src="js/app.js?v=cf8a43b469"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>

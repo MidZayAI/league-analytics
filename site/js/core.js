@@ -8,6 +8,7 @@ const GLOSSARY = {
   agreedCap: 'When ESPN\'s cap can\'t be changed, the league can agree on a lower one for a week; the site then projects and grades with the agreed cap and tags any team that goes over it.',
   start: 'How often this game makes the lineup in the simulations, given the remaining cap and better options that day.',
   upset: 'Upset: the winner had under a 35% chance before the week started.',
+  luckhub: 'Total luck, in wins = player luck + schedule luck. Player luck: points gained or lost to injuries and rest and to players beating or missing their projections, turned into wins by how many more (or fewer) teams your score beat because of it. Schedule luck: your actual result minus the share of the league your score beat that week (losing with the 2nd-best score is bad schedule luck). The chip ranks a team\u2019s luck per week against every team-season since 2021-22 (50 = typical). Health luck is a separate, fuller look at injuries (long injuries counted all the way through, even after a drop) and isn\u2019t added in.',
   playerluck: 'Player luck: points gained or lost to injuries/rest and to players beating or missing their projections, as a percentile of every week since 2022 (50 = average; schedule not included). In wins, that luck is how many more or fewer teams your score beats: about what the table shows, more when scores are bunched near yours (then you’ll see a Timely luck tag).',
   healthOutlook: 'Each player on today’s rosters is simulated game by game for the rest of the regular season. New absences start at a rate set by how much he has missed this season and in past seasons; each one lasts a length drawn from real NBA absences since 2022. Players out right now finish their current absence first (the longer it has run, the longer it tends to last). The cost each week is the best lineups under the games cap with everyone healthy minus with who’s available. Calibrated so the league as a whole loses about as much as past seasons did after this point. Dropped players don’t count here; pickups and trades will change it.',
   health: 'Health luck: what missed games cost each team, compared with what a roster like theirs normally loses. Injury cost = the week-start roster’s best lineups under the games cap with everyone healthy, minus with who actually played. Long = absences inside a run of 3+ straight missed games; short = rest days and knocks. Unlike Who played (which only counts surprises each week), a long injury counts the whole way through, and a player who got hurt keeps counting for the team that had him until he plays again, even if they dropped or traded him. Not counted: players picked up while already hurt, and players out from day 1 (known at the draft). Normal = each player’s sit rate over the two previous seasons. The chip is a percentile vs every team-season since 2022-23 over the same number of weeks (50 = typical). Wins = how many results your injury luck (minus your opponent’s that week) likely flipped.',
@@ -92,7 +93,7 @@ const SUBNAV = {
     { id: 'standings', label: 'Standings', href: '#/league/standings', pages: ['standings'] },
     { id: 'race', label: 'Playoff race', href: '#/league/race', pages: ['race'] },
     { id: 'power', label: 'Power rankings', href: '#/league/power', pages: ['power'] },
-    { id: 'luck', label: 'Luck', href: '#/league/luck', pages: ['ranks', 'luckstudy'] },
+    { id: 'luck', label: 'Luck', href: '#/league/luck', pages: ['luck'] },
     { id: 'health', label: 'Health', href: '#/league/health', pages: ['health'] },
     { id: 'stats', label: 'Stats', href: '#/stats', pages: ['stats', 'deep'] },
   ],
@@ -113,7 +114,6 @@ const SUBNAV = {
 };
 // second row of pills inside a view, until those pages are merged (later stages)
 const SUBSUB = {
-  luck: [{ id: 'ranks', label: 'Luck & skill ranks', href: '#/league/luck' }, { id: 'luckstudy', label: 'When luck matters', href: '#/league/luck/study' }],
   stats: [{ id: 'stats', label: 'Stats table', href: '#/stats' }, { id: 'luck', label: 'Luck & expected', href: '#/league/deep' },
           { id: 'coach', label: 'Coaching & games cap', href: '#/league/deep/coach' }, { id: 'variance', label: 'Variance & depth', href: '#/league/deep/variance' }],
 };
@@ -124,8 +124,7 @@ const PAGE_LEDE = {
   standings: 'Who is on top: records, points, and the same table through luck, expected wins, coaching and the games cap.',
   race: 'Who makes the playoffs: each team’s odds, what they need, and the projected bracket.',
   power: 'Who is actually best right now, not just whose record is best.',
-  ranks: 'Who has been lucky and who has been good, week by week and over whole seasons.',
-  luckstudy: 'How much luck decides weeks and seasons in this league, and when it matters most.',
+  luck: 'Who has been lucky and who hasn’t, in wins: injuries and hot or cold players, plus the schedule. Then how much luck matters here, and every team and week ranked.',
   health: 'What injuries cost each team, compared with what a roster like theirs normally loses.',
   stats: 'Every team-season in one sortable table: pick columns, filter, and compare any two.',
   deep: 'The numbers behind the standings: expected wins, coaching, games cap use, and how steady each team is.',
@@ -141,17 +140,16 @@ const PAGE_LEDE = {
 // Ctrl+K finder: stats and terms -> where they live (definitions come from GLOSSARY where there is one)
 const FIND_TERMS = [
   ['Win chance', '#/live', 'winprob'], ['Projected score', '#/live', 'proj'], ['Games cap', '#/live', 'cap'],
-  ['Player luck', '#/league/luck', 'playerluck'], ['Matchup luck', '#/league/luck', 'matchupluck'], ['Bad beat', '#/history/swings', 'badbeat'],
+  ['Player luck', '#/league/luck', 'playerluck'], ['Schedule luck', '#/league/luck', null, 'Wins gained or lost from who you happened to face, vs the wins your scores deserved.'], ['Total luck (wins)', '#/league/luck', 'luckhub'], ['Matchup luck', '#/league/luck', 'matchupluck'], ['Bad beat', '#/history/swings', 'badbeat'],
   ['Health luck', '#/league/health', 'health'], ['Injury outlook', '#/league/health', 'healthOutlook'], ['Injury cost', '#/league/health', 'health'],
   ['Week breakdown (expected → scored)', '#/live', 'sofar'], ['Playoff odds', '#/league/race', 'odds'], ['Title odds', '#/league/race', 'odds'],
   ['Seed chances', '#/league/race', 'seedgrid'], ['Rooting guide', '#/teams', 'rooting'], ['Power rankings', '#/league/power', 'power'],
   ['Elo rating', '#/league/power', 'elo'], ['Expected wins', '#/league/deep', null, 'Wins a team’s scores would earn against an average schedule.'],
-  ['Schedule luck', '#/league/deep', null, 'Wins gained or lost from who you happened to face, vs the wins your scores deserved.'],
-  ['All-play record', '#/league/deep', null, 'Your record if you played every team every week.'],
+    ['All-play record', '#/league/deep', null, 'Your record if you played every team every week.'],
   ['Coaching rating', '#/league/deep/coach', 'process'], ['Process', '#/league/deep/coach', 'process'], ['Games cap use', '#/league/deep/coach', 'cap'],
   ['Variance', '#/league/deep/variance', 'variance'], ['Depth', '#/league/deep/variance', 'depth'], ['Report card', '#/teams', 'report'],
   ['Manager tendencies', '#/teams', 'tend'], ['Trade personality', '#/teams', 'offerOwners'], ['Comps (plays most like)', '#/teams/comps', 'comps'],
-  ['Luck & skill ranks', '#/league/luck', 'ranks'], ['When luck matters', '#/league/luck/study'], ['Stats table', '#/stats', 'explorer'],
+  ['Luck & skill ranks', '#/league/luck/ranks', 'ranks'], ['When luck matters', '#/league/luck/study', 'playerluck'], ['Stats table', '#/stats', 'explorer'],
   ['Waiver wire', '#/moves/waivers', 'waivers'], ['Injury report', '#/moves/injuries', 'injuries'], ['Stream or keep', '#/moves/streaming', 'stream'],
   ['Trade analyzer', '#/moves/trades', 'trades'], ['Trade grades', '#/moves/trades', 'tradeGrades'], ['Draft grades', '#/moves/draft', 'draft'],
   ['Player projections', '#/moves/waivers', 'playerproj'], ['Swings & comebacks', '#/history/swings', 'swings'],
@@ -159,7 +157,7 @@ const FIND_TERMS = [
   ['Champions', '#/history', null, 'Every season’s champion and final standings.'],
 ];
 // pages that moved in the 2026-12 reorganization: old link -> new home
-const MOVED = { 'history/ranks': 'league/luck', 'history/luck': 'league/luck/study', 'history/comps': 'teams/comps',
+const MOVED = { 'history/ranks': 'league/luck/ranks', 'history/luck': 'league/luck/study', 'history/comps': 'teams/comps',
                 'history/streaming': 'moves/streaming', 'league/stats': 'stats' };
 const LEAGUE_VIEWS = [
   { id: 'standings', label: 'Standings' }, { id: 'luck', label: 'Luck' }, { id: 'expected', label: 'Expected' },
@@ -284,8 +282,11 @@ window.Core = {
         Object.assign(this, { section: 'league', page: 'health' });
         this.loadHealth();
       } else if (a === 'luck') {
-        Object.assign(this, { section: 'league', page: b === 'study' ? 'luckstudy' : 'ranks' });
-        if (b === 'study') this.loadLuckStudy(); else { this.loadRanks(); this.loadAll(); }
+        Object.assign(this, { section: 'league', page: 'luck' });
+        this.loadExplorer(); this.loadRanks(); this.loadAll(); this.loadLuckStudy(); this.loadHealth();
+        if (b === 'study' || b === 'ranks') {  // old links to the study / the ranks land on their section
+          setTimeout(() => document.getElementById(b === 'study' ? 'luck-study' : 'luck-ranks')?.scrollIntoView(), 400);
+        }
       } else if (a === 'power') {
         Object.assign(this, { section: 'league', page: 'power' });
         this.loadPower();

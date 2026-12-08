@@ -7,6 +7,6 @@ function mixin(...parts) {
 }
 
 document.addEventListener('alpine:init', () => {
-  Alpine.data('app', () => mixin(window.Core, window.Legacy, window.Matchups, window.Teams, window.League, window.History, window.Odds, window.Injuries, window.Waivers, window.Trades, window.Draft, window.Swings, window.Power, window.Ranks, window.Explorer, window.Stream, window.LuckStudy, window.Race, window.Health, window.Share));
+  Alpine.data('app', () => mixin(window.Core, window.Legacy, window.Matchups, window.Teams, window.League, window.History, window.Odds, window.Injuries, window.Waivers, window.Trades, window.Draft, window.Swings, window.Power, window.Ranks, window.Explorer, window.Stream, window.LuckStudy, window.Race, window.Health, window.Luck, window.Share));
 });
 
