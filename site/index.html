@@ -3391,6 +3391,11 @@
         <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight flex items-center gap-2">Health
           <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How health luck works">i</button><span class="pop" x-show="o" x-text="glossary.health"></span></span></h1>
         <div class="text-[12.5px] text-muted mt-0.5" x-show="hOk" x-text="`${hWeeksTxt} · points lost to missed games vs a fully healthy roster`"></div>
+        <div class="flex gap-1.5 overflow-x-auto mt-3 pb-1" x-show="hSeasons.length > 1">
+          <template x-for="s in hSeasons" :key="s">
+            <button class="week-chip shrink-0" :class="s === hSeason && 'active'" @click="hPick(s)" x-text="fmt.seasonLabel(s)"></button>
+          </template>
+        </div>
       </div>
       <div class="card text-sm text-ink2" x-show="health && !hOk">Health numbers appear after the first finished week.</div>
       <div class="card text-sm text-muted" x-show="!health">Loading…</div>
@@ -3421,6 +3426,9 @@
                     <template x-if="healthChip(r)"><span class="chip !text-[11px] !inline-block max-w-full overflow-hidden text-ellipsis" :style="healthChip(r).style" :title="healthChip(r).title" x-text="healthChip(r).txt"></span></template>
                     <template x-if="hWinsTag(r)"><span class="chip !text-[11px]" :style="hWinsTag(r).style" :title="hWinsTag(r).title" x-text="hWinsTag(r).txt"></span></template>
                   </div>
+                  <div class="flex items-center gap-1.5 flex-wrap mt-1" x-show="hSwings(r).length">
+                    <template x-for="c in hSwings(r)" :key="c.txt"><span class="chip !text-[11px] !py-0" :style="c.style" :title="c.title" x-text="c.txt"></span></template>
+                  </div>
                   <div class="hl-bar mt-1.5" :title="`Long ${fmt.n(r.long_w, 0)} (after a drop ${fmt.n(r.ghost_w, 0)}) + short ${fmt.n(r.short_w, 0)} pts a week; normal for this roster ${fmt.n(r.normal_w, 0)}`">
                     <i :style="`background: var(--tc-long); width: ${r.longPct}%`"></i><i class="hl-ghost" :style="`width: ${r.ghostPct}%`"></i><i :style="`background: var(--tc-short); width: ${r.shortPct}%`"></i>
                     <b class="hl-norm-mark" :style="`left: ${r.normalPct}%`"></b>
@@ -3439,7 +3447,7 @@
 
         <div>
           <h2 class="text-lg font-extrabold tracking-tight">Costliest injuries</h2>
-          <div class="text-[12px] text-muted mb-2">Long absences this season, in points they cost their team's lineups (under the games cap). Counted for the team that had him when he got hurt, until he plays again.</div>
+          <div class="text-[12px] text-muted mb-2">Long absences, in points they cost their team's lineups (under the games cap). Counted for the team that had him when he got hurt, until he plays again.</div>
           <div class="card !p-0 overflow-hidden">
             <template x-for="(x, i) in hInjuries" :key="x.id + '-' + x.first_mp">
               <div class="flex items-center gap-3 px-4 py-2.5 border-b border-[var(--border)] last:border-0">
@@ -3457,6 +3465,63 @@
                 <div class="text-right shrink-0 w-14"><div class="font-bold tabular-nums" x-text="fmt.n(x.pts, 0)"></div><div class="text-[10px] text-muted">pts</div></div>
               </div>
             </template>
+          </div>
+        </div>
+
+        <template x-if="hComplete && hBig.length">
+        <div>
+          <h2 class="text-lg font-extrabold tracking-tight">Biggest injury weeks</h2>
+          <div class="text-[12px] text-muted mb-2">Losses where the team was hit harder by injuries than its opponent, and what that one result was worth with everything else as it really happened (playoff games use each team's real scores that week).</div>
+          <div class="grid gap-2.5 md:grid-cols-2">
+            <template x-for="b in hBig" :key="b.mp + '-' + b.team_id">
+              <a class="card rc-card hl-tile min-w-0" :href="b.href || '#/league/health'">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="rc-kicker" x-text="b.head"></div>
+                  <span class="chip !text-[11px] !py-0" style="border: 1px solid var(--grid); color: var(--bad); white-space: nowrap" :title="`Chance the result flips with normal injury luck on both sides (${b.net} pts more injury cost than the opponent that week, vs each roster's normal)`" x-text="`${Math.round(b.p_flip * 100)}% it flips`"></span>
+                </div>
+                <div class="flex items-center gap-2 mt-0.5">
+                  <img class="rc-logo !w-8 !h-8 !rounded-lg" :src="hLogo(b.team_id)" alt="">
+                  <div class="min-w-0 flex-1 text-[13.5px] leading-snug"><span class="font-bold" x-text="hName(b.team_id)"></span> <span class="text-muted">lost</span> <span class="tabular-nums" x-text="`${fmt.n(b.pts, 0)}–${fmt.n(b.opp_pts, 0)}`"></span> <span class="text-muted">to</span> <span class="font-semibold" x-text="hName(b.opp_id)"></span></div>
+                  <img class="rc-logo !w-8 !h-8 !rounded-lg opacity-80" :src="hLogo(b.opp_id)" alt="">
+                </div>
+                <div class="text-[13px] font-semibold" style="color: var(--good)" x-text="b.would"></div>
+                <div class="text-[12px] text-ink2 leading-relaxed"><span class="text-muted">Out:</span> <span x-text="b.whoTxt(b.own)"></span></div>
+                <div class="text-[12px] text-ink2 leading-relaxed"><span class="text-muted">Opponent out:</span> <span x-text="b.whoTxt(b.opp)"></span></div>
+              </a>
+            </template>
+          </div>
+        </div>
+        </template>
+
+        <div x-show="hFranchise.length">
+          <h2 class="text-lg font-extrabold tracking-tight">All-time</h2>
+          <div class="text-[12px] text-muted mb-2">Every finished season since 2022-23, by franchise (current name). Health luck = points a week vs what their rosters normally lose; the rest is what injury luck (theirs and their opponents') added or cost in results.</div>
+          <div class="card !p-0 overflow-x-auto">
+            <table class="w-full text-[13px] tabular-nums">
+              <thead><tr class="text-[11px] text-muted text-left">
+                <th class="px-3 py-2 font-semibold">Franchise</th><th class="px-2 py-2 font-semibold text-right">Seasons</th>
+                <th class="px-2 py-2 font-semibold text-right" title="Points a week healthier (+) or less healthy (−) than their rosters normally are">Health luck</th>
+                <th class="px-2 py-2 font-semibold text-right" title="Head-to-head wins injury luck added (+) or cost (−)">Wins</th>
+                <th class="px-2 py-2 font-semibold text-right" title="Playoff spots added or cost, in percentage points summed over seasons">Playoffs</th>
+                <th class="px-2 py-2 font-semibold text-right">Byes</th>
+                <th class="px-2 py-2 font-semibold text-right" title="Titles added or cost, in percentage points of a title summed over seasons">Titles</th>
+                <th class="px-3 py-2 font-semibold text-right">Won</th>
+              </tr></thead>
+              <tbody>
+                <template x-for="f in hFranchise" :key="f.owner_id">
+                  <tr class="border-t border-[var(--border)]">
+                    <td class="px-3 py-2"><div class="flex items-center gap-2 min-w-[150px]"><img class="rc-logo !w-6 !h-6 !rounded-md" :src="logoOf(f.team_id, f.name_season)" alt=""><span class="font-semibold truncate" x-text="tname(f.team_id, f.name_season)"></span></div></td>
+                    <td class="px-2 py-2 text-right text-ink2" x-text="f.seasons"></td>
+                    <td class="px-2 py-2 text-right" :style="hTone(f.luck_w_pts, 5)" x-text="fmt.signed(f.luck_w_pts, 0)"></td>
+                    <td class="px-2 py-2 text-right" :style="hTone(f.luck_w, 0.25)" x-text="fmt.signed(f.luck_w, 1)"></td>
+                    <td class="px-2 py-2 text-right" :style="hTone(f.playoff)" x-text="hPctTxt(f.playoff)"></td>
+                    <td class="px-2 py-2 text-right" :style="hTone(f.bye)" x-text="hPctTxt(f.bye)"></td>
+                    <td class="px-2 py-2 text-right font-bold" :style="hTone(f.title)" :title="`${hPctTxt(f.title_po)} of it in the playoff weeks`" x-text="hPctTxt(f.title)"></td>
+                    <td class="px-3 py-2 text-right text-ink2" x-text="f.titles_won || ''"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
           </div>
         </div>
 
@@ -5595,7 +5660,7 @@
 <script src="js/luckstudy.js?v=73d77b532f"></script>
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=5a0461e18b"></script>
-<script src="js/health.js?v=65d41e7fb8"></script>
+<script src="js/health.js?v=a6652e8bac"></script>
 <script src="js/share.js?v=0a94cc2f23"></script>
 <script src="js/power.js?v=764e9865d2"></script>
 <script src="js/app.js?v=df2d121729"></script>

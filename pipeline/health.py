@@ -268,18 +268,21 @@ def add_net(W):
 
 # ---------------------------------------------------------------- standings / bracket replays
 
-def standings(res, teams):
+def standings(res, teams, flip=None):
     """res: (a, b, pa, pb). Wins; a 2-team tie -> head-to-head, then points for; a 3+-team tie -> points
-    for unless every pair met equally often (then head-to-head). Matches every real season's seeds."""
+    for unless every pair met equally often (then head-to-head). Matches every real season's seeds.
+    flip = index into res whose result is reversed (points for unchanged)."""
     W = {t: 0 for t in teams}
     PF = {t: 0.0 for t in teams}
     H = {}
-    for a, b, pa, pb in res:
+    for i, (a, b, pa, pb) in enumerate(res):
         PF[a] += pa
         PF[b] += pb
         if pa == pb:
             continue
         w, l = (a, b) if pa > pb else (b, a)
+        if i == flip:
+            w, l = l, w
         W[w] += 1
         H[(w, l)] = H.get((w, l), 0) + 1
     order = []
@@ -429,6 +432,91 @@ def summarize(season, res, teams_df, pool):
             "replay_ok": res["replay_ok"], "teams": sorted(team_rows, key=lambda r: -r["luck_w_pts"]), "injuries": inj}
 
 
+def big_weeks(season, t, res, top=8):
+    """Single-game what-ifs: weeks a team lost with worse injury luck than its opponent, and what that
+    one result was worth (everything else as it really happened). Shown from the hurt side."""
+    W = res["W"]
+    reg, rounds, n_po = league_format(season, t)
+    m = t["matchups"]
+    teams = sorted(int(x) for x in t["teams"].team_id)
+    mid = {(int(x.mp), int(x.team_id)): int(x.matchup_id) for x in m.itertuples() if pd.notna(x.matchup_id)}
+    allpts = {(int(x.mp), int(x.team_id)): float(x.pts) for x in m.itertuples() if pd.notna(x.pts) and x.pts > 0}
+    tmean = {tm: np.mean([v for (mp, t_), v in allpts.items() if t_ == tm and mp in reg]) for tm in teams}
+    sc = lambda tm, mp: allpts.get((mp, tm), tmean[tm])
+    regrows = [w for w in W if not w["playoff"] and w["opp_id"] is not None and w["team_id"] < w["opp_id"]]
+    rr = [(w["team_id"], w["opp_id"], w["pts"], w["opp_pts"]) for w in regrows]
+    seeds0 = standings(rr, teams)
+    champ0, games0 = bracket(seeds0, sc, rounds, n_po)
+    real = {frozenset((g[1], g[2])): g[0] for g in games0}
+
+    def outcome(tm, seeds, champ):
+        i = seeds.index(tm)
+        return np.array([i < n_po, i < 2 and n_po >= 6, champ == tm], float)
+    L = pd.DataFrame(res["L"])
+    who = lambda mp, tid: [{"name": res["names"].get(int(r.pid)), "games": int(r.games), "pts": round(float(r.pts)),
+                            "dropped": r.kind == "ghost"}
+                           for r in L[(L.mp == mp) & (L.team_id == tid)].sort_values("pts", ascending=False).head(3).itertuples()]
+    out = []
+    for w in W:
+        if w.get("dwin") is None or w["dwin"] < 0.15 or w["pts"] >= w["opp_pts"]:
+            continue
+        a, b = w["team_id"], w["opp_id"]
+        if w["playoff"]:
+            if real.get(frozenset((a, b))) != w["mp"]:
+                continue
+            s1 = seeds0
+            c1, _ = bracket(s1, sc, rounds, n_po, {(w["mp"], frozenset((a, b))): a})
+        else:
+            i = next(k for k, x in enumerate(regrows) if x["mp"] == w["mp"] and {x["team_id"], x["opp_id"]} == {a, b})
+            s1 = standings(rr, teams, flip=i)
+            c1, _ = bracket(s1, sc, rounds, n_po)
+        st = outcome(a, s1, c1) - outcome(a, seeds0, champ0)
+        if not st.any():
+            continue
+        p = float(w["dwin"])
+        rnd = rounds.index(w["mp"]) if w["mp"] in rounds else None
+        stage = None if rnd is None else ("Final" if rnd == len(rounds) - 1 else "Semifinal" if rnd == len(rounds) - 2 else "Quarterfinal")
+        out.append({"mp": w["mp"], "stage": stage, "team_id": a, "opp_id": b, "pts": round(w["pts"]), "opp_pts": round(w["opp_pts"]),
+                    "net": round(-w["net"]), "p_flip": round(p, 2), "matchup_id": mid.get((w["mp"], a)),
+                    "playoff": round(float(st[0]), 0), "bye": round(float(st[1]), 0), "title": round(float(st[2]), 0),
+                    "score": p * (st[2] + 0.5 * st[1] + 0.3 * st[0]), "own": who(w["mp"], a), "opp": who(w["mp"], b)})
+    out.sort(key=lambda x: -x["score"])
+    for x in out:
+        x.pop("score")
+    return out[:top]
+
+
+def franchises(tables, out):
+    """All-time per franchise (owner), finished seasons only."""
+    rows = {}
+    for s, d in out["seasons"].items():
+        if not d["complete"]:
+            continue
+        tm = tables[int(s)]["teams"].set_index("team_id")
+        for r in d["teams"]:
+            oid = str(tm.owner_id.get(r["team_id"]))
+            f = rows.setdefault(oid, {"owner_id": oid, "seasons": 0, "weeks": 0, "luck_pts": 0.0, "luck_w": 0.0,
+                                      "playoff": 0.0, "bye": 0.0, "title": 0.0, "title_po": 0.0, "titles_won": 0})
+            f["seasons"] += 1
+            f["weeks"] += r["weeks"]
+            f["luck_pts"] += r["luck_w_pts"] * r["weeks"]
+            for k in ("luck_w", "playoff", "bye", "title", "title_po"):
+                f[k] += r.get(k) or 0.0
+            f["titles_won"] += int(bool(r.get("won")))
+            f["last_season"], f["team_id"] = int(s), r["team_id"]
+    for s in sorted(tables):   # name and logo from the latest season the owner played (current included)
+        for tid, oid in zip(tables[s]["teams"].team_id, tables[s]["teams"].owner_id):
+            if str(oid) in rows:
+                rows[str(oid)]["name_season"], rows[str(oid)]["team_id"] = int(s), int(tid)
+    res = []
+    for f in rows.values():
+        f["luck_w_pts"] = round(f.pop("luck_pts") / max(f["weeks"], 1), 1)
+        for k in ("luck_w", "playoff", "bye", "title", "title_po"):
+            f[k] = round(f[k], 3)
+        res.append(f)
+    return sorted(res, key=lambda f: -f["title"])
+
+
 def pctile(v, pool):
     if not pool:
         return None
@@ -465,6 +553,12 @@ def build(tables=None, model=None, current=None):
     out = {"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "current": current, "seasons": {}}
     for s, res in results.items():
         out["seasons"][str(s)] = summarize(s, res, tables[s]["teams"], pool)
+        if not res["current"]:
+            try:
+                out["seasons"][str(s)]["big_weeks"] = big_weeks(s, tables[s], res)
+            except Exception as e:  # noqa: BLE001
+                print(f"health {s}: big weeks skipped ({e})")
+    out["franchise"] = franchises(tables, out)
     OUT.write_text(json.dumps(out, separators=(",", ":"), default=lambda x: x.item() if hasattr(x, "item") else str(x)),
                    encoding="utf-8")
     print(f"wrote {OUT.name}")

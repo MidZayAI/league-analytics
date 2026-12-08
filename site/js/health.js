@@ -1,11 +1,20 @@
 /* League › Health: what injuries cost each team and how much of it was luck (health.json, built by
    pipeline/health.py). Separate from "Who played": counts long injuries all the way through, even after a drop. */
 window.Health = {
-  health: null,
+  health: null, hSel: null,
   async loadHealth() {
     if (!this.health) this.health = await fetch('data/health.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
+    // team names/logos live in the season files: the all-time table needs each franchise's latest season
+    const need = [...new Set((this.health?.franchise || []).map((f) => f.name_season))];
+    await Promise.all(need.map((s) => this.loadSeason(s).catch(() => null)));
   },
-  get hSeason() { return this.health?.current; },
+  async hPick(s) {
+    await this.loadSeason(s).catch(() => null);
+    this.hSel = s;
+  },
+  get hSeason() { return this.hSel || this.health?.current; },
+  get hSeasons() { return Object.keys(this.health?.seasons || {}).map(Number).sort((a, b) => b - a); },
+  get hComplete() { return !!this.hData?.complete; },
   get hData() { return this.health?.seasons?.[this.hSeason] || null; },
   get hOk() { return !!this.hData?.teams?.length; },
   get hWeeksTxt() {
@@ -15,7 +24,7 @@ window.Health = {
   },
   // tiles, luckiest first; bar widths share one scale (the biggest healthy-minus-actual cost)
   get hTeams() {
-    return memo('hTeams', [this.health], () => {
+    return memo('hTeams', [this.health, this.hSeason], () => {
       const T = this.hData?.teams || [];
       const max = Math.max(1, ...T.map((r) => Math.max(r.cost_w, r.normal_w)));
       return [...T].sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0) || b.luck_w_pts - a.luck_w_pts).map((r, i) => ({
@@ -49,6 +58,39 @@ window.Health = {
     const t = r.top?.[0];
     return t ? `Biggest: ${t.name} · ${t.games} g · ${fmt.n(t.pts, 0)} pts` : 'No costly absences';
   },
+  // finished seasons: what injury luck (yours and your opponents') was worth in playoff spots, byes and titles
+  hSwings(r) {
+    if (!this.hComplete) return [];
+    const out = [];
+    if (r.won) out.push({ txt: 'Champion', style: 'background: color-mix(in srgb, var(--s4, #c98500) 22%, var(--wash)); color: var(--ink); white-space: nowrap', title: 'Won the title this season.' });
+    const add = (v, what, extra = '') => {
+      if (v == null || Math.abs(v) < 0.02) return;
+      const n = Math.round(v * 100);
+      out.push({ txt: `${what} ${n > 0 ? '+' : '−'}${Math.abs(n)}%`,
+        style: `border: 1px solid var(--grid); color: var(${v > 0 ? '--good' : '--bad'}); white-space: nowrap`,
+        title: `Injury luck ${v > 0 ? 'added' : 'cost'} ${Math.abs(n)} percentage points of ${what.toLowerCase()} chances: the league replayed through the real standings and bracket with everyone's injuries at their normal level (yours and your opponents'), vs what actually happened.${extra}` });
+    };
+    add(r.title, 'Title', r.title_po != null && Math.abs(r.title) >= 0.02 ? ` ${Math.round(Math.abs(r.title_po) * 100)} points of it came from injuries in the playoff weeks.` : '');
+    add(r.bye, 'Bye');
+    add(r.playoff, 'Playoffs');
+    return out;
+  },
+  get hBig() {
+    return memo('hBig', [this.health, this.hSeason], () => (this.hData?.big_weeks || []).map((b) => {
+      const would = [];
+      const say = (v, yes, no) => { if (v > 0) would.push(yes); else if (v < 0) would.push(no); };
+      say(b.playoff, 'a playoff spot', 'missing the playoffs');
+      say(b.bye, 'a bye', 'no bye');
+      say(b.title, 'the title', 'losing the title');
+      return { ...b, head: `Week ${b.mp}${b.stage ? ' · ' + b.stage : ''}`,
+        would: would.length ? `A win here would have meant ${would.length > 1 ? would.slice(0, -1).join(', ') + ' and ' + would.at(-1) : would[0]}` : '',
+        href: b.matchup_id != null ? `#/matchup/${this.hSeason}/${b.mp}/${b.matchup_id}` : null,
+        whoTxt: (list) => list.map((x) => `${x.name}${x.dropped ? ' (after drop)' : ''} ${x.games}g`).join(', ') || 'nobody notable' };
+    }));
+  },
+  get hFranchise() { return this.health?.franchise || []; },
+  hPctTxt(v) { if (v == null) return '–'; const n = Math.round(v * 100); return n === 0 ? '0' : `${n > 0 ? '+' : '−'}${Math.abs(n)}%`; },
+  hTone(v, cut = 0.02) { return v == null || Math.abs(v) < cut ? 'color: var(--ink2)' : `color: var(${v > 0 ? '--good' : '--bad'})`; },
   get hInjuries() { return this.hData?.injuries || []; },
   hInjMax() { return Math.max(1, ...this.hInjuries.map((x) => x.pts)); },
 };
