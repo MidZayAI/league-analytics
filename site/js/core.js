@@ -100,7 +100,6 @@ const SUBNAV = {
   ],
   moves: [
     { id: 'waivers', label: 'Waiver wire', href: '#/moves/waivers', pages: ['waivers'] },
-    { id: 'streaming', label: 'Stream or keep', href: '#/moves/streaming', pages: ['streaming'] },
     { id: 'trades', label: 'Trade analyzer', href: '#/moves/trades', pages: ['trades'] },
     { id: 'draft', label: 'Draft grades', href: '#/moves/draft', pages: ['draft'] },
   ],
@@ -126,11 +125,11 @@ const PAGE_LEDE = {
   coaching: 'Who gets the most out of their roster: lineup calls, points left on the bench, games cap use, and how steady or streaky each team is.',
   team: 'One team in three tabs: this season (Overview), how they manage (Manager), and their record over time (History).',
   comps: 'Which past team-seasons each team plays most like.',
-  waivers: 'Who to pick up: the best free agents for the rest of this week and beyond, plus the injury report.',
+  waivers: 'Who to pick up: the best free agents for the rest of this week and beyond, the injury report, and whether to drop someone to stream (bottom of the page).',
   streaming: 'Is it worth dropping a player for someone with more games this week? What this league’s history says.',
   trades: 'Judge any trade: what each side gets now and for the rest of the season.',
   draft: 'How each draft and each pickup turned out.',
-  franchises: 'All-time records, head-to-head results and the record book.',
+  franchises: 'Every champion, all-time ratings and records, head-to-head results and the record book. Jump to a part below.',
   swings: 'The biggest comebacks and collapses: weeks where the win chance swung the most.',
 };
 // Ctrl+K finder: stats and terms -> where they live (definitions come from GLOSSARY where there is one)
@@ -298,9 +297,11 @@ window.Core = {
         if (coaching) this.loadAll(); else this.loadOddsBacktest();
       }
     } else if (sec === 'moves') {
-      const view = ['trades', 'draft', 'streaming'].includes(a) ? a : 'waivers';
+      // Stream or keep lives at the bottom of Waivers (#/moves/streaming scrolls there)
+      const view = ['trades', 'draft'].includes(a) ? a : 'waivers';
       Object.assign(this, { section: 'moves', page: view });
-      if (view === 'streaming') this.loadStream();
+      if (view === 'waivers') this.loadStream();
+      if (a === 'streaming') setTimeout(() => document.getElementById('stream-or-keep')?.scrollIntoView(), 600);
       if (a === 'injuries') this.injOpen = true;
       if (view === 'draft') { await this.seasonWithResults(); this.loadDraft(); }
     } else if (sec === 'teams' || sec === 'team') {

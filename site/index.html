@@ -810,6 +810,10 @@
         <div>
           <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Waiver wire
             <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How pickups are ranked">i</button><span class="pop" x-show="o" x-text="wvMode === 'long' ? glossary.longterm : wvMode === 'today' ? glossary.today : glossary.waivers"></span></span></h1>
+          <div class="flex gap-1.5 flex-wrap mt-2">
+            <a class="week-chip" href="#stream-or-keep" @click.prevent="document.getElementById('stream-or-keep')?.scrollIntoView({ behavior: 'smooth' })">Stream or keep? &darr;</a>
+            <a class="week-chip" href="#/moves/injuries">Injury report</a>
+          </div>
         </div>
         <select class="week-chip !pr-7" x-model="wvTeam" aria-label="Compare with your team">
           <option value="">Compare with my team…</option>
@@ -5001,12 +5005,12 @@
     </template>
 
     <!-- ============ STREAM OR KEEP (league study) ============ -->
-    <template x-if="page === 'streaming'">
-    <section class="space-y-4">
+    <template x-if="page === 'waivers'">
+    <section id="stream-or-keep" class="space-y-4 scroll-mt-20 pt-4 border-t" style="border-color: var(--grid)">
       <div>
         <div class="label" x-text="stHead ? `${stHead.seasons} finished seasons · every team` : 'League history'"></div>
-        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Stream or keep?
-          <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How this works">i</button><span class="pop" x-show="o" x-text="glossary.stream"></span></span></h1>
+        <h2 class="text-xl md:text-2xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Stream or keep?
+          <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How this works">i</button><span class="pop" x-show="o" x-text="glossary.stream"></span></span></h2>
         <div class="text-[13.5px] text-ink2 mt-1 max-w-3xl">Is it worth dropping a player to pick up someone with more games, so you fill the games cap and steal a matchup? Or does losing him cost more down the road? Here's what this league's history says.</div>
       </div>
       <div class="card text-sm text-ink2" x-show="!stData">Loading…</div>
@@ -5419,10 +5423,17 @@
       <div>
         <div class="label" x-text="`${fmt.seasonLabel(meta?.seasons?.[0])} – ${fmt.seasonLabel(meta?.seasons?.[meta.seasons.length - 1])}`"></div>
         <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5">Records</h1>
+        <div class="flex gap-1.5 flex-wrap mt-3">
+          <a class="week-chip" href="#rec-champs" @click.prevent="document.getElementById('rec-champs')?.scrollIntoView({ behavior: 'smooth' })">Champions</a>
+          <a class="week-chip" href="#rec-elo" @click.prevent="document.getElementById('rec-elo')?.scrollIntoView({ behavior: 'smooth' })">Elo ratings</a>
+          <a class="week-chip" href="#rec-alltime" @click.prevent="document.getElementById('rec-alltime')?.scrollIntoView({ behavior: 'smooth' })">All-time table</a>
+          <a class="week-chip" href="#rec-h2h" @click.prevent="document.getElementById('rec-h2h')?.scrollIntoView({ behavior: 'smooth' })">Head-to-head</a>
+          <a class="week-chip" href="#rec-book" @click.prevent="document.getElementById('rec-book')?.scrollIntoView({ behavior: 'smooth' })">Record book</a>
+        </div>
       </div>
 
       <!-- trophy row -->
-      <div class="flex gap-3 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1">
+      <div id="rec-champs" class="scroll-mt-20 flex gap-3 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1">
         <template x-for="c in champions" :key="c.season">
           <a :href="teamHref(c.owner_id)" class="game shrink-0 w-[190px] !p-3.5">
             <div class="flex items-center justify-between">
@@ -5440,7 +5451,7 @@
       </div>
 
       <!-- Elo ratings -->
-      <div class="card" x-data="{ tv: false }" x-show="history?.elo">
+      <div id="rec-elo" class="card scroll-mt-20" x-data="{ tv: false }" x-show="history?.elo">
         <div class="flex items-start justify-between gap-3 mb-2">
           <div><h3 class="flex items-center gap-2">Elo ratings
             <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How Elo works">i</button><span class="pop" x-show="o" x-text="glossary.elo"></span></span></h3>
@@ -5472,7 +5483,7 @@
       </div>
 
       <!-- all-time table -->
-      <div class="space-y-2">
+      <div id="rec-alltime" class="space-y-2 scroll-mt-20">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-lg font-bold">All-time</h2>
           <label class="flex items-center gap-2 text-[12px] text-ink2"><input type="checkbox" x-model="includeCurrent"> Include current season</label>
@@ -5553,7 +5564,7 @@
       </div>
 
       <!-- head-to-head -->
-      <div class="card" x-data="{ tv: false }">
+      <div id="rec-h2h" class="card scroll-mt-20" x-data="{ tv: false }">
         <div class="flex items-center justify-between gap-3 mb-2">
           <div><h3>All-time head-to-head</h3><div class="sub">Row franchise's record against each column franchise, regular season + playoffs.</div></div>
           <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
@@ -5564,7 +5575,7 @@
       </div>
 
       <!-- record book -->
-      <div class="space-y-2">
+      <div id="rec-book" class="space-y-2 scroll-mt-20">
         <h2 class="text-lg font-bold">Record book</h2>
         <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <template x-for="rc in recordCards" :key="rc.key">
@@ -5861,7 +5872,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
-<script src="js/core.js?v=8357efb23f"></script>
+<script src="js/core.js?v=dee22980e6"></script>
 <script src="js/legacy.js?v=4c11a43cf2"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
