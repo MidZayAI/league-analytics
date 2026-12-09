@@ -237,6 +237,32 @@
   .sf-pct { font-size: 64px; font-weight: 900; letter-spacing: -.03em; font-variant-numeric: tabular-nums; text-align: right; line-height: 1; }
   .sf-dlt { font-size: 22px; font-weight: 700; text-align: right; margin-top: 6px; }
   .sf-tier { font-size: 22px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 8px 0 -4px 4px; }
+  .sf-rr { flex: 1; display: grid; grid-template-columns: 40px 72px minmax(0, 1fr) 220px 140px; align-items: center; gap: 20px; padding: 0 26px; border-radius: 22px; background: var(--surface); min-height: 0; }
+  .sf-rr.mine { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--s1) 70%, transparent); }
+  .sf-rr .sf-logo { width: 72px; height: 72px; }
+  .sf-rr .sf-name { font-size: 32px; }
+  .sf-rr .sf-meta { font-size: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sf-line { display: flex; align-items: center; gap: 10px; margin-top: 6px; min-width: 0; }
+  .sf-line .sf-meta { margin: 0; flex: 1; min-width: 0; }
+  .sf-pill { font-size: 19px; font-weight: 700; padding: 2px 11px; border-radius: 99px; white-space: nowrap; flex-shrink: 0; }
+  .sf-track { position: relative; height: 16px; border-radius: 99px; background: var(--wash); }
+  .sf-track.mid::after { content: ''; position: absolute; left: 50%; top: -7px; bottom: -7px; width: 2px; background: var(--muted); }
+  .sf-track i { position: absolute; top: 0; bottom: 0; border-radius: 99px; }
+  .sf-track b { position: absolute; top: 50%; transform: translate(-50%, -50%); }
+  .sf-track b.tick { width: 5px; height: 32px; border-radius: 3px; background: var(--ink); }
+  .sf-track b.dot { width: 22px; height: 22px; border-radius: 99px; background: var(--ink); }
+  .sf-track b.ring { width: 22px; height: 22px; border-radius: 99px; border: 4px solid var(--muted); box-sizing: border-box; background: var(--page); }
+  .sf-val { font-size: 44px; font-weight: 900; letter-spacing: -.02em; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sf-key { display: flex; flex-wrap: wrap; gap: 26px; font-size: 22px; color: var(--ink2); padding: 0 6px; }
+  .sf-key > span { display: flex; align-items: center; gap: 10px; } .sf-key i { width: 26px; height: 14px; border-radius: 4px; display: block; }
+  .sf-note { font-size: 24px; color: var(--ink2); line-height: 1.4; padding: 18px 26px; border-radius: 22px; background: var(--surface); border-left: 6px solid var(--s1); }
+  .sf-story .sf-rr .sf-name { font-size: 34px; } .sf-story .sf-rr .sf-logo { width: 80px; height: 80px; }
+  .sf-h2h { width: 100%; border-collapse: separate; border-spacing: 4px; table-layout: fixed; flex: 1; }
+  .sf-h2h th { font-size: 20px; color: var(--muted); font-weight: 800; }
+  .sf-h2h td { border-radius: 10px; text-align: center; font-size: 19px; white-space: nowrap; letter-spacing: -.02em; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .sf-h2h td.who { text-align: left; display: flex; align-items: center; gap: 12px; height: 100%; font-size: 22px; white-space: nowrap; overflow: hidden; }
+  .sf-h2h td.who span { overflow: hidden; text-overflow: ellipsis; }
+  .sf-h2h td.sum { font-size: 22px; }
   .sf-card { border-radius: 26px; background: var(--surface); padding: 32px 36px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .sf-card .k { font-size: 22px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .sf-card .h { font-size: 36px; font-weight: 800; line-height: 1.15; }
@@ -2345,6 +2371,7 @@
             <button class="week-chip" :class="!pwRoster && 'active'" @click="pwRoster = false">With coaching</button>
             <button class="week-chip" :class="pwRoster && 'active'" @click="pwRoster = true">Roster only</button>
           </div>
+          <button class="btn-ghost !text-ink font-semibold ml-auto" @click="shareLeague('power')">Share</button>
         </div>
         <div class="text-[12.5px] text-ink2" x-text="pwView === 'playoff'
           ? 'Expected points per playoff week: playoff-week games and caps, injured players coming back, rest-of-season projections.'
@@ -3764,6 +3791,7 @@
         <div class="card">
           <div class="flex flex-wrap items-start justify-between gap-2 mb-1">
             <div><h3>Health vs normal</h3><div class="sub">Healthiest first. Long injuries count all the way through, even after a drop.</div></div>
+            <button class="btn-ghost !text-ink font-semibold shrink-0" @click="shareLeague('health')">Share</button>
           </div>
           <div class="rr-key"><span><i style="background: var(--tc-long)"></i>Long (3+ games)</span><span><i class="hl-ghost"></i>After a drop</span><span><i style="background: var(--tc-short)"></i>Short</span><span><i style="background: var(--ink); width: 3px"></i>Normal for this roster</span></div>
           <div class="rr-list wide">
@@ -4195,7 +4223,7 @@
         <div class="card" x-data="{ tv: false }">
           <div class="flex items-start justify-between gap-3 mb-2">
             <div><h3>Actual vs expected wins</h3><div class="sub">A long gap means the schedule helped or hurt more than the scores did.</div></div>
-            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+            <div class="flex gap-1 shrink-0"><button class="btn-ghost !text-ink font-semibold" @click="shareLeague('wins')">Share</button><button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button></div>
           </div>
           <div class="takeaway" x-show="tk('wins')" x-text="tk('wins')"></div>
           <div x-show="!tv">
@@ -4253,7 +4281,7 @@
         respecting positions, daily lineup slots and that week's games cap. Rating = points actually scored ÷ that best possible total (regular season).
       </div>
       <div class="card" x-show="vzDecisions.length">
-        <div class="mb-2"><h3>Coaching vs decisions</h3>
+        <div class="mb-2"><div class="flex items-start justify-between gap-2"><h3>Coaching vs decisions</h3><button class="btn-ghost !text-ink font-semibold shrink-0 -mt-1" @click="shareLeague('decisions')">Share</button></div>
           <div class="sub">Coaching % = how much of each week's best possible lineup a team captured. Decisions = points per week gained or lost by its own choices (pickups, lineup &amp; cap, unused games), vs the league average this season. Percentiles compare every team-season since 2021-22.</div></div>
         <div class="takeaway" x-show="tk('decisions')" x-text="tk('decisions')"></div>
         <div class="rr-key"><template x-for="k in vzDecKeys" :key="k[0]"><span><i :style="`background: ${k[2]}`"></i><span x-text="k[1]"></span></span></template><span>· centre = league average</span></div>
@@ -4866,7 +4894,7 @@
         <div class="card" x-data="{ tv: false }">
           <div class="flex items-start justify-between gap-3 mb-2">
             <div><h3>Luck leaderboard</h3><div class="sub">Wins above or below what each team's weekly scores earned in all-play.</div></div>
-            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+            <div class="flex gap-1 shrink-0"><button class="btn-ghost !text-ink font-semibold" @click="shareLeague('luck')">Share</button><button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button></div>
           </div>
           <div class="takeaway" x-show="tk('luck')" x-text="tk('luck')"></div>
           <div x-show="!tv"><div class="rr-list">
@@ -5867,7 +5895,7 @@
       <div id="rec-h2h" class="card scroll-mt-20" x-data="{ tv: false }">
         <div class="flex items-center justify-between gap-3 mb-2">
           <div><h3>All-time head-to-head</h3><div class="sub">Row franchise's record against each column franchise, regular season + playoffs.</div></div>
-          <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+          <div class="flex gap-1 shrink-0"><button class="btn-ghost !text-ink font-semibold" @click="shareLeague('h2h')">Share</button><button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button></div>
         </div>
         <div class="takeaway" x-show="tk('h2h')" x-text="tk('h2h')"></div>
         <div x-show="!tv" class="scroll-x"><table class="htbl" x-show="vzH2h">
@@ -5940,10 +5968,43 @@
     <div id="share-frame" class="sf" :class="'sf-' + shareFmt" :style="`width: ${shareDims[0]}px; height: ${shareDims[1]}px`">
       <div>
         <div class="sf-league" x-text="meta?.league_name || 'League'"></div>
-        <div class="sf-title" x-text="share.kind === 'board' ? 'Title odds' : share.kind === 'insights' ? 'Playoff race' : share.kind === 'recap' ? `Week ${odds?.mp} playoff race` : share.title"></div>
-        <div class="sf-sub" x-text="`${raceWeekTxt} · ${fmt.seasonLabel(raceSeason)} season`"></div>
+        <div class="sf-title" x-text="share?.head ? share.head : share.kind === 'board' ? 'Title odds' : share.kind === 'insights' ? 'Playoff race' : share.kind === 'recap' ? `Week ${odds?.mp} playoff race` : share.title"></div>
+        <div class="sf-sub" x-text="share?.head ? share.sub : `${raceWeekTxt} · ${fmt.seasonLabel(raceSeason)} season`"></div>
       </div>
       <div class="sf-body">
+        <!-- generic ranked rows (league tables) -->
+        <template x-if="share?.kind === 'rows' && share?.rows">
+          <div class="contents">
+            <div class="sf-key" x-show="share?.key"><template x-for="k in share?.key || []" :key="k[0]"><span><i :style="`background: ${k[1]}`"></i><span x-text="k[0]"></span></span></template></div>
+            <template x-for="r in share?.rows || []" :key="r.key">
+              <div class="sf-rr" :class="r.mine && 'mine'">
+                <div class="sf-rank" x-text="r.rank"></div>
+                <img class="sf-logo" crossorigin="anonymous" :src="r.logo" alt="">
+                <div style="min-width: 0">
+                  <div class="sf-name" x-text="r.name"></div>
+                  <div class="sf-line"><template x-for="(p, j) in r.pills" :key="j"><span class="sf-pill" :style="p.style" x-text="p.txt"></span></template><span class="sf-meta" x-text="r.sub"></span></div>
+                </div>
+                <div class="sf-track" :class="r.mid && 'mid'"><template x-for="(g, j) in r.segs" :key="'g' + j"><i :style="g"></i></template><template x-for="(m, j) in r.marks" :key="'m' + j"><b :class="m.cls" :style="m.style"></b></template></div>
+                <div class="sf-val" :style="`color: ${r.color}`" x-text="r.txt"></div>
+              </div>
+            </template>
+            <div class="sf-note" x-show="share?.note" x-text="share?.note"></div>
+          </div>
+        </template>
+        <!-- generic grid (head-to-head) -->
+        <template x-if="share?.kind === 'grid' && share?.grid">
+          <div class="contents">
+            <table class="sf-h2h">
+              <thead><tr><th style="width: 230px"></th><template x-for="c in share?.grid?.cols || []" :key="c.id"><th><img class="sf-logo" style="width: 52px; height: 52px; border-radius: 12px; margin: 0 auto; display: block" crossorigin="anonymous" :src="c.logo" alt=""></th></template><th style="width: 110px">Total</th></tr></thead>
+              <tbody><template x-for="r in share?.grid?.rows || []" :key="r.id"><tr>
+                <td class="who"><img class="sf-logo" style="width: 48px; height: 48px; border-radius: 12px" crossorigin="anonymous" :src="r.logo" alt=""><span x-text="r.name"></span></td>
+                <template x-for="c in r.cells" :key="c.id"><td class="c" :style="c.style" x-text="c.txt"></td></template>
+                <td class="sum"><span x-text="r.rec"></span><br><span style="color: var(--muted)" x-text="fmt.pct(r.pct, 0)"></span></td>
+              </tr></template></tbody>
+            </table>
+            <div class="sf-note" x-show="share?.note" x-text="share?.note"></div>
+          </div>
+        </template>
         <!-- title odds board -->
         <template x-if="share.kind === 'board'">
           <div class="contents">
@@ -6171,7 +6232,8 @@
           </div>
         </template>
       </div>
-      <div class="sf-foot"><span x-text="odds?.updated_at ? `Updated ${fmt.date(odds.updated_at.slice(0, 10))}` : ''"></span><span x-text="`${fmt.n(odds?.sims)} simulated seasons`"></span></div>
+      <div class="sf-foot" x-show="!share?.head"><span x-text="odds?.updated_at ? `Updated ${fmt.date(odds.updated_at.slice(0, 10))}` : ''"></span><span x-text="`${fmt.n(odds?.sims)} simulated seasons`"></span></div>
+      <div class="sf-foot" x-show="share?.head"><span x-text="meta?.updated_at ? `Updated ${fmt.date(String(meta.updated_at).slice(0, 10))}` : ''"></span><b>League Analytics</b></div>
     </div>
   </div>
 </div>
@@ -6200,7 +6262,7 @@
 <script src="js/viz.js?v=a84bf6bc56"></script>
 <script src="js/takeaways.js?v=c869cb1aab"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
-<script src="js/share.js?v=0a94cc2f23"></script>
+<script src="js/share.js?v=55bbac7b66"></script>
 <script src="js/power.js?v=764e9865d2"></script>
 <script src="js/app.js?v=a0e2718f8a"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
