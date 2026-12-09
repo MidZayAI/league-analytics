@@ -148,6 +148,6 @@ window.Takeaways = {
   _tk_draft() {
     const G = this.DR?.grades; if (!G?.length) return '';
     const hi = this._tkTop(G, 'vs_avg'), lo = this._tkTop(G, 'vs_avg', 1);
-    return `${this.drName(hi.team_id)} got the most out of its picks (${fmt.signed(hi.vs_avg, 0)} draft spots gained vs the league average); ${this.drName(lo.team_id)} the least (${fmt.signed(lo.vs_avg, 0)}).`;
+    return `${this.drName(hi.team_id)} got the most out of its picks (${fmt.signed(hi.vs_avg, 0)} pts vs a typical pick at the same slots); ${this.drName(lo.team_id)} the least (${fmt.signed(lo.vs_avg, 0)}).`;
   },
 };

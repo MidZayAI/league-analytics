@@ -246,17 +246,18 @@ window.Viz = {
   },
 
   // ---------- Moves › Draft: spots gained vs league, stacked by round group
+  // points vs a typical pick at the same slot (the measure the grade uses), split by round group; adds up to the grade's number
   get vzDraft() {
-    const G = this.DR?.grades;
+    const G = this.DR?.grades, P = this.DR?.picks || [];
     if (!G?.length) return [];
-    const keys = [['1-3', 'var(--k1)'], ['4-7', 'var(--k3)'], ['8+', 'var(--k5)']];
-    const avg = Object.fromEntries(keys.map(([k]) => [k, G.reduce((s, g) => s + g.by_round[k], 0) / G.length]));
-    const parts = (g) => keys.map(([k, color]) => ({ key: k, label: `Rounds ${k}`, v: Math.round(g.by_round[k] - avg[k]), color }));
-    const m = Math.max(...G.flatMap((g) => { const P = parts(g); return [P.reduce((s, x) => s + Math.max(0, x.v), 0), P.reduce((s, x) => s - Math.min(0, x.v), 0)]; })) || 1;
-    const net = (g) => parts(g).reduce((s, x) => s + x.v, 0);
-    return G.slice().sort((a, b) => net(b) - net(a)).map((g, i) => ({ ...g, rank: i + 1, name: this.drName(g.team_id), tone: this.signTone(net(g), 10),
-      txt: fmt.signed(net(g), 0), segs: this.stackSegs(parts(g), m),
-      sub: parts(g).map((x) => `R${x.key} ${fmt.signed(x.v, 0)}`).join(' · ') + ` · ${fmt.signed(g.vs_avg, 0)} pts vs league` }));
+    const groups = [['1-3', 1, 3, 'var(--k1)'], ['4-7', 4, 7, 'var(--k3)'], ['8+', 8, 99, 'var(--k5)']];
+    const parts = (g) => groups.map(([k, a, b, color]) => ({ key: k, label: `Rounds ${k}`, color,
+      v: P.filter((p) => p.team_id === g.team_id && p.round >= a && p.round <= b).reduce((s, p) => s + (p.vs_slot || 0), 0) }));
+    const m = Math.max(...G.flatMap((g) => { const X = parts(g); return [X.reduce((s, x) => s + Math.max(0, x.v), 0), X.reduce((s, x) => s - Math.min(0, x.v), 0)]; })) || 1;
+    return G.slice().sort((a, b) => b.vs_slot - a.vs_slot).map((g, i) => { const X = parts(g);
+      return { ...g, rank: i + 1, name: this.drName(g.team_id), tone: this.signTone(g.vs_slot, 25),
+        txt: fmt.signed(g.vs_slot, 0), segs: this.stackSegs(X, m),
+        sub: `Grade ${g.grade || '–'} · ` + X.map((x) => `R${x.key} ${fmt.signed(x.v, 0)}`).join(' · ') + ` · ${g.hits}/${g.picks} hits` }; });
   },
   vzDraftKeys: [['1-3', 'var(--k1)'], ['4-7', 'var(--k3)'], ['8+', 'var(--k5)']],
   get vzWaivers() {

@@ -3414,10 +3414,10 @@
 
         <!-- team chart -->
         <div class="card">
-          <div class="flex items-start justify-between gap-2"><div class="font-medium text-sm mb-0.5">Spots gained vs the league, by round</div><button class="btn-ghost !text-ink font-semibold shrink-0 -mt-1" @click="shareLeague('draft')">Share</button></div>
-          <div class="sub mb-1">How far each team's picks out- or under-performed where they were taken, compared with the league average.</div>
+          <div class="flex items-start justify-between gap-2"><div class="font-medium text-sm mb-0.5">Draft value by round</div><button class="btn-ghost !text-ink font-semibold shrink-0 -mt-1" @click="shareLeague('draft')">Share</button></div>
+          <div class="sub mb-1">Fantasy points each team's picks scored vs a typical pick at the same draft slot that year, split by round. The total is what the draft grade is based on.</div>
           <div class="takeaway" x-show="tk('draft')" x-text="tk('draft')"></div>
-          <div class="flex flex-wrap gap-3 t-cap text-muted mb-2"><template x-for="k in vzDraftKeys" :key="k[0]"><span class="inline-flex items-center gap-1.5"><i class="inline-block w-2.5 h-2.5 rounded-sm" :style="`background: ${k[1]}`"></i><span x-text="`Rounds ${k[0]}`"></span></span></template><span>· centre line = league average</span></div>
+          <div class="flex flex-wrap gap-3 t-cap text-muted mb-2"><template x-for="k in vzDraftKeys" :key="k[0]"><span class="inline-flex items-center gap-1.5"><i class="inline-block w-2.5 h-2.5 rounded-sm" :style="`background: ${k[1]}`"></i><span x-text="`Rounds ${k[0]}`"></span></span></template><span>· centre line = typical pick</span></div>
           <div class="rr-list wide">
             <template x-for="r in vzDraft" :key="r.team_id">
               <a class="rr" :href="vzHref(r.team_id)">
@@ -6410,10 +6410,10 @@
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
-<script src="js/viz.js?v=a84bf6bc56"></script>
-<script src="js/takeaways.js?v=c869cb1aab"></script>
+<script src="js/viz.js?v=0e2ed2da6e"></script>
+<script src="js/takeaways.js?v=a37fe104ad"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
-<script src="js/share.js?v=16fa8c77e9"></script>
+<script src="js/share.js?v=91309cad97"></script>
 <script src="js/power.js?v=764e9865d2"></script>
 <script src="js/app.js?v=a0e2718f8a"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>

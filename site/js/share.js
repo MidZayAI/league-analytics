@@ -86,8 +86,8 @@ window.Share = {
         rows: this.vzDecisions.map((r) => row(r, S, { mid: true, segs: r.segs.map((g) => g.style + '; border-radius: 3px'),
           pills: [r.effTxt && pill(r.effTxt, r.effTone.bg, r.effTone.color), r.decTxt && pill(r.decTxt, r.decTone.bg, r.decTone.color)].filter(Boolean) })) };
     } else if (which === 'draft') {
-      o = { head: 'Draft: spots by round', sub: `${sl(S)} · draft spots gained vs the league average, by round`,
-        key: [['Rounds 1-3', '#e6e9ed'], ['Rounds 4-7', '#8d96a0'], ['Rounds 8+', '#48515b'], ['centre = average', 'var(--muted)']],
+      o = { head: 'Draft grades', sub: `${sl(S)} · pts vs a typical pick at the same slot, by round`, note: this.tk('draft'),
+        key: [['Rounds 1-3', '#e6e9ed'], ['Rounds 4-7', '#8d96a0'], ['Rounds 8+', '#48515b'], ['centre = typical pick', 'var(--muted)']],
         rows: this.vzDraft.map((r) => row(r, S, { mid: true, segs: r.segs.map((g) => g.style.replace('var(--k1)', '#e6e9ed').replace('var(--k3)', '#8d96a0').replace('var(--k5)', '#48515b') + '; border-radius: 3px') })) };
     } else if (which === 'waivers') {
       o = { head: 'Waiver leaders', sub: `${sl(S)} · pickup points above replacement vs league average`,
