@@ -82,9 +82,24 @@
   .rr-val.good { color: var(--good); } .rr-val.bad { color: var(--bad); }
   .rr-key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--ink2); margin: 2px 0 6px; }
   .rr-key > span { display: inline-flex; align-items: center; gap: 5px; } .rr-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .rr-track > u { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 99px; }
+  .rr-track > u.act { background: var(--ink); border: 2px solid var(--surface); z-index: 2; }
+  .rr-track > u.exp { background: var(--surface); border: 2px solid var(--muted); z-index: 1; }
+  .htbl { border-collapse: separate; border-spacing: 3px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .htbl th { font-weight: 600; color: var(--muted); font-size: 11.5px; padding: 0 2px 4px; text-align: center; }
+  .htbl td.c { width: 38px; min-width: 34px; height: 30px; text-align: center; border-radius: 6px; font-weight: 700; }
+  .htbl td.who { position: sticky; left: 0; background: var(--surface); padding-right: 8px; z-index: 1; }
+  .htbl td.sum { text-align: right; font-weight: 800; padding-left: 10px; white-space: nowrap; }
+  .capstrip { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 5px; }
+  .capstrip > div { border-radius: 8px; background: var(--wash); padding: 5px 0 4px; text-align: center; line-height: 1.1; }
+  .capstrip b { display: block; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink2); }
+  .capstrip span { font-size: 10.5px; color: var(--muted); }
+  .capstrip .lo { background: color-mix(in srgb, var(--warn) 18%, transparent); } .capstrip .lo b { color: var(--warn); }
+  .capstrip .hi { background: color-mix(in srgb, var(--s1) 20%, transparent); } .capstrip .hi b { color: var(--s1); }
+  .capstrip .po { opacity: .55; } .capstrip .now { box-shadow: inset 0 0 0 2px var(--s1); opacity: 1; }
   .rr-ticks { position: relative; height: 14px; font-size: 10.5px; color: var(--muted); }
   .rr-ticks > span { position: absolute; transform: translateX(-50%); }
-  @media (max-width: 640px) { .rr { grid-template-columns: 1.1rem 26px minmax(0, 1fr) 4.2rem; } .rr .rr-track { grid-column: 3 / 5; grid-row: 2; margin-top: 5px; } .rr-logo { width: 26px; height: 26px; } }
+  @media (max-width: 640px) { .rr { grid-template-columns: 1.1rem 26px minmax(0, 1fr) 4.2rem; } .rr .rr-track { grid-column: 3 / 5; grid-row: 2; margin-top: 5px; } .rr-logo { width: 26px; height: 26px; } .rr.rr-head { display: none; } }
   .glance-grid { display: grid; align-items: center; min-width: 0; grid-template-columns: 1.1rem minmax(0, 1fr) 2.7rem 4.3rem 2.7rem; column-gap: .5rem; }
   @media (max-width: 420px) { .glance-grid { grid-template-columns: 1rem minmax(0, 1fr) 2.5rem 4.1rem; } .glance-grid > :nth-child(5) { display: none; } }
   .takeaway { font-size: 13.5px; font-weight: 600; color: var(--ink); border-left: 3px solid var(--s1); padding: 1px 0 1px 9px; margin: 6px 0 10px; }
@@ -4056,7 +4071,22 @@
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
           </div>
           <div class="takeaway" x-show="tk('wins')" x-text="tk('wins')"></div>
-          <div x-show="!tv" class="chart h-80" x-chart="winsChart()"></div>
+          <div x-show="!tv">
+            <div class="rr-key"><span><i style="background: var(--ink); border-radius: 99px"></i>Actual wins</span><span><i style="border: 2px solid var(--muted); border-radius: 99px"></i>Wins the scores earned (all-play)</span></div>
+            <div class="rr-list">
+              <div class="rr rr-head" x-show="vzWins.length"><span></span><span></span><span class="t-cap text-muted">Wins</span>
+                <span class="rr-ticks"><template x-for="i in vzTicks(vzWins[0]?.G || 0)" :key="i"><span :style="`left: ${i / (vzWins[0]?.G || 1) * 100}%`" x-text="i"></span></template></span><span class="t-cap text-muted text-right">Luck</span></div>
+              <template x-for="r in vzWins" :key="r.team_id">
+                <a class="rr" :href="vzHref(r.team_id)">
+                  <span class="rr-rank" x-text="r.rank"></span>
+                  <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)">
+                  <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="`${fmt.rec(r)} · earned ${fmt.n(r.exp_w, 1)}`"></span></span>
+                  <span class="rr-track" style="background: transparent; border-bottom: 1px dashed var(--grid); border-radius: 0"><i :style="r.seg"></i><u class="exp" :style="r.exp"></u><u class="act" :style="r.act"></u></span>
+                  <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+                </a>
+              </template>
+            </div>
+          </div>
           <div x-show="tv" x-html="tableHtml(winsChart())"></div>
         </div>
         <div class="card" x-data="{ tv: false }">
@@ -4083,25 +4113,32 @@
         <b class="text-ink">How the Coaching Rating works:</b> for every week we find the best lineup each team could have set using only the players on its roster each day,
         respecting positions, daily lineup slots and that week's games cap. Rating = points actually scored ÷ that best possible total (regular season).
       </div>
-      <div class="grid lg:grid-cols-2 gap-5">
-        <div class="card" x-data="{ tv: false }">
-          <div class="flex items-start justify-between gap-3 mb-2">
-            <div><h3>Coaching Rating</h3><div class="sub">Share of the best possible points each team actually captured.</div></div>
-            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+      <div class="card" x-data="{ tv: false }">
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-2">
+          <div><h3>Week by week</h3><div class="sub" x-text="vzGridMode === 'eff' ? 'Share of the best possible lineup each team captured, every week. Greener = better than most team-weeks this season. Hover a cell for missed starts.' : 'Cap games left unused each week. Red = games given away; · = used the full cap.'"></div></div>
+          <div class="flex items-center gap-1.5">
+            <button class="chip" :class="vzGridMode === 'eff' && 'accent'" @click="vzGridMode = 'eff'">Coaching %</button>
+            <button class="chip" :class="vzGridMode === 'unused' && 'accent'" @click="vzGridMode = 'unused'">Unused games</button>
+            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Grid' : 'Table'"></button>
           </div>
-          <div class="takeaway" x-show="tk('eff')" x-text="tk('eff')"></div>
-          <div x-show="!tv" class="chart h-72" x-chart="effChart()"></div>
-          <div x-show="tv" x-html="tableHtml(effChart())"></div>
         </div>
-        <div class="card" x-data="{ tv: false }">
-          <div class="flex items-start justify-between gap-3 mb-2">
-            <div><h3>Points left on the bench</h3><div class="sub">Season total of best possible minus actual.</div></div>
-            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
-          </div>
-          <div class="takeaway" x-show="tk('bench')" x-text="tk('bench')"></div>
-          <div x-show="!tv" class="chart h-72" x-chart="benchChart()"></div>
-          <div x-show="tv" x-html="tableHtml(benchChart())"></div>
+        <template x-if="vzGridMode === 'eff'"><div><div class="takeaway" x-show="tk('eff')" x-text="tk('eff')"></div><div class="takeaway" x-show="tk('bench')" x-text="tk('bench')"></div></div></template>
+        <div class="takeaway" x-show="vzGridMode === 'unused' && tk('unused')" x-text="tk('unused')"></div>
+        <div x-show="!tv" class="scroll-x">
+          <table class="htbl" x-show="vzWeekGrid">
+            <thead><tr><th></th><template x-for="mp in vzWeekGrid?.mps || []" :key="mp"><th x-text="mp"></th></template><th class="!text-right" x-text="vzWeekGrid?.sumLabel"></th></tr></thead>
+            <tbody>
+              <template x-for="r in vzWeekGrid?.rows || []" :key="r.team_id">
+                <tr>
+                  <td class="who"><a class="flex items-center gap-2 min-w-0" :href="vzHref(r.team_id)"><img class="logo w-7 h-7 shrink-0" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)"><span class="font-semibold t-sm truncate max-w-[150px]" x-text="r.name"></span></a></td>
+                  <template x-for="c in r.cells" :key="c.mp"><td class="c" :style="c.style" :title="c.title" x-text="c.txt"></td></template>
+                  <td class="sum" x-text="r.sum"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
         </div>
+        <div x-show="tv" x-html="vzGridMode === 'eff' ? tableHtml(effHeatChart()) : tableHtml(unusedChart())"></div>
       </div>
       <div class="card" x-data="{ tv: false }" x-show="processRows.length > 1">
         <div class="flex items-start justify-between gap-3 mb-2">
@@ -4127,15 +4164,6 @@
             </div>
           </template>
         </div>
-      </div>
-      <div class="card" x-data="{ tv: false }">
-        <div class="flex items-start justify-between gap-3 mb-2">
-          <div><h3>Week-by-week lineup efficiency</h3><div class="sub">Percent of the best possible score captured. Hover a cell to see the biggest missed starts.</div></div>
-          <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
-        </div>
-        <div x-show="!tv" class="scroll-x"><div class="chart h-80" style="min-width: 720px" x-chart="effHeatChart()"></div></div>
-        <div x-show="!tv" class="legend-ramp"><span>Less efficient</span><span class="bar" :style="`background: linear-gradient(90deg, ${dark ? '#1b2c42, #2a78d6, #b7d3f6' : '#cde2fb, #3987e5, #0d366b'})`"></span><span>100%</span></div>
-        <div x-show="tv" x-html="tableHtml(effHeatChart())"></div>
       </div>
       <div class="card">
         <h3>Coaching losses</h3>
@@ -4171,15 +4199,20 @@
       </div>
       <div class="card" x-data="{ tv: false }">
         <div class="flex items-start justify-between gap-3 mb-2">
-          <div><h3>Weekly games cap</h3><div class="sub">Only caps that differ from the usual week are labeled. Faded bars are playoff weeks.</div></div>
+          <div><h3>Weekly games cap</h3><div class="sub">Every week's cap. Hover a week for its dates and NBA game days.</div></div>
           <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
         </div>
         <div class="takeaway" x-show="tk('cap')" x-text="tk('cap')"></div>
-        <div x-show="!tv" class="chart h-64" x-chart="capChart()"></div>
+        <div x-show="!tv">
+          <div class="capstrip">
+            <template x-for="c in vzCaps" :key="c.mp"><div :class="c.cls" :title="c.title"><b x-text="c.cap"></b><span x-text="(c.playoff ? 'P' : 'Wk ') + c.mp"></span></div></template>
+          </div>
+          <div class="rr-key mt-2"><span><i style="background: color-mix(in srgb, var(--warn) 30%, transparent)"></i>Tighter than usual</span><span><i style="background: color-mix(in srgb, var(--s1) 35%, transparent)"></i>Roomier than usual</span><span><i style="box-shadow: inset 0 0 0 2px var(--s1)"></i>This week</span><span class="text-muted">Faded = playoffs</span></div>
+        </div>
         <div x-show="tv" x-html="tableHtml(capChart())"></div>
       </div>
-      <div class="grid lg:grid-cols-5 gap-5">
-        <div class="card lg:col-span-2">
+      <div>
+        <div class="card">
           <h3>Cap usage</h3>
           <div class="sub mb-3">Regular season. "Unfillable" = cap games a roster physically couldn't use (not enough players with NBA games), and the same for that team's opponents.</div>
           <div class="tbl-wrap">
@@ -4199,16 +4232,6 @@
               </tbody>
             </table>
           </div>
-        </div>
-        <div class="card lg:col-span-3" x-data="{ tv: false }">
-          <div class="flex items-start justify-between gap-3 mb-2">
-            <div><h3>Unused games by week</h3><div class="sub">Games left on the table under each week's cap. "·" = used the full cap.</div></div>
-            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
-          </div>
-          <div class="takeaway" x-show="tk('unused')" x-text="tk('unused')"></div>
-          <div x-show="!tv" class="scroll-x"><div class="chart h-80" style="min-width: 640px" x-chart="unusedChart()"></div></div>
-          <div x-show="!tv" class="legend-ramp"><span>0</span><span class="bar" :style="`background: linear-gradient(90deg, ${dark ? '#1b2c42, #2a78d6, #b7d3f6' : '#cde2fb, #3987e5, #0d366b'})`"></span><span>More unused</span></div>
-          <div x-show="tv" x-html="tableHtml(unusedChart())"></div>
         </div>
       </div>
       <div class="card">
@@ -5982,7 +6005,7 @@
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
 <script src="js/core.js?v=dee22980e6"></script>
-<script src="js/legacy.js?v=c1cc1fd4f2"></script>
+<script src="js/legacy.js?v=b630601262"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
 <script src="js/league.js?v=3a6c55e0e4"></script>
@@ -5998,7 +6021,7 @@
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
-<script src="js/viz.js?v=578540013e"></script>
+<script src="js/viz.js?v=6cb6090884"></script>
 <script src="js/takeaways.js?v=5abb90ea0d"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
 <script src="js/share.js?v=0a94cc2f23"></script>

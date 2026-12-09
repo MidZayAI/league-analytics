@@ -104,4 +104,63 @@ window.Viz = {
       .map((t, i) => ({ ...t, rank: i + 1, tone: this.signTone(t.net, 50),
         segs: this.stackSegs(S.map((s) => ({ key: s.key, label: s.label, v: t[s.key] || 0, color: s.color })), m) }));
   },
+
+  // ---------- League › Standings: actual vs expected wins (dumbbell)
+  get vzWins() {
+    const T = (this.S?.teams || []).filter((t) => t.w + t.l + t.t > 0);
+    if (!T.length) return [];
+    const G = Math.max(...T.map((t) => t.w + t.l + t.t));
+    const pos = (v) => `${((v / G) * 100).toFixed(2)}%`;
+    return [...T].sort((a, b) => b.w - a.w || b.exp_w - a.exp_w).map((t, i) => {
+      const lo = Math.min(t.w, t.exp_w), hi = Math.max(t.w, t.exp_w), tone = this.signTone(t.luck, 0.25);
+      return { ...t, rank: i + 1, G, tone,
+        seg: `left: ${pos(lo)}; width: ${(((hi - lo) / G) * 100).toFixed(2)}%; background: ${tone === 'good' ? 'var(--good)' : tone === 'bad' ? 'var(--bad)' : 'var(--axis)'}; opacity: .55; top: 3px; bottom: 3px`,
+        act: `left: ${pos(t.w)}`, exp: `left: ${pos(t.exp_w)}`, txt: fmt.signed(t.luck, 1) };
+    });
+  },
+  vzTicks(G) { const step = G <= 10 ? 1 : G <= 20 ? 2 : 5; return Array.from({ length: Math.floor(G / step) + 1 }, (_, i) => i * step); },
+
+  // ---------- League › Coaching & style: week-by-week heat grid (efficiency or unused games)
+  vzGridMode: 'eff',
+  get vzWeekGrid() {
+    if (!this.S) return null;
+    const mps = this.doneMps, W = this.regWeeks, mode = this.vzGridMode;
+    const by = {}; W.forEach((w) => { by[`${w.team_id}-${w.mp}`] = w; });
+    const unused = (w) => Math.max(0, (w.cap ?? 0) - (w.gp ?? 0));
+    const effs = W.map((w) => w.efficiency).filter((v) => v != null).sort((a, b) => a - b);
+    const pctOf = (v) => { if (effs.length < 2) return 0.5; const below = effs.filter((x) => x < v).length, same = effs.filter((x) => x === v).length; return (below + 0.5 * same) / effs.length; };
+    const maxU = Math.max(4, ...W.map(unused));
+    const rows = this.teams.map((t) => {
+      const cells = mps.map((mp) => {
+        const w = by[`${t.team_id}-${mp}`];
+        if (!w) return { mp, txt: '', style: '', title: '' };
+        if (mode === 'eff') {
+          if (w.efficiency == null) return { mp, txt: '–', style: '', title: '' };
+          const tone = this.pctTone(pctOf(w.efficiency));
+          const missed = (w.missed_starts || []).map((m) => `${m.name} ${fmt.n(m.pts)}`).join(', ');
+          return { mp, txt: Math.round(w.efficiency * 100), style: `background: ${tone.bg}; color: ${tone.cls === 'neutral' ? 'var(--ink2)' : tone.color}`,
+            title: `Wk ${mp}: ${fmt.pct(w.efficiency)} of best (${fmt.n(w.pts)} of ${fmt.n(w.opt_pts)})` + (missed ? ` · missed: ${missed}` : '') };
+        }
+        const u = unused(w);
+        return { mp, txt: u || '·', style: u ? `background: color-mix(in srgb, var(--bad) ${Math.round(12 + (u / maxU) * 45)}%, transparent); color: var(--ink)` : 'color: var(--muted)',
+          title: `Wk ${mp}: ${fmt.n(w.gp)} of ${w.cap} games used` + (w.over_cap ? ' · over the cap' : '') };
+      });
+      const tw = W.filter((w) => w.team_id === t.team_id);
+      const sum = mode === 'eff' ? (t.efficiency != null ? fmt.pct(t.efficiency) : '–') : String(tw.reduce((s, w) => s + unused(w), 0));
+      return { ...t, cells, sum };
+    });
+    if (mode === 'eff') rows.sort((a, b) => (b.efficiency ?? 0) - (a.efficiency ?? 0));
+    else rows.sort((a, b) => +a.sum - +b.sum);
+    return { mps, rows, sumLabel: mode === 'eff' ? 'Season' : 'Total' };
+  },
+  // weekly games cap as a strip of numbers; unusual weeks highlighted
+  get vzCaps() {
+    const C = this.S?.caps || [];
+    if (!C.length) return [];
+    const counts = {}; C.forEach((c) => { counts[c.cap] = (counts[c.cap] || 0) + 1; });
+    const usual = +Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+    const cur = this.live?.season === this.season ? this.live?.mp : null;
+    return C.map((c) => ({ ...c, usual, cls: [c.cap < usual ? 'lo' : c.cap > usual ? 'hi' : '', c.playoff ? 'po' : '', c.mp === cur ? 'now' : ''].join(' '),
+      title: `Week ${c.mp}${c.playoff ? ' (playoffs)' : ''}: ${fmt.date(c.start)} – ${fmt.date(c.end)} · ${c.game_days} NBA game days of ${c.days} · cap ${c.cap}` }));
+  },
 };
