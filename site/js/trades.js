@@ -70,15 +70,15 @@ window.Trades = {
     if (sides.length < 2) return null;
     const dates = sides[0].so_far.cum.map((c) => c.date);
     return { option: {
-      ...base(), grid: { ...base().grid, top: 36, right: 40 },
-      legend: { ...base().legend, data: sides.map((s) => s.name) },
+      ...base(), grid: { ...base().grid, top: 14, right: 118 },
+      legend: { show: false },
       tooltip: { ...base().tooltip, trigger: 'axis',
         formatter: (ps) => `<b>${fmt.date(dates[ps[0].dataIndex])}</b>` + ps.map((p) => tipRow(p.seriesName, fmt.n(p.value, 0))).join('') },
       xAxis: catAxis(dates.map((d) => fmt.date(d)), { boundaryGap: false }),
       yAxis: axis({ type: 'value' }),
       series: sides.map((s, i) => ({ type: 'line', name: s.name, data: s.so_far.cum.map((c) => c.pts), symbol: 'none',
-        lineStyle: { width: 2.5, color: this.swColor(s.team_id) }, itemStyle: { color: this.swColor(s.team_id) },
-        endLabel: { show: true, color: TOK('--ink2'), fontSize: 11, formatter: (p) => fmt.n(p.value, 0) } })),
+        lineStyle: { width: 2.5, color: this.tradeColor(i) }, itemStyle: { color: this.tradeColor(i) },
+        endLabel: { show: true, color: this.tradeColor(i), fontSize: 11.5, fontWeight: 600, formatter: (p) => `${s.name.length > 13 ? s.name.slice(0, 12) + '…' : s.name}  ${fmt.n(p.value, 0)}` } })),
     } };
   },
   tradeOddsChart(tr) {
@@ -417,15 +417,15 @@ window.Trades = {
     const sides = tr.teams.filter((s) => s.cum?.length);
     if (!sides.length) return null;
     return { option: {
-      ...base(), grid: { ...base().grid, top: 36, right: 44 },
-      legend: { ...base().legend, data: sides.map((s) => s.name) },
+      ...base(), grid: { ...base().grid, top: 14, right: 118 },
+      legend: { show: false },
       tooltip: { ...base().tooltip, trigger: 'axis',
         formatter: (ps) => `<b>${fmt.date(ps[0].value[0])}</b>` + ps.map((p) => tipRow(p.seriesName, fmt.n(p.value[1], 0))).join('') },
       xAxis: axis({ type: 'time', splitLine: { show: false }, axisLabel: { color: TOK('--muted'), fontSize: 11, formatter: (v) => fmt.date(new Date(v).toISOString().slice(0, 10)) } }),
       yAxis: axis({ type: 'value' }),
       series: sides.map((s, i) => ({ type: 'line', name: s.name, data: s.cum.map((c) => [c.date, c.pts]), symbol: 'none',
         lineStyle: { width: 2.5, color: this.tradeColor(i) }, itemStyle: { color: this.tradeColor(i) },
-        endLabel: { show: true, color: TOK('--ink2'), fontSize: 11, formatter: (p) => fmt.n(p.value[1], 0) } })),
+        endLabel: { show: true, color: this.tradeColor(i), fontSize: 11.5, fontWeight: 600, formatter: (p) => `${s.name.length > 13 ? s.name.slice(0, 12) + '…' : s.name}  ${fmt.n(p.value[1], 0)}` } })),
     } };
   },
   // two clearly different series colors (franchise colors can be too close to tell apart)

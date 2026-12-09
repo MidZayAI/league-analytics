@@ -321,4 +321,35 @@ window.Viz = {
           title: `Week ${mp}: lost ${fmt.n(w.cost, 0)} pts (normal ${fmt.n(w.normal, 0)})` + (who ? `\nOut: ${who}` : '') + (Math.abs(w.dwin) >= 0.05 ? `\nWin chance ${fmt.signed(w.dwin * 100, 0)} pts from injuries` : '') };
       }) })) };
   },
+
+  // ---------- Moves › Trades
+  get vzTraders() {
+    return this.rankRows(this.thData?.leaders, { val: (o) => o.wins, diverging: true, band: 0.25 })
+      .map((r) => ({ ...r, txt: `${fmt.signed(r.wins, 1)} W`,
+        sub: `${r.trades} trade${r.trades === 1 ? '' : 's'} · ${fmt.signed(r.net, 0)} pts` + (r.best ? ` · best: ${fmt.seasonLabel(r.best.season)} got ${r.best.in.join(', ') || 'nothing'}` : '') }));
+  },
+  // tug of war on counted points since the trade (incoming players + roster-spot pickups)
+  vzTradeTug(tr) {
+    const S = (tr.teams || []).filter((s) => s.so_far);
+    if (S.length !== 2) return null;
+    const a = Math.max(0, this.tradeScore(S[0]) || 0), b = Math.max(0, this.tradeScore(S[1]) || 0);
+    if (a + b <= 0) return null;
+    const lead = a >= b ? S[0] : S[1];
+    return { L: S[0], R: S[1], a, b, wa: `${((100 * a) / (a + b)).toFixed(1)}%`,
+      ca: this.tradeColor(0), cb: this.tradeColor(1),
+      txt: Math.abs(a - b) < 1 ? 'Dead even so far' : `${lead.name} +${fmt.n(Math.abs(a - b), 0)} counted pts so far` };
+  },
+  // playoff + title odds at the trade vs now, per side, with a small playoff sparkline
+  vzTradeOdds(tr) {
+    const o = tr.odds_series;
+    if (!o || o.mps.length < 2) return [];
+    const i0 = Math.max(0, o.mps.indexOf(o.trade_mp)), n = o.mps.length - 1;
+    return tr.teams.map((s, si) => {
+      const t = o.teams[s.team_id];
+      if (!t) return null;
+      const row = (label, a) => { const d = a[n] - a[i0]; return { label, from: fmt.pct(a[i0], 0), to: fmt.pct(a[n], 0), d, dTxt: `${d >= 0 ? '+' : '−'}${Math.abs(Math.round(d * 100))}`, tone: this.signTone(d, 0.02) }; };
+      return { s, color: this.tradeColor(si), spark: this.vzSpark(t.playoff, 100, 30, 3), rows: [row('Playoffs', t.playoff), row('Title', t.title)],
+        from: `Wk ${o.mps[i0]}`, to: `Wk ${o.mps[n]}` };
+    }).filter(Boolean);
+  },
 };

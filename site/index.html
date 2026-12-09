@@ -262,6 +262,9 @@
   .ex-pick { font-size: 11px; color: var(--muted); background: var(--wash); border-radius: 6px; padding: 1px 4px; max-width: 120px; }
   .ex-pop { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; width: min(420px, 92vw); padding: 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--grid); box-shadow: 0 12px 36px rgba(0,0,0,.35); }
   @media (max-width: 640px) { .ex-pop { position: fixed; left: 4vw; right: 4vw; width: auto !important; top: auto; bottom: 76px; max-height: 68vh; z-index: 60; overflow-y: auto; } }
+  .tug { position: relative; display: flex; height: 10px; border-radius: 99px; overflow: hidden; gap: 2px; }
+  .tug > i { display: block; height: 100%; }
+  .tug > b { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--surface); }
   .ex-x { font-size: 13px; line-height: 1; color: var(--muted); padding: 0 3px; }
   .ex-x:hover { color: var(--bad); }
   .ex-cb { width: 18px; height: 18px; flex-shrink: 0; border-radius: 5px; border: 1.5px solid var(--muted); color: #fff; font-size: 11px; font-weight: 800; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
@@ -1755,29 +1758,22 @@
       <div class="card" x-show="thData?.leaders?.length">
         <h3 class="flex items-center gap-1.5">Best traders since 2021-22
           <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="About trade grades">i</button><span class="pop" x-show="o" x-text="glossary.tradeGrades"></span></span></h3>
-        <div class="sub mb-2">Wins added = counted points gained from trades ÷ points per win that season. Tap a team to see its trades.</div>
-        <div class="overflow-x-auto">
-          <table class="tbl">
-            <thead><tr><th>#</th><th>Team</th><th class="num hidden sm:table-cell">Trades</th><th class="num hidden sm:table-cell">Net pts</th><th class="num">Wins added</th><th class="num">Avg grade</th><th class="hidden sm:table-cell">Best trade</th></tr></thead>
-            <tbody>
-              <template x-for="(o, i) in thData?.leaders || []" :key="o.owner_id">
-                <tr class="cursor-pointer" @click="thFilterOwner(o.owner_id)">
-                  <td class="text-muted" x-text="i + 1"></td>
-                  <td><div class="flex items-center gap-2 min-w-0"><img class="logo w-6 h-6" :src="logoOf(o.team_id, o.season)" alt="" @error="$el.src = avatarOf(o.team_id, o.season)"><span class="truncate max-w-[150px] sm:max-w-none" x-text="o.name"></span><span class="sm:hidden text-[12.5px] text-muted shrink-0" x-text="`· ${o.trades}`"></span></div></td>
-                  <td class="num hidden sm:table-cell" x-text="o.trades"></td>
-                  <td class="num hidden sm:table-cell" :class="o.net > 0 ? 'up' : 'down'" x-text="fmt.signed(o.net, 0)"></td>
-                  <td class="num font-bold" :class="o.wins > 0 ? 'up' : 'down'" x-text="fmt.signed(o.wins, 1)"></td>
-                  <td class="num font-extrabold" :style="thG(o.avg_grade)" x-text="o.avg_grade"></td>
-                  <td class="hidden sm:table-cell text-[12.5px] text-ink2 max-w-[260px] truncate" x-text="o.best ? `${fmt.seasonLabel(o.best.season)}: got ${o.best.in.join(', ') || 'nothing'} (${fmt.signed(o.best.net, 0)})` : ''"></td>
-                </tr>
-              </template>
-            </tbody>
-          </table>
+        <div class="sub mb-2">Wins added = counted points gained from trades (net) ÷ points per win that season; the pill is the average trade grade. Tap a team to see its trades.</div>
+        <div class="rr-list wide">
+          <template x-for="r in vzTraders" :key="r.owner_id">
+            <a class="rr cursor-pointer" @click.prevent="thFilterOwner(r.owner_id)" href="#trade-history">
+              <span class="rr-rank" x-text="r.rank"></span>
+              <img class="logo rr-logo" :src="ownerLogo(r.owner_id)" alt="" loading="lazy" @error="$el.src = silhouette">
+              <span class="rr-who"><span class="flex items-center gap-1.5 min-w-0"><span class="rr-name" x-text="r.name"></span><span class="stat-pill shrink-0" :style="thG(r.avg_grade) + '; background: var(--wash)'" x-text="r.avg_grade" title="Average trade grade"></span></span><span class="rr-sub" x-text="r.sub"></span></span>
+              <span class="rr-track div"><i :style="r.bar"></i></span>
+              <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+            </a>
+          </template>
         </div>
       </div>
 
       <template x-for="tr in tradesData?.trades || []" :key="tr.id">
-        <div class="card space-y-4">
+        <div class="card space-y-4" x-data="{ more: false }">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 x-text="tr.teams.map((s) => s.name).join(' ⇄ ')"></h3>
@@ -1791,7 +1787,15 @@
             <div class="font-semibold" x-show="tr.verdict.so_far" x-text="tr.verdict.so_far"></div>
             <div class="font-semibold" x-text="tr.even ? 'Going forward: close to even.' : tr.verdict.forward"></div>
             <div class="text-ink2" x-show="tr.verdict.split">The two disagree: one side has won it so far, the other wins the rest of the season.</div>
-            <div class="text-[12.5px] text-muted" x-show="tr.first" x-text="tr.first ? 'At the time: ' + tr.first.teams.map((f) => `${tr.teams.find((s) => s.team_id === f.team_id)?.name} ${fmt.signed(f.weekly, 0)}/wk, title ${pctPts(f.odds.title)}`).join(' · ') : ''"></div>
+            <template x-if="vzTradeTug(tr)">
+              <div class="pt-2" x-data="{ T: vzTradeTug(tr) }">
+                <div class="flex items-center justify-between t-cap text-ink2 mb-1"><span class="flex items-center gap-1.5 min-w-0"><img class="logo w-5 h-5" :src="logoOf(T.L.team_id)" alt=""><b class="tabular-nums" x-text="fmt.n(T.a, 0)"></b></span>
+                  <span class="text-muted" x-text="T.txt"></span>
+                  <span class="flex items-center gap-1.5 min-w-0"><b class="tabular-nums" x-text="fmt.n(T.b, 0)"></b><img class="logo w-5 h-5" :src="logoOf(T.R.team_id)" alt=""></span></div>
+                <div class="tug"><i :style="`width: ${T.wa}; background: ${T.ca}`"></i><i :style="`flex: 1; background: ${T.cb}`"></i><b></b></div>
+              </div>
+            </template>
+            <div class="text-[12.5px] text-muted" x-show="tr.first && more" x-text="tr.first ? 'At the time: ' + tr.first.teams.map((f) => `${tr.teams.find((s) => s.team_id === f.team_id)?.name} ${fmt.signed(f.weekly, 0)}/wk, title ${pctPts(f.odds.title)}`).join(' · ') : ''"></div>
           </div>
 
           <div class="grid md:grid-cols-2 gap-3">
@@ -1826,7 +1830,7 @@
                     </template>
                   </div>
                 </template>
-                <template x-if="s.so_far && (s.so_far.spot.length || s.so_far.drops.length)">
+                <template x-if="more && s.so_far && (s.so_far.spot.length || s.so_far.drops.length)">
                   <div>
                     <div class="label mb-1">Roster spot</div>
                     <template x-for="h in s.so_far.spot" :key="h.id">
@@ -1845,7 +1849,7 @@
                   <div><div class="label">Pts / week</div><div class="font-extrabold" :class="s.weekly > 0 ? 'up' : 'down'" x-text="fmt.signed(s.weekly, 0)"></div><div class="text-[12.5px] text-muted">going forward</div></div>
                   <div><div class="label">Title</div><div class="font-extrabold" :class="s.odds.title > 0 ? 'up' : 'down'" x-text="pctPts(s.odds.title)"></div><div class="text-[12.5px] text-muted" x-text="`playoffs ${pctPts(s.odds.playoff)} → ${fmt.pct(s.odds_after.playoff, 0)}`"></div></div>
                 </div>
-                <template x-if="s.so_far?.weeks?.length">
+                <template x-if="more && s.so_far?.weeks?.length">
                   <div class="text-[12.5px] space-y-0.5">
                     <template x-for="w in s.so_far.weeks" :key="w.mp">
                       <div :class="w.decided ? 'font-semibold' : 'text-ink2'"
@@ -1864,10 +1868,26 @@
               <div class="text-[12.5px] text-muted">Incoming players + roster-spot pickups, points that counted in started lineups.</div>
             </div>
             <div>
-              <div class="font-medium text-sm mb-1">Playoff and title odds by week</div>
-              <div class="chart h-56" x-chart="tradeOddsChart(tr)"></div>
+              <div class="font-medium text-sm mb-1">Odds at the trade → now</div>
+              <div class="space-y-2.5 mt-2">
+                <template x-for="o in vzTradeOdds(tr)" :key="o.s.team_id">
+                  <div class="rounded-xl p-2.5 flex items-center gap-3" style="background: var(--wash)">
+                    <img class="logo w-8 h-8 shrink-0" :src="logoOf(o.s.team_id)" alt="" @error="$el.src = silhouette">
+                    <div class="min-w-0 flex-1">
+                      <div class="font-semibold t-sm truncate" x-text="o.s.name"></div>
+                      <template x-for="r in o.rows" :key="r.label">
+                        <div class="flex items-center gap-2 t-sm tabular-nums"><span class="text-muted w-16" x-text="r.label"></span><span class="text-ink2" x-text="r.from"></span><span class="text-muted">→</span><b x-text="r.to"></b>
+                          <span class="stat-pill" :class="r.tone" x-text="r.dTxt + ' pts'"></span></div>
+                      </template>
+                    </div>
+                    <svg viewBox="0 0 100 30" preserveAspectRatio="none" class="w-24 h-8 shrink-0 overflow-visible" x-show="o.spark"><path :d="o.spark?.area" :style="`fill: ${o.color}; opacity: .15`"></path><path :d="o.spark?.line" fill="none" :style="`stroke: ${o.color}`" stroke-width="2" vector-effect="non-scaling-stroke"></path></svg>
+                  </div>
+                </template>
+                <div class="t-cap text-muted" x-show="vzTradeOdds(tr).length" x-text="`${vzTradeOdds(tr)[0]?.from} (the trade) to ${vzTradeOdds(tr)[0]?.to}. Line = playoff odds each week. Pts = percentage points.`"></div>
+              </div>
             </div>
           </div>
+          <button class="week-chip" @click="more = !more" x-text="more ? 'Hide details' : 'More details: roster spots, week by week, at the time'"></button>
           <div class="text-[12.5px] text-muted">Going forward is exact: the rest of the season simulated with vs without the trade (same random numbers), each player at his rest-of-season FP/g, cap-aware. Odds changes are percentage points. "Trade net" = counted points from incoming players and roster-spot pickups minus what the outgoing players counted for their new team.</div>
         </div>
       </template>
@@ -6146,7 +6166,7 @@
 <script src="js/odds.js?v=e5300c4f44"></script>
 <script src="js/injuries.js?v=7207da1b9a"></script>
 <script src="js/waivers.js?v=5edb42870e"></script>
-<script src="js/trades.js?v=24635f0591"></script>
+<script src="js/trades.js?v=6be376ef78"></script>
 <script src="js/draft.js?v=4b0e80ba25"></script>
 <script src="js/swings.js?v=52f2022e27"></script>
 <script src="js/explorer.js?v=e2438b8d40"></script>
@@ -6154,7 +6174,7 @@
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
-<script src="js/viz.js?v=beec1c52d6"></script>
+<script src="js/viz.js?v=a84bf6bc56"></script>
 <script src="js/takeaways.js?v=c869cb1aab"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
 <script src="js/share.js?v=0a94cc2f23"></script>
