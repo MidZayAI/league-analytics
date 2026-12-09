@@ -85,12 +85,85 @@ window.Share = {
         key: [...this.vzDecKeys.map((k) => [k[1], k[2]]), ['centre = average', 'var(--muted)']],
         rows: this.vzDecisions.map((r) => row(r, S, { mid: true, segs: r.segs.map((g) => g.style + '; border-radius: 3px'),
           pills: [r.effTxt && pill(r.effTxt, r.effTone.bg, r.effTone.color), r.decTxt && pill(r.decTxt, r.decTone.bg, r.decTone.color)].filter(Boolean) })) };
+    } else if (which === 'draft') {
+      o = { head: 'Draft: spots by round', sub: `${sl(S)} · draft spots gained vs the league average, by round`,
+        key: [['Rounds 1-3', '#e6e9ed'], ['Rounds 4-7', '#8d96a0'], ['Rounds 8+', '#48515b'], ['centre = average', 'var(--muted)']],
+        rows: this.vzDraft.map((r) => row(r, S, { mid: true, segs: r.segs.map((g) => g.style.replace('var(--k1)', '#e6e9ed').replace('var(--k3)', '#8d96a0').replace('var(--k5)', '#48515b') + '; border-radius: 3px') })) };
+    } else if (which === 'waivers') {
+      o = { head: 'Waiver leaders', sub: `${sl(S)} · pickup points above replacement vs league average`,
+        rows: this.vzWaivers.map((r) => row(r, S, { segs: [r.bar.replace('var(--data-2)', 'var(--muted)')], mid: true })) };
     } else if (which === 'h2h') {
       const H = this.vzH2h; if (!H) return;
       o = { kind: 'grid', head: 'All-time head-to-head', sub: 'Row team vs column team · regular season + playoffs', note: this.tk('h2h'), grid: H };
     }
     if (!o) return;
     this.shareStart({ kind: 'rows', slug: which === 'h2h' ? 'all-time' : fmt.seasonLabel(which === 'health' ? this.hSeason : which === 'power' ? this.powerData?.season : this.season), page: which === 'h2h' ? 'head-to-head' : which, title: o.head, ...o });
+  },
+  // ---------- matchups: one game (past or live) and the whole week
+  shareMatchup() {
+    const L = this.h2hLive, P = this.h2hPast, S = this.season;
+    if (!L && !P) return;
+    const wf = (bd) => (bd ? this.vzWaterfall(bd).map((r) => ({ label: r.label, txt: r.txt, kind: r.kind, bar: r.bar })) : []);
+    const side = (x, win, score, stats, pill) => ({ logo: this.logoOf(x.team_id, S), name: this.tname(x.team_id) || x.name, win, score: fmt.n(score), stats: stats.filter(Boolean), pill,
+      wf: wf(L ? (x.expected_so_far?.games_used || x.expected_so_far?.in_progress ? x.expected_so_far : null) : x.missed ? x : null) });
+    let o;
+    if (L) {
+      const sd = (x, y) => side(x, x.pts >= y.pts, x.pts, [`proj ${fmt.n(x.proj)} (${fmt.n(x.p10)}–${fmt.n(x.p90)})`, `${fmt.n(x.gp_used)}/${x.cap} games · ${x.rem_cap} left`],
+        this.luckChip(x.expected_so_far?.luck_w, x.expected_so_far?.pct?.luck, true));
+      o = { tag: `Live · ${this.liveDayLabel}`, sides: [sd(L.home, L.away), sd(L.away, L.home)],
+        wp: [L.home.win_prob, L.away.win_prob], wpc: [this.teamColor(L.home.team_id, S), this.teamColor(L.away.team_id, S)], note: this.favoredWhy(L), tags: [] };
+    } else {
+      const pg = (x) => this.pregameP(S, x.mp, x.team_id);
+      const sd = (x) => side(x, x.result === 'W', x.pts, [pg(x) != null && `pregame ${fmt.pct(pg(x), 0)}`, `${fmt.n(x.gp)}/${x.cap} games · coaching ${fmt.pct(x.efficiency, 0)}`], this.luckChip(x.luck_w, x.pct?.luck));
+      const m = Math.abs(P.a.pts - P.b.pts);
+      o = { tag: 'Final', sides: [sd(P.a), sd(P.b)], tags: P.tags.map((t) => t.label),
+        note: `${this.tname(P.a.team_id)} won by ${fmt.n(m)}` + (P.playoff ? ' in the playoffs.' : '.') };
+    }
+    this.shareStart({ kind: 'duel', page: 'matchup', slug: `${fmt.seasonLabel(S)}-wk${this.weekSel}`, title: 'Matchup',
+      head: `Week ${this.weekSel}`, sub: `${fmt.seasonLabel(S)} season · ${this.wkDates(this.weekSel)}`, ...o });
+  },
+  shareWeek() {
+    const S = this.season, mp = this.weekSel, sd = (x, pts, win) => ({ logo: this.logoOf(x.team_id, S), name: this.tname(x.team_id) || x.name, pts: fmt.n(pts), win });
+    let games, tag;
+    if (this.isLiveWeek) {
+      tag = `Live · ${this.liveDayLabel}`;
+      games = (this.live?.matchups || []).map((m) => ({ a: sd(m.home, m.home.pts, m.home.pts >= m.away.pts), b: sd(m.away, m.away.pts, m.away.pts > m.home.pts),
+        info: `win chance ${fmt.pct(m.home.win_prob, 0)} – ${fmt.pct(m.away.win_prob, 0)}` }));
+    } else {
+      tag = 'Final';
+      games = this.gamesFor(mp).map((g) => ({ a: sd(g.a, g.a.pts, true), b: sd(g.b, g.b.pts, false),
+        info: [`won by ${fmt.n(Math.abs(g.a.pts - g.b.pts))}`, ...g.tags.map((t) => t.label)].join(' · ') }));
+    }
+    if (!games.length) return;
+    this.shareStart({ kind: 'week', page: 'week', slug: `${fmt.seasonLabel(S)}-wk${mp}`, title: `Week ${mp}`,
+      head: `Week ${mp} results`, sub: `${fmt.seasonLabel(S)} season · ${this.wkDates(mp)}`, tag, games });
+  },
+  // ---------- moves: one trade's verdict card
+  shareTrade(tr) {
+    const T = this.vzTradeTug(tr), O = this.vzTradeOdds(tr);
+    const pl = (p) => ({ hs: this.headshot(p.id), name: p.name, sub: p.since?.fpg != null ? `${fmt.n(p.since.fpg, 1)}/g since` : `${fmt.n(p.ros, 1)}/g rest of season` });
+    const sides = tr.teams.map((s, i) => ({ logo: this.logoOf(s.team_id), name: s.name, color: this.tradeColor(i),
+      grade: this.thGrade(this.thMatch(tr, s), 'total') || '–', gets: (s.in || []).map(pl), gives: (s.out || []).map(pl),
+      score: s.so_far ? fmt.n(this.tradeScore(s), 0) : '–', weekly: fmt.signed(s.weekly, 0), title: this.pctPts(s.odds.title) }));
+    this.shareStart({ kind: 'trade', page: 'trade', slug: tr.teams.map((s) => s.name).join('-').replace(/[^a-z0-9-]+/gi, '').slice(0, 40), title: 'Trade',
+      head: 'Trade verdict', sub: `Agreed ${fmt.date(tr.date)}`, sides, tug: T, odds: O.map((x) => ({ name: x.s.name, color: x.color, rows: x.rows })),
+      verdict: [tr.verdict.so_far, tr.even ? 'Going forward: close to even.' : tr.verdict.forward].filter(Boolean) });
+  },
+  // ---------- team card
+  async shareTeam() {
+    const T = this.T, S = this.season;
+    if (!T) return;
+    if (!this.ranksData) await this.loadRanks();
+    const od = this.season === this.odds?.season ? this.oddsFor(T.team_id) : null;
+    const dec = this.vzDecisions.find((r) => r.team_id === T.team_id), lc = this.luckChipFor(this.exTeamRow);
+    const pills = [lc && { txt: lc.txt, style: lc.style }, dec?.effTxt && { txt: dec.effTxt, style: `background: ${dec.effTone.bg}; color: ${dec.effTone.color}` },
+      dec?.decTxt && { txt: dec.decTxt, style: `background: ${dec.decTone.bg}; color: ${dec.decTone.color}` }].filter(Boolean);
+    const stats = [[fmt.rec(T), 'Record'], T.champion ? ['🏆 1st', 'Finish'] : T.rank_final ? [fmt.ord(T.rank_final), 'Finish'] : T.seed ? [`#${T.seed}`, 'Seed'] : null, [fmt.n(T.pf), 'Points for']].filter(Boolean);
+    const oddsT = od ? [['Playoffs', this.oddsPct(od.playoff, od.clinched_playoffs, od.eliminated)], ['Title', this.oddsPct(od.title)]] : [];
+    const bars = (this.vzScoreBars || []).map((w) => ({ h: w.bar, cls: w.cls, faded: w.faded, wk: (w.playoff ? 'P' : '') + w.mp, v: fmt.n(w.pts) }));
+    const top = this.teamPlayers.slice(0, 3).map((p) => ({ hs: this.headshot(p.player_id), name: p.name, sub: `${p.games} games · ${fmt.n(p.pts / Math.max(1, p.games), 1)}/g`, val: fmt.n(p.pts) }));
+    this.shareStart({ kind: 'team', page: 'team', slug: `${String(T.name).replace(/[^a-z0-9]+/gi, '-').slice(0, 30)}-${fmt.seasonLabel(S)}`, title: T.name,
+      head: T.name, sub: `${fmt.seasonLabel(S)} season`, logo: this.logoOf(T.team_id), color: this.colorOf(T.owner_id), stats, oddsT, pills, bars, top });
   },
   shareClose() { this.share = null; this.shareImg = null; this.shareBlob = null; },
   shareSetFmt(f) { if (this.shareFmt === f) return; this.shareFmt = f; this.shareRender(); },
