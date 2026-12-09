@@ -88,13 +88,13 @@ function base() {
       textStyle: { color: TOK('--ink'), fontSize: 12 }, padding: [8, 10],
       extraCssText: 'border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.14);',
     },
-    legend: { top: 0, left: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 12, itemGap: 16,
+    legend: { top: 0, left: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, itemGap: 14,
               textStyle: { color: TOK('--ink2'), fontSize: 12 } },
   };
 }
 const axis = (o = {}) => ({
   axisLine: { lineStyle: { color: TOK('--axis') } }, axisTick: { show: false },
-  axisLabel: { color: TOK('--muted'), fontSize: 11 }, splitLine: { lineStyle: { color: TOK('--grid') } }, ...o,
+  axisLabel: { color: TOK('--muted'), fontSize: 11.5 }, splitLine: { lineStyle: { color: TOK('--grid'), type: [3, 4], opacity: 0.7 } }, ...o,
 });
 const catAxis = (data, o = {}) => axis({ type: 'category', data, splitLine: { show: false }, ...o });
 // value axis for bar charts whose bars carry direct value labels: gridlines only, no tick labels
