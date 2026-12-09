@@ -57,6 +57,14 @@ window.Takeaways = {
     const big = (r) => [...r.segs].sort((a, b) => Math.abs(b.v) - Math.abs(a.v))[0];
     return `Best decisions: ${hi.name} (${hi.txt} vs average, mostly ${big(hi).label.toLowerCase()}). Worst: ${lo.name} (${lo.txt}, mostly ${big(lo).label.toLowerCase()}).`;
   },
+  _tk_difficulty() {
+    const R = this.vzDifficulty.filter((r) => !r.inactive); if (R.length < 2) return '';
+    const hi = R[0], lo = R[R.length - 1];
+    const hard = [...R].sort((a, b) => b.dif - a.dif)[0], easy = [...R].sort((a, b) => a.dif - b.dif)[0];
+    let s = `${hi.name} beat a typical manager in the same spots by ${fmt.n(Math.abs(hi.net), 0)} pts a week; ${lo.name} trailed by ${fmt.n(Math.abs(lo.net), 0)}.`;
+    s += ` Hardest calls: ${hard.name} (a typical manager loses ${fmt.n(hard.dif, 0)}/wk there; they came out ${hard.txt})`;
+    return s + (easy.team_id !== hard.team_id ? `; easiest: ${easy.name} (${fmt.n(easy.dif, 0)}/wk).` : '.');
+  },
   _tk_bench() {
     const T = this._tkTeams().filter((t) => t.bench_lost != null); if (T.length < 2) return '';
     const hi = this._tkTop(T, 'bench_lost'), lo = this._tkTop(T, 'bench_lost', 1);

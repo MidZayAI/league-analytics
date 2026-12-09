@@ -141,6 +141,7 @@ const FIND_TERMS = [
   ['Seed chances', '#/league/race', 'seedgrid'], ['Rooting guide', '#/teams', 'rooting'], ['Power rankings', '#/league/power', 'power'],
   ['Elo rating', '#/league/power', 'elo'], ['Expected wins', '#/league/luck/detail', null, 'Wins a team’s scores would earn against an average schedule.'],
     ['All-play record', '#/league/luck/detail', null, 'Your record if you played every team every week.'],
+  ['Decisions vs typical (difficulty)', '#/league/coaching', null, 'Points a week gained or lost vs a typical manager facing the same calls: sit/start (judged only on what was known that day), filling empty cap games, and pickups. Easy / Medium / Hard = thirds of that season’s teams by how many points a typical manager would leave on the table in their weeks.'],
   ['Coaching rating', '#/league/coaching', 'process'], ['Process', '#/league/coaching', 'process'], ['Games cap use', '#/league/coaching', 'cap'],
   ['Variance', '#/league/coaching', 'variance'], ['Depth', '#/league/coaching', 'depth'], ['Report card', '#/teams', 'report'],
   ['Manager tendencies', '#/teams/manager', 'tend'], ['Trade personality', '#/teams/manager', 'offerOwners'], ['Comps (plays most like)', '#/teams/manager', 'comps'],

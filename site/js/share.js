@@ -85,6 +85,12 @@ window.Share = {
         key: [...this.vzDecKeys.map((k) => [k[1], k[2]]), ['centre = average', 'var(--muted)']],
         rows: this.vzDecisions.map((r) => row(r, S, { mid: true, segs: r.segs.map((g) => g.style + '; border-radius: 3px'),
           pills: [r.effTxt && pill(r.effTxt, r.effTone.bg, r.effTone.color), r.decTxt && pill(r.decTxt, r.decTone.bg, r.decTone.color)].filter(Boolean) })) };
+    } else if (which === 'difficulty') {
+      o = { head: 'Decisions vs difficulty', sub: `${sl(S)} · pts a week vs a typical manager in the same spots`, note: this.tk('difficulty'),
+        key: [...this.vzDifKeys.map((k) => [k[1], k[2]]), ['centre = typical manager', 'var(--muted)']],
+        rows: this.vzDifficulty.map((r) => row(r, S, { mid: true, segs: r.segs.map((g) => g.style + '; border-radius: 3px'),
+          sub: `typical loses ${fmt.n(r.dif, 0)}/wk`,
+          pills: r.level ? [pill(r.level.txt, r.level.bg, r.level.color)] : [] })) };
     } else if (which === 'draft') {
       o = { head: 'Draft grades', sub: `${sl(S)} · pts vs a typical pick at the same slot, by round`, note: this.tk('draft'),
         key: [['Rounds 1-3', '#e6e9ed'], ['Rounds 4-7', '#8d96a0'], ['Rounds 8+', '#48515b'], ['centre = typical pick', 'var(--muted)']],
@@ -158,6 +164,8 @@ window.Share = {
     const dec = this.vzDecisions.find((r) => r.team_id === T.team_id), lc = this.luckChipFor(this.exTeamRow);
     const pills = [lc && { txt: lc.txt, style: lc.style }, dec?.effTxt && { txt: dec.effTxt, style: `background: ${dec.effTone.bg}; color: ${dec.effTone.color}` },
       dec?.decTxt && { txt: dec.decTxt, style: `background: ${dec.decTone.bg}; color: ${dec.decTone.color}` }].filter(Boolean);
+    const dv = this.vzDifficulty.find((r) => r.team_id === T.team_id);
+    if (dv) pills.push({ txt: `${dv.txt} vs typical` + (dv.level ? ` · ${dv.level.txt}` : ''), style: `background: color-mix(in srgb, var(--${dv.tone === 'bad' ? 'bad' : dv.tone === 'good' ? 'good' : 'ink2'}) 16%, transparent); color: var(--${dv.tone === 'bad' ? 'bad' : dv.tone === 'good' ? 'good' : 'ink2'})` });
     const stats = [[fmt.rec(T), 'Record'], T.champion ? ['🏆 1st', 'Finish'] : T.rank_final ? [fmt.ord(T.rank_final), 'Finish'] : T.seed ? [`#${T.seed}`, 'Seed'] : null, [fmt.n(T.pf), 'Points for']].filter(Boolean);
     const oddsT = od ? [['Playoffs', this.oddsPct(od.playoff, od.clinched_playoffs, od.eliminated)], ['Title', this.oddsPct(od.title)]] : [];
     const bars = (this.vzScoreBars || []).map((w) => ({ h: w.bar, cls: w.cls, faded: w.faded, wk: (w.playoff ? 'P' : '') + w.mp, v: fmt.n(w.pts) }));

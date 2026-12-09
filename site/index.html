@@ -4348,6 +4348,37 @@
           </template>
         </div>
       </div>
+      <div class="card" x-show="vzDifficulty.length">
+        <div class="mb-2"><div class="flex items-start justify-between gap-2"><h3>Decisions vs difficulty</h3><button class="btn-ghost !text-ink font-semibold shrink-0 -mt-1" @click="shareLeague('difficulty')">Share</button></div>
+          <div class="sub">Points a week gained or lost vs a <b>typical manager facing the same calls</b>. A thin, injured roster has nothing to bench but holes to fill; a deep one has close sit/start calls. Each is judged against what a typical manager does in that spot, using only what was known that day. The pill ranks how hard each team’s calls were this season (thirds: Easy / Medium / Hard), with how much a typical manager would lose there.</div></div>
+        <div class="takeaway" x-show="tk('difficulty')" x-text="tk('difficulty')"></div>
+        <div class="rr-key"><template x-for="k in vzDifKeys" :key="k[0]"><span><i :style="`background: ${k[2]}`"></i><span x-text="k[1]"></span></span></template><span>· centre = typical manager</span></div>
+        <div class="rr-list wide">
+          <template x-for="r in vzDifficulty" :key="r.team_id">
+            <a class="rr" :href="vzHref(r.team_id)" :title="r.title">
+              <span class="rr-rank" x-text="r.rank"></span>
+              <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)">
+              <span class="rr-who"><span class="rr-name" x-text="r.name"></span>
+                <span class="flex flex-wrap gap-1 mt-0.5"><span class="stat-pill" :style="`background: ${r.level?.bg}; color: ${r.level?.color}`" x-show="r.level" x-text="r.level?.txt"></span></span>
+                <span class="rr-sub" x-text="r.sub"></span></span>
+              <span class="rr-track div"><template x-for="g in r.segs" :key="g.key"><i :style="g.style + '; border-radius: 2px'"></i></template></span>
+              <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+            </a>
+          </template>
+        </div>
+        <div class="mt-3" x-show="vzHardWeeks.length">
+          <div class="text-xs text-muted mb-1.5">Hardest weeks this season</div>
+          <div class="grid gap-2 sm:grid-cols-3">
+            <template x-for="w in vzHardWeeks" :key="w.team_id + '-' + w.mp">
+              <div class="rounded-lg px-3 py-2" style="background: var(--wash)">
+                <div class="flex items-center gap-2"><img class="logo w-5 h-5" :src="logoOf(w.team_id)" alt="" @error="$el.src = avatarOf(w.team_id)"><span class="text-sm font-semibold truncate" x-text="w.name"></span></div>
+                <div class="text-xs text-ink2 mt-0.5" x-text="`Week ${w.mp} · ${w.why}`"></div>
+                <div class="text-xs mt-0.5"><span class="text-muted" x-text="`Typical loses ${w.dif} · `"></span><span class="font-semibold" :class="w.tone" x-text="`${w.dvt} vs typical`"></span></div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
       <div class="card" x-data="{ tv: false }">
         <div class="flex flex-wrap items-start justify-between gap-3 mb-2">
           <div><h3>Week by week</h3><div class="sub" x-text="vzGridMode === 'eff' ? 'Share of the best possible lineup each team captured, every week. Greener = better than most team-weeks this season. Hover a cell for missed starts.' : 'Cap games left unused each week. Red = games given away; · = used the full cap.'"></div></div>
@@ -6393,7 +6424,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=016b3cf792"></script>
-<script src="js/core.js?v=187331ed53"></script>
+<script src="js/core.js?v=365337830c"></script>
 <script src="js/legacy.js?v=b630601262"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
@@ -6410,10 +6441,10 @@
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
-<script src="js/viz.js?v=0e2ed2da6e"></script>
-<script src="js/takeaways.js?v=a37fe104ad"></script>
+<script src="js/viz.js?v=0074d1a27e"></script>
+<script src="js/takeaways.js?v=1a50a94cfb"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
-<script src="js/share.js?v=91309cad97"></script>
+<script src="js/share.js?v=fee2c8dc10"></script>
 <script src="js/power.js?v=764e9865d2"></script>
 <script src="js/app.js?v=a0e2718f8a"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>

@@ -291,6 +291,45 @@ window.Viz = {
       });
   },
 
+  // ---------- Coaching: decisions vs a typical manager facing the same calls (pipeline/difficulty.py)
+  vzDifKeys: [['dvt_lineup', 'Sit/start', 'var(--s4)'], ['dvt_fill', 'Filling holes', 'var(--s2)'], ['dvt_pickups', 'Pickups', 'var(--s3)']],
+  // Easy / Medium / Hard = thirds of this season's teams by difficulty per week (league-wide difficulty drifts by
+  // season, so one all-time scale would call nearly every team in a light season "Easy")
+  difLevel(perWeek, vals) {
+    if (perWeek == null || !vals?.length) return null;
+    const below = vals.filter((v) => v < perWeek).length / Math.max(1, vals.length - 1);
+    const lv = below < 1 / 3 ? 'Easy' : below < 2 / 3 ? 'Medium' : 'Hard';
+    const col = lv === 'Hard' ? 'var(--warn)' : lv === 'Easy' ? 'var(--data-2)' : 'var(--ink2)';
+    return { lv, txt: `${lv} calls`, color: col, bg: `color-mix(in srgb, ${col} ${lv === 'Medium' ? 10 : 20}%, transparent)` };
+  },
+  get vzDifficulty() {
+    const R = (this.ranksData?.seasons || []).filter((r) => r.season === this.season && r.dvt_weeks > 0);
+    if (R.length < 2) return [];
+    const pw = (r, k) => (r[k] || 0) / r.dvt_weeks;
+    const parts = (r) => this.vzDifKeys.map(([k, label, color]) => ({ key: k, label, color, v: pw(r, k) }));
+    const m = Math.max(...R.flatMap((r) => { const P = parts(r); return [P.reduce((s, x) => s + Math.max(0, x.v), 0), P.reduce((s, x) => s - Math.min(0, x.v), 0)]; })) || 1;
+    const T = Object.fromEntries((this.S?.teams || []).map((t) => [t.team_id, t]));
+    const D = Object.fromEntries(this.vzDecisions.map((d) => [d.team_id, d]));
+    const difs = R.filter((r) => !r.inactive).map((r) => pw(r, 'difficulty'));
+    return R.map((r) => ({ r, net: pw(r, 'dvt') })).sort((a, b) => b.net - a.net).map(({ r, net }, i) => {
+      const P = parts(r), dif = pw(r, 'difficulty'), L = this.difLevel(dif, difs), t = T[r.team_id] || {}, d = D[r.team_id];
+      return { team_id: r.team_id, name: t.name || r.name, rank: i + 1, net, dif, level: L, inactive: r.inactive,
+        txt: fmt.signed(net, 0) + '/wk', tone: this.signTone(net, 3),
+        difTxt: L ? `${L.txt} · typical loses ${fmt.n(dif, 0)}/wk` : '',
+        segs: this.stackSegs(P, m), sub: `typical loses ${fmt.n(dif, 0)} · ` + P.map((x) => `${x.label} ${fmt.signed(x.v, 0)}`).join(' · ') + (r.inactive ? ' · stopped managing' : ''),
+        title: `vs a typical manager in the same spots: ${fmt.signed(net, 1)}/wk (` + P.map((x) => `${x.label} ${fmt.signed(x.v, 1)}`).join(', ') + `). `
+          + `Difficulty: a typical manager loses ${fmt.n(dif, 0)}/wk here. Spare games ${fmt.n(pw(r, 'spare'), 1)}/wk · holes to fill ${fmt.n(pw(r, 'holes'), 1)}/wk. `
+          + (d ? `Raw: ${d.decTxt || ''}${d.effTxt ? ' · ' + d.effTxt : ''} · decisions ${d.txt} vs league average.` : '') };
+    });
+  },
+  // the selected season's 3 hardest team-weeks and how each team handled them
+  get vzHardWeeks() {
+    const W = (this.ranksData?.weeks || []).filter((w) => w.season === this.season && w.difficulty != null && !w.inactive);
+    return [...W].sort((a, b) => b.difficulty - a.difficulty).slice(0, 3).map((w) => ({ team_id: w.team_id, mp: w.mp,
+      name: this.team(w.team_id)?.name || w.name, dif: fmt.n(w.difficulty, 0), dvt: fmt.signed(w.dvt, 0), tone: this.signTone(w.dvt, 5),
+      why: w.holes >= 1 ? `${fmt.n(w.holes, 0)} hole${w.holes >= 1.5 ? 's' : ''} to fill` : w.spare > 6 ? `${w.spare} spare games to sort` : 'close sit/start calls' }));
+  },
+
   // ---------- League › Health: one headline number (pts/wk vs this roster's normal), bar = what was lost vs normal
   get vzHealth() {
     const T = this.hData?.teams || [];
