@@ -226,4 +226,41 @@ window.Viz = {
     const pc = (v) => ((Math.max(lo, v) - lo) / (hi - lo)) * 100;
     return rows.map((r, i) => ({ ...r, i, bar: `left: ${pc(r.a).toFixed(2)}%; width: ${Math.max(pc(r.b) - pc(r.a), 0.8).toFixed(2)}%` }));
   },
+
+  // ---------- Records › all-time head-to-head as a heat table (rows/cols sorted by win %)
+  get vzH2h() {
+    const Hs = this.history;
+    if (!Hs?.h2h) return null;
+    const H = Hs.h2h;
+    const O = [...Hs.all_time].filter((a) => a.w + a.l + a.t > 0).sort((a, b) => b.win_pct - a.win_pct)
+      .map((a) => ({ id: a.owner_id, name: this.profile(a.owner_id).name || this.owner(a.owner_id), logo: this.ownerLogo(a.owner_id), rec: `${a.w}-${a.l}${a.t ? '-' + a.t : ''}`, pct: a.win_pct }));
+    const tone = (v) => { const c = v < 0.5 ? '--bad' : v > 0.5 ? '--good' : '--ink2'; const k = Math.round(Math.min(1, Math.abs(v - 0.5) * 2) * 38) + 6; return `background: color-mix(in srgb, var(${c}) ${k}%, transparent)`; };
+    return { cols: O, rows: O.map((y) => ({ ...y, href: this.teamHref(y.id), cells: O.map((x) => {
+      if (x.id === y.id) return { id: x.id, txt: '', style: 'background: var(--wash)', title: '' };
+      const r = H[y.id]?.[x.id]; const g = r ? r.w + r.l + r.t : 0;
+      if (!g) return { id: x.id, txt: '–', style: '', title: `${y.name} never played ${x.name}` };
+      const v = (r.w + 0.5 * r.t) / g;
+      return { id: x.id, txt: `${r.w}-${r.l}`, style: tone(v),
+        title: `${y.name} vs ${x.name}: ${r.w}-${r.l}${r.t ? '-' + r.t : ''} (${Math.round(v * 100)}%) · playoffs ${r.playoff_w}-${r.playoff_l} · points ${fmt.n(r.pf)}–${fmt.n(r.pa)}` };
+    }) })) };
+  },
+
+  // ---------- Moves › Draft: spots gained vs league, stacked by round group
+  get vzDraft() {
+    const G = this.DR?.grades;
+    if (!G?.length) return [];
+    const keys = [['1-3', 'var(--k1)'], ['4-7', 'var(--k3)'], ['8+', 'var(--k5)']];
+    const avg = Object.fromEntries(keys.map(([k]) => [k, G.reduce((s, g) => s + g.by_round[k], 0) / G.length]));
+    const parts = (g) => keys.map(([k, color]) => ({ key: k, label: `Rounds ${k}`, v: Math.round(g.by_round[k] - avg[k]), color }));
+    const m = Math.max(...G.flatMap((g) => { const P = parts(g); return [P.reduce((s, x) => s + Math.max(0, x.v), 0), P.reduce((s, x) => s - Math.min(0, x.v), 0)]; })) || 1;
+    const net = (g) => parts(g).reduce((s, x) => s + x.v, 0);
+    return G.slice().sort((a, b) => net(b) - net(a)).map((g, i) => ({ ...g, rank: i + 1, name: this.drName(g.team_id), tone: this.signTone(net(g), 10),
+      txt: fmt.signed(net(g), 0), segs: this.stackSegs(parts(g), m),
+      sub: parts(g).map((x) => `R${x.key} ${fmt.signed(x.v, 0)}`).join(' · ') + ` · ${fmt.signed(g.vs_avg, 0)} pts vs league` }));
+  },
+  vzDraftKeys: [['1-3', 'var(--k1)'], ['4-7', 'var(--k3)'], ['8+', 'var(--k5)']],
+  get vzWaivers() {
+    return this.rankRows(this.DR?.waivers, { val: (w) => w.vs_avg, diverging: true, band: 25 })
+      .map((r) => ({ ...r, name: this.drName(r.team_id), sub: `${fmt.n(r.par, 0)} pts above replacement · ${r.hits}/${r.adds} pickups paid off` }));
+  },
 };

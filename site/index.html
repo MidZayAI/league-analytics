@@ -3296,7 +3296,18 @@
           <div class="font-medium text-sm mb-0.5">Spots gained vs the league, by round</div>
           <div class="sub mb-1">How far each team's picks out- or under-performed where they were taken, compared with the league average.</div>
           <div class="takeaway" x-show="tk('draft')" x-text="tk('draft')"></div>
-          <div class="chart h-72" x-chart="drChart()"></div>
+          <div class="flex flex-wrap gap-3 t-cap text-muted mb-2"><template x-for="k in vzDraftKeys" :key="k[0]"><span class="inline-flex items-center gap-1.5"><i class="inline-block w-2.5 h-2.5 rounded-sm" :style="`background: ${k[1]}`"></i><span x-text="`Rounds ${k[0]}`"></span></span></template><span>· centre line = league average</span></div>
+          <div class="rr-list wide">
+            <template x-for="r in vzDraft" :key="r.team_id">
+              <a class="rr" :href="vzHref(r.team_id)">
+                <span class="rr-rank" x-text="r.rank"></span>
+                <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = silhouette">
+                <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="r.sub"></span></span>
+                <span class="rr-track div" :title="r.sub"><template x-for="g in r.segs" :key="g.key"><i :style="g.style + '; border-radius: 2px'"></i></template></span>
+                <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+              </a>
+            </template>
+          </div>
         </div>
 
         <!-- pick board -->
@@ -3580,7 +3591,17 @@
         <div class="card">
           <div class="font-medium text-sm mb-0.5">Waiver points vs the league</div>
           <div class="sub mb-1">Points above replacement that counted in the lineup from pickups, compared with the league average.</div>
-          <div class="chart h-64" x-chart="drWaiverChart()"></div>
+          <div class="rr-list wide">
+            <template x-for="r in vzWaivers" :key="r.team_id">
+              <a class="rr" :href="vzHref(r.team_id)">
+                <span class="rr-rank" x-text="r.rank"></span>
+                <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = silhouette">
+                <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="r.sub"></span></span>
+                <span class="rr-track div"><i :style="r.bar"></i></span>
+                <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+              </a>
+            </template>
+          </div>
         </div>
 
         <!-- details -->
@@ -5788,8 +5809,15 @@
           <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
         </div>
         <div class="takeaway" x-show="tk('h2h')" x-text="tk('h2h')"></div>
-        <div x-show="!tv" class="scroll-x"><div class="chart h-96" style="min-width: 720px" x-chart="h2hChart()"></div></div>
-        <div x-show="!tv" class="legend-ramp"><span>Losing record</span><span class="bar" :style="`background: linear-gradient(90deg, ${dark ? '#e66767, #383835, #3987e5' : '#e34948, #f0efec, #2a78d6'})`"></span><span>Winning record</span></div>
+        <div x-show="!tv" class="scroll-x"><table class="htbl" x-show="vzH2h">
+          <thead><tr><th></th><template x-for="c in vzH2h?.cols || []" :key="c.id"><th :title="c.name"><img class="logo w-6 h-6 mx-auto" :src="c.logo" alt="" loading="lazy" @error="$el.src = silhouette"></th></template><th class="!text-right">All-time</th></tr></thead>
+          <tbody><template x-for="r in vzH2h?.rows || []" :key="r.id"><tr>
+            <td class="who"><a class="flex items-center gap-2 min-w-0" :href="r.href"><img class="logo w-7 h-7 shrink-0" :src="r.logo" alt="" loading="lazy" @error="$el.src = silhouette"><span class="t-sm font-semibold truncate max-w-[9rem]" x-text="r.name"></span></a></td>
+            <template x-for="c in r.cells" :key="c.id"><td class="c" :style="c.style" :title="c.title" x-text="c.txt"></td></template>
+            <td class="sum"><span x-text="r.rec"></span> <span class="text-muted font-semibold" x-text="fmt.pct(r.pct, 0)"></span></td>
+          </tr></template></tbody>
+        </table></div>
+        <div x-show="!tv" class="legend-ramp"><span>Losing record</span><span class="bar" :style="`background: linear-gradient(90deg, var(--bad), var(--wash), var(--good))`"></span><span>Winning record</span></div>
         <div x-show="tv" x-html="tableHtml(h2hChart())"></div>
       </div>
 
@@ -6096,7 +6124,7 @@
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
 <script src="js/league.js?v=3a6c55e0e4"></script>
-<script src="js/history.js?v=31b6fc2237"></script>
+<script src="js/history.js?v=26a8d8b47e"></script>
 <script src="js/odds.js?v=e5300c4f44"></script>
 <script src="js/injuries.js?v=7207da1b9a"></script>
 <script src="js/waivers.js?v=5edb42870e"></script>
@@ -6108,7 +6136,7 @@
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
-<script src="js/viz.js?v=c16493af0e"></script>
+<script src="js/viz.js?v=9b909d9bac"></script>
 <script src="js/takeaways.js?v=5abb90ea0d"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
 <script src="js/share.js?v=0a94cc2f23"></script>

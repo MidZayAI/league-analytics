@@ -88,16 +88,17 @@ window.History = {
     const col = (o) => { const s = this.profile(o).color_slot; return s ? TOK(`--s${s}`) : TOK('--muted'); };
     return {
       option: {
-        ...base(), grid: { ...base().grid, top: 22, right: 16, bottom: 56, left: 8 },
-        legend: { bottom: 0, left: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: TOK('--ink2'), fontSize: 11 } },
+        ...base(), grid: { ...base().grid, top: 22, right: 118, bottom: 8, left: 8 },
+        legend: { show: false },
         tooltip: { ...base().tooltip, trigger: 'axis', formatter: (ps) => {
           const rows = ps.filter((p) => p.value && p.value[1] != null).sort((a, b) => b.value[1] - a.value[1]);
           return `<b>${lab(ps[0]?.value?.[0])}</b>` + rows.map((p) => tipRow(esc(p.seriesName), Math.round(p.value[1]))).join(''); } },
         xAxis: axis({ type: 'value', min: -1, max: E.steps.length - 1, axisLabel: { show: false }, splitLine: { show: false } }),
-        yAxis: axis({ type: 'value', scale: true, axisLabel: { color: TOK('--muted'), fontSize: 11 } }),
+        yAxis: axis({ type: 'value', scale: true, axisLabel: { color: TOK('--muted'), fontSize: 11 }, splitLine: { lineStyle: { color: TOK('--grid'), type: 'dashed', opacity: 0.6 } } }),
         series: R.map((r, k) => ({ type: 'line', name: r.name, showSymbol: false, smooth: 0.2, connectNulls: false, data: this.eloGaps(E.series[r.owner_id] || [], E.steps),
           lineStyle: { width: r.active ? 2 : 1, color: col(r.owner_id), opacity: r.active ? 1 : 0.5 }, itemStyle: { color: col(r.owner_id) },
-          endLabel: { show: r.active, formatter: () => '', },
+          endLabel: { show: r.active, formatter: () => `${r.name.length > 14 ? r.name.slice(0, 13) + '…' : r.name}  ${Math.round(r.now)}`, color: col(r.owner_id), fontSize: 11, fontWeight: 600, distance: 6 },
+          labelLayout: { moveOverlap: 'shiftY' },
           markLine: k === 0 ? { silent: true, symbol: 'none', lineStyle: { color: TOK('--grid'), type: 'solid' },
             label: { position: 'end', formatter: (p) => fmt.seasonLabel(p.data.season), color: TOK('--muted'), fontSize: 10 },
             data: [...starts.map(([i, s]) => ({ xAxis: i - 0.5, season: s })), { yAxis: 1500, season: null, label: { show: false }, lineStyle: { type: 'dashed', color: TOK('--axis') } }] } : undefined })),
