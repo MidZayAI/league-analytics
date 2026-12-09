@@ -2,7 +2,26 @@
    quality what matters), for the games left this week and next week, in league scoring. */
 
 window.Waivers = {
-  waivers: null, today: null, wvSort: 'fpg', wvPos: 'All', wvTeam: '', wvOpen: null, wvMode: 'week', wvByeSet: false,
+  waivers: null, today: null, wvSort: 'fpg', wvPos: 'All', wvTeam: '', wvOpen: null, wvMode: 'week', wvByeSet: false, wvTab: 'pickups',
+  // the answer first: the top 3 healthy free agents (vs your weakest player when a team is picked)
+  get wvBest() {
+    const f = (r) => this.wvFpg(r);
+    const R = (this.waivers?.players || []).filter((r) => !r.stash && f(r) != null).slice().sort((a, b) => f(b) - f(a)).slice(0, 3);
+    const w = this.wvWeakest;
+    return R.map((r) => {
+      const up = this.wvTeam ? this.wvUpgrade(r) : null;
+      return { r, up, pill: up != null && w ? `${fmt.signed(up, 1)}/g vs ${w.name.split(' ').slice(-1)[0]}` : r.owned != null ? `${Math.round(r.owned)}% owned` : '',
+        tone: up == null ? 'neutral' : up > 0.5 ? 'good' : up < -0.5 ? 'bad' : 'neutral',
+        fpg: f(r), games: this.wvSort === 'fpg' ? (r.this?.games || 0) + (r.next?.games || 0) : r[this.wvSort]?.games || 0 };
+    });
+  },
+  // FP/g cell tint among the listed rows (same green family as the stats tables)
+  wvTint(r, rows) {
+    const v = this.wvFpg(r), V = rows.map((x) => this.wvFpg(x)).filter((x) => x != null);
+    if (v == null || V.length < 3) return '';
+    const lo = Math.min(...V), hi = Math.max(...V), p = hi > lo ? (v - lo) / (hi - lo) : 0.5;
+    return `background: color-mix(in srgb, var(--good) ${Math.round(4 + p * p * 26)}%, transparent)`;
+  },
 
   async loadWaivers() {
     const get = (f) => fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);

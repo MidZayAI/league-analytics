@@ -265,6 +265,8 @@
   .tug { position: relative; display: flex; height: 10px; border-radius: 99px; overflow: hidden; gap: 2px; }
   .tug > i { display: block; height: 100%; }
   .tug > b { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--surface); }
+  .wv-tab { padding: 8px 12px; font-size: 14px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+  .wv-tab:hover { color: var(--ink); } .wv-tab.active { color: var(--ink); border-bottom-color: var(--s1); }
   .ex-x { font-size: 13px; line-height: 1; color: var(--muted); padding: 0 3px; }
   .ex-x:hover { color: var(--bad); }
   .ex-cb { width: 18px; height: 18px; flex-shrink: 0; border-radius: 5px; border: 1.5px solid var(--muted); color: #fff; font-size: 11px; font-weight: 800; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
@@ -897,10 +899,6 @@
         <div>
           <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Waiver wire
             <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How pickups are ranked">i</button><span class="pop" x-show="o" x-text="wvMode === 'long' ? glossary.longterm : wvMode === 'today' ? glossary.today : glossary.waivers"></span></span></h1>
-          <div class="flex gap-1.5 flex-wrap mt-2">
-            <a class="week-chip" href="#stream-or-keep" @click.prevent="document.getElementById('stream-or-keep')?.scrollIntoView({ behavior: 'smooth' })">Stream or keep? &darr;</a>
-            <a class="week-chip" href="#/moves/injuries">Injury report</a>
-          </div>
         </div>
         <select class="week-chip !pr-7" x-model="wvTeam" aria-label="Compare with your team">
           <option value="">Compare with my team…</option>
@@ -911,8 +909,32 @@
       <div class="card !py-2.5 text-[12.5px] text-ink2" x-show="waivers && live?.bye_week" x-text="`Week ${live?.mp} is a bye, so games this week don't count. Rankings default to week ${live?.plan_mp}; pick up players for it any time this week.`"></div>
       <div class="text-[12.5px] text-muted" x-show="waivers && !waivers.sleeper_ok">Sleeper projections are unavailable right now; ranking uses our model only.</div>
 
+      <!-- the answer first: best moves now -->
+      <div x-show="waivers && wvBest.length">
+        <div class="flex items-baseline justify-between gap-2 mb-2"><h3>Best moves now</h3><span class="t-cap text-muted" x-text="(wvSort === 'fpg' ? 'both weeks' : wvWeekLabel(wvSort)) + (wvTeam ? ' · vs your weakest healthy player, per game' : ' · compare with your team (above) to see the upgrade')"></span></div>
+        <div class="grid sm:grid-cols-3 gap-2.5">
+          <template x-for="(b, i) in wvBest" :key="b.r.id">
+            <button class="card !p-3 text-left flex items-center gap-3 min-w-0 hover:bg-[var(--surface2)]" @click="wvTab = 'pickups'; wvMode = 'week'; wvPos = 'All'; wvOpen = b.r.id">
+              <span class="relative shrink-0"><img class="hs w-12 h-12" :src="headshot(b.r.id)" alt="" loading="lazy" @error="$el.src = silhouette"><span class="absolute -left-1 -top-1 w-5 h-5 rounded-full grid place-items-center t-cap font-bold" style="background: var(--ink); color: var(--surface)" x-text="i + 1"></span></span>
+              <span class="min-w-0 flex-1">
+                <span class="block font-bold t-base truncate" x-text="b.r.name"></span>
+                <span class="block t-cap text-muted truncate" x-text="`${b.r.team} · ${b.r.pos} · ${games(b.games)}${wvSort === 'fpg' ? ' in 2 wks' : ''}` + (b.r.why ? ` · ${b.r.why}` : '')"></span>
+                <span class="stat-pill mt-1" :class="b.tone" x-show="b.pill" x-text="b.pill"></span>
+              </span>
+              <span class="text-right shrink-0"><span class="block t-num leading-none" x-text="fmt.n(b.fpg, 1)"></span><span class="t-cap text-muted">FP/g</span></span>
+            </button>
+          </template>
+        </div>
+      </div>
+
+      <div class="flex gap-1.5 overflow-x-auto pb-1 border-b" style="border-color: var(--grid)" x-show="waivers || stData">
+        <template x-for="t in [['pickups', 'Pickups'], ['openings', `Injury openings${injOpenings.length ? ' · ' + injOpenings.length : ''}`], ['stream', 'Stream or keep'], ['injuries', 'Injury report']]" :key="t[0]">
+          <button class="wv-tab" :class="wvTab === t[0] && 'active'" @click="wvTab = t[0]; if (t[0] === 'injuries') injOpen = true" x-text="t[1]"></button>
+        </template>
+      </div>
+
       <!-- stream or keep: this team's best add/drop this week (full card on the team page) -->
-      <template x-for="x in (wvTeam && stTop(wvTeam) ? [stTop(wvTeam)] : [])" :key="'st' + wvTeam">
+      <template x-for="x in (wvTab === 'stream' && wvTeam && stTop(wvTeam) ? [stTop(wvTeam)] : [])" :key="'st' + wvTeam">
         <a class="card flex items-center gap-3 min-w-0" :href="stTeamLink(wvTeam)">
           <img class="hs w-10 h-10 shrink-0" :src="headshot(x.p.add.id)" alt="" loading="lazy" @error="$el.src = silhouette">
           <div class="min-w-0 flex-1 text-[12.5px]">
@@ -929,11 +951,11 @@
       </template>
 
       <!-- injury openings (from the injury report): free agents who gain while a starter sits -->
-      <div class="card" x-show="injOpenings.length">
+      <div class="card" x-show="wvTab === 'openings' && injOpenings.length">
         <div class="flex items-center justify-between gap-2">
           <h3 class="flex items-center gap-1.5">Injury openings
             <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="About injury openings">i</button><span class="pop" x-show="o" x-text="glossary.injuries"></span></span></h3>
-          <button class="btn-ghost" @click="injOpen = !injOpen" x-text="injOpen ? 'Hide injury report' : 'Full injury report'"></button>
+          <button class="btn-ghost" @click="wvTab = 'injuries'; injOpen = true">Full injury report</button>
         </div>
         <div class="sub mb-1">Free agents expected to gain while a teammate sits.</div>
         <template x-for="o in injOpenings" :key="o.id + '-' + o.because_id">
@@ -948,13 +970,14 @@
         </template>
       </div>
 
-      <div class="flex gap-1.5" x-show="waivers">
+      <div class="card text-sm text-ink2" x-show="wvTab === 'openings' && !injOpenings.length">No free agent gains much from an injury right now.</div>
+      <div class="flex gap-1.5" x-show="waivers && wvTab === 'pickups'">
         <button class="week-chip" :class="wvMode === 'today' && 'active'" @click="wvMode = 'today'">Today</button>
         <button class="week-chip" :class="wvMode === 'week' && 'active'" @click="wvMode = 'week'">This week</button>
         <button class="week-chip" :class="wvMode === 'long' && 'active'" @click="wvMode = 'long'">Long-term</button>
       </div>
       <!-- today: betting lines only -->
-      <div x-show="waivers && wvMode === 'today'" class="space-y-3">
+      <div x-show="waivers && wvTab === 'pickups' && wvMode === 'today'" class="space-y-3">
         <div class="card !py-2.5 text-[12.5px] text-ink2" x-show="live?.bye_week">Bye week: today's games don't count for anyone, so start/sit doesn't matter.</div>
         <div class="card text-sm text-ink2" x-show="!today || !today.free.length">No lines posted yet for today's games. Sportsbooks post player props about a day ahead; check back closer to tip-off.</div>
 
@@ -1052,7 +1075,7 @@
       </div>
 
       <!-- long-term: rest-of-season FP/g, upside range, why -->
-      <div x-show="waivers && wvMode === 'long'" class="space-y-2">
+      <div x-show="waivers && wvTab === 'pickups' && wvMode === 'long'" class="space-y-2">
         <div class="flex flex-wrap gap-1.5">
           <template x-for="p in ['All', 'PG', 'SG', 'SF', 'PF', 'C']" :key="p">
             <button class="week-chip" :class="wvPos === p && 'active'" @click="wvPos = p" x-text="p"></button>
@@ -1110,7 +1133,7 @@
         <div class="text-[12.5px] text-muted">Rest of season = most likely FP per game from here on, with temporary bumps (a star teammate out short-term, hot streaks) stripped out and lasting changes (ramp-ups, rookie growth, long-term injuries ahead of him) built in. Upside = a realistic good case: about 1 in 4 similar players reached it in past seasons.</div>
       </div>
 
-      <div x-show="wvMode === 'week'" class="space-y-4">
+      <div x-show="wvTab === 'pickups' && wvMode === 'week'" class="space-y-4">
       <div class="flex flex-wrap gap-1.5" x-show="waivers">
         <template x-for="s in [['fpg', 'Both weeks'], ['this', wvWeekLabel('this')], ['next', wvWeekLabel('next')]]" :key="s[0]">
           <button class="week-chip" :class="wvSort === s[0] && 'active'" @click="wvSort = s[0]" x-text="s[1]" x-show="s[0] === 'fpg' || waivers?.weeks?.[s[0]]"></button>
@@ -1155,7 +1178,7 @@
                   </div>
                   <div class="hidden sm:block text-right"><div class="font-bold" x-text="fmt.n(r.this?.fpg, 1)"></div><div class="text-[12.5px] text-muted" x-text="games(r.this?.games)"></div></div>
                   <div class="hidden sm:block text-right"><div class="font-bold" x-text="fmt.n(r.next?.fpg, 1)"></div><div class="text-[12.5px] text-muted" x-text="games(r.next?.games)"></div></div>
-                  <div class="hidden sm:block text-right font-extrabold" :class="wvTeam && (wvUpgrade(r) > 0 ? 'up' : 'down')"
+                  <div class="hidden sm:block text-right font-extrabold rounded-lg px-2 py-1.5 -my-1" :class="wvTeam && (wvUpgrade(r) > 0 ? 'up' : 'down')" :style="wvTeam ? '' : wvTint(r, group.rows)"
                        x-text="wvTeam ? fmt.signed(wvUpgrade(r), 1) : fmt.n(wvFpg(r), 1)"></div>
                 </button>
                 <div x-show="wvOpen === r.id" class="px-4 pb-3 text-[12.5px] text-ink2 space-y-1.5">
@@ -1180,7 +1203,7 @@
     </template>
 
     <!-- ============ INJURIES ============ -->
-    <template x-if="page === 'waivers' && injOpen">
+    <template x-if="page === 'waivers' && wvTab === 'injuries'">
     <section class="space-y-4" id="injury-report">
       <div class="flex flex-wrap items-end justify-between gap-2">
         <div>
@@ -5277,8 +5300,8 @@
     </template>
 
     <!-- ============ STREAM OR KEEP (league study) ============ -->
-    <template x-if="page === 'waivers'">
-    <section id="stream-or-keep" class="space-y-4 scroll-mt-20 pt-4 border-t" style="border-color: var(--grid)">
+    <template x-if="page === 'waivers' && wvTab === 'stream'">
+    <section id="stream-or-keep" class="space-y-4 scroll-mt-20">
       <div>
         <div class="label" x-text="stHead ? `${stHead.seasons} finished seasons · every team` : 'League history'"></div>
         <h2 class="text-xl md:text-2xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">Stream or keep?
@@ -6157,7 +6180,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=016b3cf792"></script>
-<script src="js/core.js?v=3a66e5acfc"></script>
+<script src="js/core.js?v=187331ed53"></script>
 <script src="js/legacy.js?v=b630601262"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
@@ -6165,7 +6188,7 @@
 <script src="js/history.js?v=66f72d1c61"></script>
 <script src="js/odds.js?v=e5300c4f44"></script>
 <script src="js/injuries.js?v=7207da1b9a"></script>
-<script src="js/waivers.js?v=5edb42870e"></script>
+<script src="js/waivers.js?v=b84722164b"></script>
 <script src="js/trades.js?v=6be376ef78"></script>
 <script src="js/draft.js?v=4b0e80ba25"></script>
 <script src="js/swings.js?v=52f2022e27"></script>

@@ -125,7 +125,7 @@ const PAGE_LEDE = {
   coaching: 'Who gets the most out of their roster: lineup calls, points left on the bench, games cap use, and how steady or streaky each team is.',
   team: 'One team in three tabs: this season (Overview), how they manage (Manager), and their record over time (History).',
   comps: 'Which past team-seasons each team plays most like.',
-  waivers: 'Who to pick up: the best free agents for the rest of this week and beyond, the injury report, and whether to drop someone to stream (bottom of the page).',
+  waivers: 'Who to pick up: the best free agents for the rest of this week and beyond, the injury report, and whether to drop someone to stream, one tab each.',
   streaming: 'Is it worth dropping a player for someone with more games this week? What this league’s history says.',
   trades: 'Judge any trade: what each side gets now and for the rest of the season.',
   draft: 'How each draft and each pickup turned out.',
@@ -301,7 +301,7 @@ window.Core = {
       const view = ['trades', 'draft'].includes(a) ? a : 'waivers';
       Object.assign(this, { section: 'moves', page: view });
       if (view === 'waivers') this.loadStream();
-      if (a === 'streaming') setTimeout(() => document.getElementById('stream-or-keep')?.scrollIntoView(), 600);
+      if (view === 'waivers') this.wvTab = a === 'streaming' ? 'stream' : a === 'injuries' ? 'injuries' : 'pickups';
       if (a === 'injuries') this.injOpen = true;
       if (view === 'draft') { await this.seasonWithResults(); this.loadDraft(); }
     } else if (sec === 'teams' || sec === 'team') {
