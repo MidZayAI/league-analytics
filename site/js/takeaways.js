@@ -89,9 +89,10 @@ window.Takeaways = {
   },
   // Luck in detail
   _tk_pa() {
-    const T = this._tkTeams().filter((t) => t.pa_vs_avg != null); if (T.length < 2) return '';
-    const hi = this._tkTop(T, 'pa_vs_avg'), lo = this._tkTop(T, 'pa_vs_avg', 1);
-    return `${hi.name} has faced the hottest opponents (${fmt.signed(hi.pa_vs_avg, 0)} pts/wk vs average); ${lo.name} the coldest (${fmt.signed(lo.pa_vs_avg, 0)}).`;
+    const T = this._tkTeams().filter((t) => t.pa_vs_avg != null).map((t) => ({ ...t, pw: t.pa_vs_avg / Math.max(1, t.w + t.l + t.t) }));
+    if (T.length < 2) return '';
+    const hi = this._tkTop(T, 'pw'), lo = this._tkTop(T, 'pw', 1);
+    return `${hi.name} has faced the hottest opponents (${fmt.signed(hi.pw, 0)} pts a week vs average); ${lo.name} the coldest (${fmt.signed(lo.pw, 0)}).`;
   },
   _tk_swap() {
     const M = this.S?.schedule_swap, T = this.teams || []; if (!M || T.length < 2) return '';

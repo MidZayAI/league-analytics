@@ -230,7 +230,7 @@ window.Legacy = {
                  rows: [...T].reverse().map((t) => [t.name, fmt.n(t.missed_pts)]) },
       };
     },
-    get luckRows() {
+    get luckGames() {
       if (!this.S) return [];
       return this.S.weeks
         .filter((w) => w.result && w.opp_id != null && !w.playoff)

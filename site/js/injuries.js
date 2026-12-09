@@ -12,7 +12,7 @@ window.Injuries = {
     return this.injScope === 'all' ? P : P.filter((p) => p.owner != null || p.helps.length);
   },
   ownerName(teamId) { return teamId == null ? null : this.tname(teamId, this.live?.season || this.meta?.current_season); },
-  ownerLogo(teamId) { return this.logoOf(teamId, this.live?.season || this.meta?.current_season); },
+  injTeamLogo(teamId) { return this.logoOf(teamId, this.live?.season || this.meta?.current_season); },
   injStatus(p) {
     const out = p.status === 'Out';
     const back = p.return ? `back ~${fmt.date(p.return)}` : (p.p_next != null ? `${fmt.pct(p.p_next, 0)} to play next game` : '');

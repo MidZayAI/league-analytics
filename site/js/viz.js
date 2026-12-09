@@ -1,0 +1,107 @@
+/* Shared visuals that replace the old 8-team bar charts: ranked logo rows (.rr), range rows,
+   diverging stacked rows, and one percentile tone scale. Pure data -> style strings; markup in index.html. */
+window.Viz = {
+  vzHref(tid) { const o = this.team(tid)?.owner_id; return o ? this.teamHref(o) : '#/teams'; },
+  // 5-step tone from a 0-1 percentile (same cut points as luckVerdict / grades)
+  pctTone(p) {
+    if (p == null) return { cls: 'neutral', color: 'var(--ink2)', bg: 'var(--wash)' };
+    const c = p < 0.4 ? '--bad' : p > 0.6 ? '--good' : '--ink2';
+    const strong = p < 0.15 || p > 0.85;
+    return { cls: p < 0.4 ? 'bad' : p > 0.6 ? 'good' : 'neutral', color: `var(${c})`,
+      bg: `color-mix(in srgb, var(${c}) ${strong ? 30 : c === '--ink2' ? 8 : 16}%, transparent)` };
+  },
+  // tone for a signed value where `good` says which direction is good
+  signTone(v, band = 0, good = 'high') {
+    if (v == null || Math.abs(v) <= band) return 'neutral';
+    return (v > 0) === (good === 'high') ? 'good' : 'bad';
+  },
+
+  /* items: [{ team_id, name, ... }]; val(item) -> number.
+     diverging: bars grow left/right from a centre line; otherwise from the left edge.
+     good: 'high' | 'low' (which direction is coloured green). color: fixed CSS colour for one-sided bars. */
+  rankRows(items, { val, diverging = false, good = 'high', band = 0, color = null, digits = 0, suffix = '', signed = diverging, asc = false } = {}) {
+    const R = (items || []).map((it) => ({ it, v: val(it) })).filter((r) => r.v != null && !Number.isNaN(r.v));
+    if (!R.length) return [];
+    R.sort((a, b) => (asc ? a.v - b.v : b.v - a.v));
+    const m = Math.max(...R.map((r) => Math.abs(r.v))) || 1;
+    return R.map((r, i) => {
+      const tone = this.signTone(r.v, band, good);
+      const fill = color || (tone === 'good' ? 'var(--good)' : tone === 'bad' ? 'var(--bad)' : 'var(--data-2)');
+      let left, width;
+      if (diverging) { width = (Math.abs(r.v) / m) * 50; left = r.v >= 0 ? 50 : 50 - width; }
+      else { width = (Math.max(0, r.v) / m) * 100; left = 0; }
+      return { ...r.it, rank: i + 1, v: r.v, tone,
+        txt: (signed ? fmt.signed(r.v, digits) : fmt.n(r.v, digits)) + suffix,
+        bar: `left: ${left.toFixed(2)}%; width: ${Math.max(width, r.v ? 1.5 : 0).toFixed(2)}%; background: ${fill}` };
+    });
+  },
+
+  // segments of one diverging stacked row: [{ key, v, color }] -> style strings, scaled by `m` (max one-side sum)
+  stackSegs(parts, m) {
+    let pos = 50, neg = 50;
+    return parts.filter((p) => p.v).map((p) => {
+      const w = (Math.abs(p.v) / (m || 1)) * 50;
+      const left = p.v >= 0 ? pos : neg - w;
+      if (p.v >= 0) pos += w; else neg -= w;
+      return { ...p, style: `left: ${left.toFixed(2)}%; width: ${w.toFixed(2)}%; background: ${p.color}` };
+    });
+  },
+
+  // ---------- League › Luck in detail
+  get vzLuck() {
+    return this.rankRows(this.S?.teams?.filter((t) => t.w + t.l + t.t > 0), { val: (t) => t.luck, diverging: true, band: 0.25, digits: 1, suffix: ' W' })
+      .map((r) => ({ ...r, sub: `${fmt.rec(r)} · scores earned ${fmt.n(r.exp_w, 1)} W` + (r.bad_beats ? ` · ${r.bad_beats} bad beat${r.bad_beats > 1 ? 's' : ''}` : '') + (r.lucky_wins ? ` · ${r.lucky_wins} lucky win${r.lucky_wins > 1 ? 's' : ''}` : '') }));
+  },
+  get vzPa() {
+    return this.rankRows(this.S?.teams?.filter((t) => t.w + t.l + t.t > 0), { val: (t) => t.pa_vs_avg / Math.max(1, t.w + t.l + t.t), diverging: true, good: 'low', band: 15, suffix: '' })
+      .map((r) => ({ ...r, sub: `${fmt.n(r.pa)} points against · ${r.v >= 0 ? 'hot' : 'cold'} opponents` }));
+  },
+  get vzAbsence() {
+    return this.rankRows(this.S?.teams?.filter((t) => t.missed_pts != null), { val: (t) => t.missed_pts, color: 'var(--bad)' })
+      .map((r) => ({ ...r, sub: `about ${fmt.n(r.v / Math.max(1, r.w + r.l + r.t))} pts a week` }));
+  },
+  // opponents: roster strength + their luck, two thin diverging tracks per team on one shared scale
+  get vzOppSplit() {
+    const R = this.oppSplitRows;
+    if (!R.length) return [];
+    const m = Math.max(...R.flatMap((r) => [Math.abs(r.strength), Math.abs(r.luck)])) || 1;
+    const seg = (v, color) => { const w = (Math.abs(v) / m) * 50; return `left: ${(v >= 0 ? 50 : 50 - w).toFixed(2)}%; width: ${Math.max(w, 1.5).toFixed(2)}%; background: ${color}`; };
+    return [...R].sort((a, b) => (b.luck_p ?? 0) - (a.luck_p ?? 0)).map((r, i) => ({ ...r, rank: i + 1,
+      strBar: seg(r.strength, 'var(--s1)'), luckBar: seg(r.luck, 'var(--s2)'), tone: this.pctTone(r.luck_p) }));
+  },
+  // schedule swap as a range: worst..best record across every schedule, with the real one marked
+  get vzSwap() {
+    const M = this.S?.schedule_swap, T = this.teams || [];
+    if (!M || !T.length) return [];
+    const G = Math.max(...T.map((a) => { const r = M[a.team_id]?.[a.team_id]; return r ? r[0] + r[1] : 0; })) || 1;
+    return T.map((a) => {
+      const own = M[a.team_id]?.[a.team_id];
+      if (!own) return null;
+      const alts = T.filter((b) => b.team_id !== a.team_id && M[a.team_id]?.[b.team_id]).map((b) => ({ b, r: M[a.team_id][b.team_id] }));
+      if (!alts.length) return null;
+      const best = alts.reduce((x, y) => (y.r[0] > x.r[0] ? y : x)), worst = alts.reduce((x, y) => (y.r[0] < x.r[0] ? y : x));
+      const lo = Math.min(worst.r[0], own[0]), hi = Math.max(best.r[0], own[0]);
+      const better = alts.filter((x) => x.r[0] > own[0]).length;
+      return { ...a, own, best, worst, G, better, n: alts.length,
+        range: `left: ${(lo / G * 100).toFixed(2)}%; width: ${Math.max(((hi - lo) / G) * 100, 1.5).toFixed(2)}%`,
+        mark: `left: ${(own[0] / G * 100).toFixed(2)}%`,
+        tone: better >= alts.length * 0.75 ? 'bad' : better <= alts.length * 0.25 ? 'good' : 'neutral' };
+    }).filter(Boolean).sort((a, b) => a.better - b.better);
+  },
+  vzSwapTicks(G) { return Array.from({ length: G + 1 }, (_, i) => i).filter((i) => G <= 10 || i % 2 === 0); },
+  // where points came from: each step as a diverging stacked bar
+  get vzSteps() {
+    return [{ key: 'availability', label: 'Who played', color: 'var(--s1)' }, { key: 'moves', label: 'Roster moves', color: 'var(--s3)' },
+      { key: 'lineup', label: 'Lineup & cap', color: 'var(--s4)' }, { key: 'breakouts', label: 'Breakouts', color: 'var(--s7)' }, { key: 'hot_cold', label: 'Hot/cold', color: 'var(--s2)' }];
+  },
+  get vzComponents() {
+    const T = this.expTeams;
+    if (!T.length) return [];
+    const S = this.vzSteps;
+    const m = Math.max(...T.flatMap((t) => [S.reduce((s, x) => s + Math.max(0, t[x.key] || 0), 0), S.reduce((s, x) => s - Math.min(0, t[x.key] || 0), 0)])) || 1;
+    return T.map((t) => ({ ...t, net: t.x_actual - t.e0 }))
+      .sort((a, b) => b.net - a.net)
+      .map((t, i) => ({ ...t, rank: i + 1, tone: this.signTone(t.net, 50),
+        segs: this.stackSegs(S.map((s) => ({ key: s.key, label: s.label, v: t[s.key] || 0, color: s.color })), m) }));
+  },
+};

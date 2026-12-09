@@ -55,6 +55,36 @@
   .chip.accent { background: var(--accent-wash); color: var(--ink); }
   .up { color: var(--good); } .down { color: var(--bad); }
 
+  /* ---------- design system: type scale, pills, ranked rows (viz.js) */
+  .t-cap { font-size: 11.5px; } .t-sm { font-size: 12.5px; } .t-base { font-size: 14px; } .t-lg { font-size: 16px; font-weight: 700; }
+  .t-num { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.01em; } .t-hero { font-size: 30px; font-weight: 800; letter-spacing: -.02em; }
+  .stat-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 6px; white-space: nowrap; background: var(--wash); color: var(--ink2); }
+  .stat-pill.good { color: var(--good); background: color-mix(in srgb, var(--good) 16%, transparent); }
+  .stat-pill.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, transparent); }
+  .tone-good { color: var(--good); } .tone-bad { color: var(--bad); } .tone-neutral { color: var(--ink2); }
+  .rr-list { margin-top: 2px; }
+  .rr-list.wide .rr { grid-template-columns: 2.4rem 30px minmax(0, 1fr) minmax(0, 1.9fr) 4.4rem; }
+  .rr.rr-head { border-top: 0; padding-top: 0; padding-bottom: 0; }
+  .rr { display: grid; grid-template-columns: 1.3rem 30px minmax(0, 1.35fr) minmax(0, 1fr) 4.4rem; align-items: center; column-gap: .7rem; padding: 8px 4px; border-top: 1px solid var(--grid); border-radius: 8px; }
+  .rr:first-child { border-top: 0; }
+  a.rr:hover { background: var(--wash); }
+  .rr-rank { text-align: right; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .rr-logo { width: 30px; height: 30px; }
+  .rr-who { min-width: 0; display: flex; flex-direction: column; }
+  .rr-name { font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rr-sub { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rr-track { position: relative; height: 10px; border-radius: 99px; background: var(--wash); }
+  .rr-track.thin { height: 6px; }
+  .rr-track.div::after { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--axis); }
+  .rr-track > i { position: absolute; top: 0; bottom: 0; border-radius: 99px; }
+  .rr-track > b { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); }
+  .rr-val { text-align: right; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rr-val.good { color: var(--good); } .rr-val.bad { color: var(--bad); }
+  .rr-key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--ink2); margin: 2px 0 6px; }
+  .rr-key > span { display: inline-flex; align-items: center; gap: 5px; } .rr-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .rr-ticks { position: relative; height: 14px; font-size: 10.5px; color: var(--muted); }
+  .rr-ticks > span { position: absolute; transform: translateX(-50%); }
+  @media (max-width: 640px) { .rr { grid-template-columns: 1.1rem 26px minmax(0, 1fr) 4.2rem; } .rr .rr-track { grid-column: 3 / 5; grid-row: 2; margin-top: 5px; } .rr-logo { width: 26px; height: 26px; } }
   .glance-grid { display: grid; align-items: center; min-width: 0; grid-template-columns: 1.1rem minmax(0, 1fr) 2.7rem 4.3rem 2.7rem; column-gap: .5rem; }
   @media (max-width: 420px) { .glance-grid { grid-template-columns: 1rem minmax(0, 1fr) 2.5rem 4.1rem; } .glance-grid > :nth-child(5) { display: none; } }
   .takeaway { font-size: 13.5px; font-weight: 600; color: var(--ink); border-left: 3px solid var(--s1); padding: 1px 0 1px 9px; margin: 6px 0 10px; }
@@ -1127,7 +1157,7 @@
             </div>
             <div class="flex items-center gap-2 mt-2 text-[12px]">
               <template x-if="p.owner != null">
-                <span class="tag gap-1.5 !py-1"><img class="logo w-4 h-4" :src="ownerLogo(p.owner)" alt="" @error="$el.src = silhouette"><span x-text="ownerName(p.owner)"></span></span>
+                <span class="tag gap-1.5 !py-1"><img class="logo w-4 h-4" :src="injTeamLogo(p.owner)" alt="" @error="$el.src = silhouette"><span x-text="ownerName(p.owner)"></span></span>
               </template>
               <span x-show="p.owner == null" class="tag">Free agent</span>
             </div>
@@ -1141,7 +1171,7 @@
                     <div class="text-[12px] text-muted truncate" x-text="[h.pos, minutesText(h), h.role ? 'new teammate · estimated from role' : (h.n ? `${h.n} games without him` : '')].filter(Boolean).join(' · ')"></div>
                   </div>
                   <span x-show="h.owner == null" class="text-[12px] font-bold shrink-0" style="color: var(--good)">FA</span>
-                  <img x-show="h.owner != null" class="logo w-5 h-5 shrink-0" :src="h.owner != null ? ownerLogo(h.owner) : silhouette" :title="ownerName(h.owner)" alt="" @error="$el.src = silhouette">
+                  <img x-show="h.owner != null" class="logo w-5 h-5 shrink-0" :src="h.owner != null ? injTeamLogo(h.owner) : silhouette" :title="ownerName(h.owner)" alt="" @error="$el.src = silhouette">
                   <span class="w-12 text-right text-[13px] font-bold up shrink-0" x-text="`+${fmt.n(h.bump, 1)}`"></span>
                 </div>
               </template>
@@ -4651,7 +4681,17 @@
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
           </div>
           <div class="takeaway" x-show="tk('luck')" x-text="tk('luck')"></div>
-          <div x-show="!tv" class="chart h-72" x-chart="luckChart()"></div>
+          <div x-show="!tv"><div class="rr-list">
+            <template x-for="r in vzLuck" :key="r.team_id">
+              <a class="rr" :href="vzHref(r.team_id)">
+                <span class="rr-rank" x-text="r.rank"></span>
+                <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)">
+                <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="r.sub"></span></span>
+                <span class="rr-track div"><i :style="r.bar"></i></span>
+                <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+              </a>
+            </template>
+          </div></div>
           <div x-show="tv" x-html="tableHtml(luckChart())"></div>
         </div>
         <div class="card" x-data="{ tv: false }">
@@ -4660,45 +4700,90 @@
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
           </div>
           <div class="takeaway" x-show="tk('pa')" x-text="tk('pa')"></div>
-          <div x-show="!tv" class="chart h-72" x-chart="paChart()"></div>
+          <div x-show="!tv"><div class="rr-list">
+            <template x-for="r in vzPa" :key="r.team_id">
+              <a class="rr" :href="vzHref(r.team_id)">
+                <span class="rr-rank" x-text="r.rank"></span>
+                <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)">
+                <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="r.sub"></span></span>
+                <span class="rr-track div"><i :style="r.bar"></i></span>
+                <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+              </a>
+            </template>
+          </div></div>
           <div x-show="tv" x-html="tableHtml(paChart())"></div>
-          <div class="mt-4 pt-3 border-t" style="border-color: var(--grid)" x-show="oppSplitRows.length" x-data="{ tv2: false }">
+        </div>
+      </div>
+
+      <div class="grid lg:grid-cols-2 gap-5">
+        <div class="card" x-show="oppSplitRows.length" x-data="{ tv2: false }">
             <div class="flex items-start justify-between gap-3 mb-2">
-              <div><div class="font-medium text-sm flex items-center gap-2">Tough roster or hot week?
-                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the split works">i</button><span class="pop" x-show="o" x-text="glossary.oppSplit"></span></span></div>
-                <div class="sub">Blue = how good your opponents&rsquo; rosters were going in. Orange = how lucky they got that week. Diamond = total. Words and percentiles compare with every team-season since 2021-22 (luck is from your side: opponents running cold is lucky for you).</div></div>
+              <div><h3 class="flex items-center gap-2">Tough roster or hot week?
+                <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the split works">i</button><span class="pop" x-show="o" x-text="glossary.oppSplit"></span></span></h3>
+                <div class="sub">Blue = how good your opponents&rsquo; rosters were going in. Orange = how lucky they got that week. Words and percentiles compare with every team-season since 2021-22 (luck is from your side: opponents running cold is lucky for you).</div></div>
               <button class="btn-ghost" @click="tv2 = !tv2" x-text="tv2 ? 'Chart' : 'Table'"></button>
             </div>
             <div class="text-[13px] text-ink2 mb-2" x-text="oppSplitHeadline"></div>
-            <div x-show="!tv2" class="chart h-72" x-chart="oppSplitChart()"></div>
-            <div x-show="tv2" x-html="oppSplitRows.length ? tableHtml(oppSplitChart()) : ''"></div>
-            <div class="grid grid-cols-1 gap-1.5 mt-3">
-              <template x-for="t in [...oppSplitRows].sort((a, b) => (b.luck_p ?? 0) - (a.luck_p ?? 0))" :key="t.team_id">
-                <div class="rounded-lg p-2.5 flex items-center gap-2.5 min-w-0" style="background: var(--wash)">
-                  <img class="logo w-7 h-7" :src="logoOf(t.team_id)" alt="" @error="$el.src = silhouette">
-                  <div class="min-w-0 flex-1">
-                    <div class="text-[12.5px] font-semibold truncate" x-text="t.name"></div>
-                    <div class="text-[11.5px] text-muted truncate" x-text="`${t.str_word} (${fmt.signed(t.strength, 0)}/wk)`"></div>
-                  </div>
-                  <div class="text-right shrink-0">
-                    <div class="text-[13px] font-bold" :style="`color: ${t.luck_color}`" x-text="t.luck_word"></div>
-                    <div class="text-[11px] text-muted" x-text="`opp. ran ${t.luck >= 0 ? 'hot' : 'cold'} · ${pctTxt(t.luck_p)}`"></div>
-                  </div>
-                </div>
-              </template>
+            <div x-show="!tv2">
+              <div class="rr-key"><span><i style="background: var(--s1)"></i>Their roster strength</span><span><i style="background: var(--s2)"></i>Their luck that week</span><span class="text-muted">right of the line = tougher for you</span></div>
+              <div class="rr-list">
+                <template x-for="r in vzOppSplit" :key="r.team_id">
+                  <a class="rr" :href="vzHref(r.team_id)">
+                    <span class="rr-rank" x-text="r.rank"></span>
+                    <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)">
+                    <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="`${r.str_word} ${fmt.signed(r.strength, 0)} · luck ${fmt.signed(r.luck, 0)} pts/wk`"></span></span>
+                    <span class="flex flex-col gap-1.5"><span class="rr-track thin div"><i :style="r.strBar"></i></span><span class="rr-track thin div"><i :style="r.luckBar"></i></span></span>
+                    <span class="text-right"><span class="stat-pill" :class="r.tone.cls" x-text="r.luck_word"></span><span class="block t-cap text-muted mt-0.5" x-text="pctTxt(r.luck_p)"></span></span>
+                  </a>
+                </template>
+              </div>
             </div>
+            <div x-show="tv2" x-html="oppSplitRows.length ? tableHtml(oppSplitChart()) : ''"></div>
           </div>
+        <div class="card" x-data="{ tv: false }">
+          <div class="flex items-start justify-between gap-3 mb-2">
+            <div><h3>Injury &amp; rest luck</h3><div class="sub">Average points lost when a team's top-10 players sat out games their NBA team played.</div></div>
+            <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+          </div>
+          <div class="takeaway" x-show="tk('absence')" x-text="tk('absence')"></div>
+          <div x-show="!tv"><div class="rr-list">
+          <template x-for="r in vzAbsence" :key="r.team_id">
+            <a class="rr" :href="vzHref(r.team_id)">
+              <span class="rr-rank" x-text="r.rank"></span>
+              <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)">
+              <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="r.sub"></span></span>
+              <span class="rr-track "><i :style="r.bar"></i></span>
+              <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+            </a>
+          </template>
+        </div></div>
+          <div x-show="tv" x-html="tableHtml(absenceChart())"></div>
         </div>
       </div>
 
       <div class="card" x-data="{ tv: false }">
         <div class="flex items-start justify-between gap-3 mb-2">
-          <div><h3>Schedule swap</h3><div class="sub">Each row is a team's record if it had played the schedule of the team in each column. The outlined diagonal is the real record.</div></div>
+          <div><h3>Schedule swap</h3><div class="sub">Each team's record if it had played another team's schedule instead. Table shows the full grid.</div></div>
           <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
         </div>
         <div class="takeaway" x-show="tk('swap')" x-text="tk('swap')"></div>
-        <div x-show="!tv" class="scroll-x"><div class="chart h-80" style="min-width: 640px" x-chart="swapChart()"></div></div>
-        <div x-show="!tv" class="legend-ramp"><span>Fewer wins</span><span class="bar" :style="`background: linear-gradient(90deg, ${dark ? '#1b2c42, #2a78d6, #b7d3f6' : '#cde2fb, #3987e5, #0d366b'})`"></span><span>More wins</span></div>
+        <div x-show="!tv">
+          <div class="rr-key"><span><i style="background: color-mix(in srgb, var(--s1) 45%, transparent)"></i>Range: worst to best record with any other team's schedule</span><span><i style="background: var(--ink); width: 3px"></i>Real record</span></div>
+          <div class="rr-list wide">
+            <div class="rr rr-head" x-show="vzSwap.length"><span></span><span></span><span class="t-cap text-muted">Wins with each schedule</span>
+              <span class="rr-ticks"><template x-for="i in vzSwapTicks(vzSwap[0]?.G || 0)" :key="i"><span :style="`left: ${i / (vzSwap[0]?.G || 1) * 100}%`" x-text="i"></span></template></span><span></span></div>
+            <template x-for="r in vzSwap" :key="r.team_id">
+              <a class="rr" :href="vzHref(r.team_id)">
+                <span class="rr-rank" x-text="`${r.own[0]}–${r.own[1]}`" style="font-weight: 700; color: var(--ink)"></span>
+                <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)">
+                <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="`best ${r.best.r[0]}–${r.best.r[1]} (${r.best.b.name}) · worst ${r.worst.r[0]}–${r.worst.r[1]} (${r.worst.b.name})`"></span></span>
+                <span class="rr-track"><i :style="r.range + '; background: color-mix(in srgb, var(--s1) 45%, transparent)'"></i><b :style="r.mark"></b></span>
+                <span class="rr-val" :class="r.tone" x-text="`${r.better} of ${r.n}`" :title="`${r.better} of ${r.n} other schedules would have given more wins`"></span>
+              </a>
+            </template>
+          </div>
+          <div class="t-cap text-muted mt-2">Right column: how many other schedules would have won more games. Low = the schedule helped (green); high = it hurt (red). Sorted luckiest schedule first.</div>
+        </div>
         <div x-show="tv" x-html="tableHtml(swapChart())"></div>
       </div>
 
@@ -4722,7 +4807,7 @@
                 <th>Wk</th><th>Team</th><th class="num">Score</th><th>Opponent</th><th class="num">Opp</th><th class="num">Would beat</th><th class="num">Rank</th><th></th>
               </tr></thead>
               <tbody>
-                <template x-for="w in luckRows" :key="w.mp + '-' + w.team_id">
+                <template x-for="w in luckGames" :key="w.mp + '-' + w.team_id">
                   <tr>
                     <td class="text-muted" x-text="w.mp + (w.playoff ? ' P' : '')"></td>
                     <td class="font-medium" x-text="tname(w.team_id)"></td>
@@ -4764,15 +4849,6 @@
                 <div class="text-[12px] text-ink2 mt-0.5" x-text="`Beat ${tname(u.opp_id)} with a ${fmt.pct(u.p, 0)} pregame chance`"></div>
               </div>
             </template>
-          </div>
-          <div class="card" x-data="{ tv: false }">
-            <div class="flex items-start justify-between gap-3 mb-2">
-              <div><h3>Injury &amp; rest luck</h3><div class="sub">Average points lost when a team's top-10 players sat out games their NBA team played.</div></div>
-              <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
-            </div>
-            <div class="takeaway" x-show="tk('absence')" x-text="tk('absence')"></div>
-            <div x-show="!tv" class="chart h-64" x-chart="absenceChart()"></div>
-            <div x-show="tv" x-html="tableHtml(absenceChart())"></div>
           </div>
         </div>
       </div>
@@ -4842,7 +4918,20 @@
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
           </div>
           <div class="takeaway" x-show="tk('components')" x-text="tk('components')"></div>
-          <div x-show="!tv" class="chart h-80" x-chart="componentsChart()"></div>
+          <div x-show="!tv">
+            <div class="rr-key"><template x-for="k in vzSteps" :key="k.key"><span><i :style="`background: ${k.color}`"></i><span x-text="k.label"></span></span></template></div>
+            <div class="rr-list">
+              <template x-for="r in vzComponents" :key="r.team_id">
+                <a class="rr" :href="vzHref(r.team_id)">
+                  <span class="rr-rank" x-text="r.rank"></span>
+                  <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)">
+                  <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="`expected ${fmt.n(r.e0)} → scored ${fmt.n(r.x_actual)}`"></span></span>
+                  <span class="rr-track div" :title="r.segs.map((g) => `${g.label} ${fmt.signed(g.v, 0)}`).join(' · ')"><template x-for="g in r.segs" :key="g.key"><i :style="g.style + '; border-radius: 2px'"></i></template></span>
+                  <span class="rr-val" :class="r.tone" x-text="fmt.signed(r.net, 0)"></span>
+                </a>
+              </template>
+            </div>
+          </div>
           <div x-show="tv" x-html="tableHtml(componentsChart())"></div>
         </div>
         <div class="card" x-data="{ tv: false }">
@@ -5893,13 +5982,13 @@
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=725a749e24"></script>
 <script src="js/core.js?v=dee22980e6"></script>
-<script src="js/legacy.js?v=4c11a43cf2"></script>
+<script src="js/legacy.js?v=c1cc1fd4f2"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
 <script src="js/league.js?v=3a6c55e0e4"></script>
 <script src="js/history.js?v=31b6fc2237"></script>
 <script src="js/odds.js?v=e5300c4f44"></script>
-<script src="js/injuries.js?v=41d2d133dc"></script>
+<script src="js/injuries.js?v=7207da1b9a"></script>
 <script src="js/waivers.js?v=5edb42870e"></script>
 <script src="js/trades.js?v=24635f0591"></script>
 <script src="js/draft.js?v=4b0e80ba25"></script>
@@ -5909,11 +5998,12 @@
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
-<script src="js/takeaways.js?v=fd5d877d99"></script>
+<script src="js/viz.js?v=578540013e"></script>
+<script src="js/takeaways.js?v=5abb90ea0d"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
 <script src="js/share.js?v=0a94cc2f23"></script>
 <script src="js/power.js?v=764e9865d2"></script>
-<script src="js/app.js?v=8653087627"></script>
+<script src="js/app.js?v=a0e2718f8a"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>
