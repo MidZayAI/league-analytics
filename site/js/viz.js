@@ -210,4 +210,20 @@ window.Viz = {
       big: s.champion ? '🏆' : s.rank_final ? fmt.ord(s.rank_final) : s.complete ? '–' : 'Now',
       sub: s.champion ? 'Champion' : s.runner_up ? 'Runner-up' : s.playoffs ? 'Playoffs' : s.complete ? 'Missed playoffs' : 'In progress' }));
   },
+
+  // ---------- expected -> steps -> scored, as HTML step rows (replaces the sfChart waterfall)
+  vzWaterfall(e) {
+    if (!e) return [];
+    const steps = this.sfSteps(e), start = this.sfExpected(e), end = this.sfScored(e);
+    if (start == null || end == null) return [];
+    let run = start;
+    const rows = [{ kind: 'total', label: 'Expected', a: 0, b: start, txt: fmt.n(start) }];
+    steps.forEach((x) => { const next = run + x.val; rows.push({ kind: x.val >= 0 ? 'up' : 'down', label: x.label, a: Math.min(run, next), b: Math.max(run, next), txt: fmt.signed(x.val, 0),
+      title: x.pct != null ? `${x.label}: ${fmt.signed(x.val, 0)} pts · ${Math.round(x.pct * 100)}th percentile` : `${x.label}: ${fmt.signed(x.val, 0)} pts` }); run = next; });
+    rows.push({ kind: 'total end', label: 'Scored', a: 0, b: end, txt: fmt.n(end) });
+    const ends = rows.flatMap((r) => (r.kind.startsWith('total') ? [r.b] : [r.a, r.b]));
+    const lo = Math.floor((Math.min(...ends) * 0.96) / 50) * 50, hi = Math.max(...ends) * 1.005;
+    const pc = (v) => ((Math.max(lo, v) - lo) / (hi - lo)) * 100;
+    return rows.map((r, i) => ({ ...r, i, bar: `left: ${pc(r.a).toFixed(2)}%; width: ${Math.max(pc(r.b) - pc(r.a), 0.8).toFixed(2)}%` }));
+  },
 };
