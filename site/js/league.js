@@ -109,8 +109,6 @@ window.League = {
     const better = vals.filter((x) => (c.dir > 0 ? x > v + 1e-9 : x < v - 1e-9)).length;
     const worse = vals.filter((x) => (c.dir > 0 ? x < v - 1e-9 : x > v + 1e-9)).length;
     const score = (worse + (vals.length - better - worse - 1) / 2) / (vals.length - 1);  // 0 worst .. 1 best
-    const hex = rampColor(RAMPS.div[this.dark ? 'dark' : 'light'], score);
-    const strength = Math.round(Math.abs(score - 0.5) * 2 * 55);
-    return strength ? `background: color-mix(in srgb, ${hex} ${strength}%, transparent)` : '';
+    return this.rkCell(score);
   },
 };

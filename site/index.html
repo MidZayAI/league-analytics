@@ -260,6 +260,8 @@
   .ex-tbl td.num { min-width: 92px; }
   @media (max-width: 640px) { .ex-tbl .ex-sticky { min-width: 150px; max-width: 160px; } .ex-tbl .ex-sticky img { width: 24px; height: 24px; } .ex-tbl td.num { min-width: 78px; } }
   .ex-pick { font-size: 11px; color: var(--muted); background: var(--wash); border-radius: 6px; padding: 1px 4px; max-width: 120px; }
+  .ex-pop { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; width: min(420px, 92vw); padding: 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--grid); box-shadow: 0 12px 36px rgba(0,0,0,.35); }
+  @media (max-width: 640px) { .ex-pop { position: fixed; left: 4vw; right: 4vw; width: auto !important; top: auto; bottom: 76px; max-height: 68vh; z-index: 60; overflow-y: auto; } }
   .ex-x { font-size: 13px; line-height: 1; color: var(--muted); padding: 0 3px; }
   .ex-x:hover { color: var(--bad); }
   .ex-cb { width: 18px; height: 18px; flex-shrink: 0; border-radius: 5px; border: 1.5px solid var(--muted); color: #fff; font-size: 11px; font-weight: 800; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
@@ -3639,8 +3641,8 @@
           <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5" x-text="leagueTitle"></h1>
         </div>
         <div class="flex items-center gap-2 text-[12.5px] text-muted" x-show="leagueSpec.cols.length">
-          <span class="inline-block w-3 h-3 rounded-sm" :style="`background: ${dark ? '#3987e5' : '#2a78d6'}`"></span>best
-          <span class="inline-block w-3 h-3 rounded-sm ml-2" :style="`background: ${dark ? '#e66767' : '#e34948'}`"></span>worst
+          <span class="inline-block w-3 h-3 rounded-sm" style="background: color-mix(in srgb, var(--good) 40%, transparent)"></span>best
+          <span class="inline-block w-3 h-3 rounded-sm ml-2" style="background: color-mix(in srgb, var(--bad) 40%, transparent)"></span>worst
           <span class="ml-2">· tap a column to sort</span>
         </div>
       </div>
@@ -4480,25 +4482,51 @@
           </span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <input type="search" class="select !py-1.5 !w-52" placeholder="Filter team or owner…" x-model="exQ" aria-label="Filter team or owner">
-          <select class="select !py-1.5" x-model="exSeason" aria-label="Season">
-            <option value="all">All seasons</option>
-            <template x-for="s in exSeasons" :key="s"><option :value="s" x-text="fmt.seasonLabel(s)"></option></template>
-          </select>
-          <select class="select !py-1.5" x-model="exOwner" aria-label="Owner">
-            <option value="all">All owners</option>
-            <template x-for="o in exOwners" :key="o.id"><option :value="o.id" x-text="o.name"></option></template>
-          </select>
-          <button class="week-chip" :class="exComplete && 'active'" @click="exComplete = !exComplete">Finished seasons</button>
-          <button class="week-chip" :class="exPlayoffs && 'active'" @click="exPlayoffs = !exPlayoffs">Playoff teams</button>
-          <button class="week-chip" :class="exChamps && 'active'" @click="exChamps = !exChamps">Champions</button>
-          <button class="week-chip" :class="exInactive && 'active'" @click="exInactive = !exInactive">Show inactive</button>
-          <button class="week-chip" :class="exPerWk && 'active'" @click="exPerWk = !exPerWk" title="Show season totals (wins, luck, trades…) per week, so seasons still in progress compare fairly">Per week</button>
-          <button class="week-chip" x-show="myOwner" :class="exMineFirst && 'active'" @click="exMineFirst = !exMineFirst" title="Pin your team's seasons to the top">My team first</button>
-          <div class="seg">
-            <button :class="exPctMode === 'all' && 'active'" @click="exPctMode = 'all'">All-time pct</button>
-            <button :class="exPctMode === 'season' && 'active'" @click="exPctMode = 'season'">Within season</button>
+          <input type="search" class="select !py-1.5 !w-52" placeholder="Find a team…" x-model="exQ" aria-label="Find a team">
+          <div class="relative" @click.outside="exFiltOpen = false">
+            <button class="week-chip" :class="(exFiltOpen || exActiveFilters.length) && 'active'" @click="exFiltOpen = !exFiltOpen; exColsOpen = false">
+              <svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+              <span x-text="exActiveFilters.length ? `Filters · ${exActiveFilters.length}` : 'Filters'"></span></button>
+            <div class="ex-pop" x-show="exFiltOpen" x-transition.opacity>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="t-cap text-muted">Season<select class="select !py-1.5 w-full mt-1" x-model="exSeason"><option value="all">All seasons</option><template x-for="s in exSeasons" :key="s"><option :value="s" x-text="fmt.seasonLabel(s)"></option></template></select></label>
+                <label class="t-cap text-muted">Franchise<select class="select !py-1.5 w-full mt-1" x-model="exOwner"><option value="all">All franchises</option><template x-for="o in exOwners" :key="o.id"><option :value="o.id" x-text="o.name"></option></template></select></label>
+              </div>
+              <div class="t-cap text-muted mt-3 mb-1">Show only</div>
+              <div class="flex flex-wrap gap-1.5">
+                <button class="week-chip" :class="exComplete && 'active'" @click="exComplete = !exComplete">Finished seasons</button>
+                <button class="week-chip" :class="exPlayoffs && 'active'" @click="exPlayoffs = !exPlayoffs">Playoff teams</button>
+                <button class="week-chip" :class="exChamps && 'active'" @click="exChamps = !exChamps">Champions</button>
+                <button class="week-chip" :class="exInactive && 'active'" @click="exInactive = !exInactive">Include inactive</button>
+              </div>
+              <div class="t-cap text-muted mt-3 mb-1">Numbers</div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button class="week-chip" :class="exPerWk && 'active'" @click="exPerWk = !exPerWk" title="Season totals (wins, luck, trades…) per week, so seasons in progress compare fairly">Per week</button>
+                <button class="week-chip" x-show="myOwner" :class="exMineFirst && 'active'" @click="exMineFirst = !exMineFirst">My team first</button>
+                <div class="seg"><button :class="exPctMode === 'all' && 'active'" @click="exPctMode = 'all'">All-time pct</button><button :class="exPctMode === 'season' && 'active'" @click="exPctMode = 'season'">Within season</button></div>
+              </div>
+            </div>
           </div>
+          <div class="relative" @click.outside="exColsOpen = false">
+            <button class="week-chip" :class="exColsOpen && 'active'" @click="exColsOpen = !exColsOpen; exFiltOpen = false">
+              <svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 5h16v14H4zM10 5v14M15 5v14"/></svg>
+              <span x-text="`Columns · ${exCols.length}`"></span></button>
+            <div class="ex-pop !w-[min(560px,92vw)]" x-show="exColsOpen" x-transition.opacity>
+              <div class="t-sm text-ink2 mb-2">Tap to add or remove. Click a column name in the table to sort.</div>
+              <div class="space-y-2.5 max-h-[55vh] overflow-y-auto pr-1">
+                <template x-for="g in exGroups" :key="g">
+                  <div><div class="t-cap text-muted mb-1" x-text="g"></div>
+                    <div class="flex flex-wrap gap-1.5"><template x-for="st in exStatsIn(g)" :key="st.key">
+                      <button class="week-chip !py-1" :class="exCols.includes(st.key) && 'active'" :title="st.info" @click="exToggleCol(st.key)" x-text="st.label"></button>
+                    </template></div></div>
+                </template>
+              </div>
+            </div>
+          </div>
+          <template x-for="f in exActiveFilters" :key="f.k">
+            <button class="stat-pill !py-1 !px-2" style="background: var(--wash); color: var(--ink)" @click="f.off()" :aria-label="'Remove filter ' + f.label"><span x-text="f.label"></span><span class="text-muted ml-1">×</span></button>
+          </template>
+          <button class="t-sm text-muted hover:text-ink" x-show="exActiveFilters.length > 1" @click="exClearFilters(); exInactive = false; exPerWk = false; exMineFirst = false; exPctMode = 'all'">Clear all</button>
         </div>
         <!-- compare tray + panel -->
         <div class="card !py-2.5 flex flex-wrap items-center gap-2" x-show="exCmp.length">
@@ -4552,12 +4580,12 @@
                 <span class="min-w-0">
                   <span class="block font-bold text-[14px] truncate" x-text="r.name"></span>
                   <span class="block text-[12.5px] text-ink2 truncate" x-text="fmt.seasonLabel(r.season) + ' · ' + exRecord(r) + ' · ' + r.finish + (r.complete ? '' : ' (in progress)')"></span>
-                  <span class="block text-[11.5px] truncate" style="color: var(--s7)" x-text="r.tags.join(' · ')"></span>
+                  <span class="block text-[11.5px] truncate text-ink2" x-text="r.tags.join(' · ')"></span>
                 </span>
               </a>
             </template>
           </div>
-          <div class="text-[12.5px] text-muted" x-text="`Blue pill = better of the teams shown. Small number = percentile ${exPctMode === 'all' ? 'vs every finished team-season' : 'within that season'}. Style stats have no better or worse.`"></div>
+          <div class="text-[12.5px] text-muted" x-text="`Highlighted = better of the teams shown. Small number = percentile ${exPctMode === 'all' ? 'vs every finished team-season' : 'within that season'}. Style stats have no better or worse.`"></div>
           <div class="grid gap-x-6 gap-y-4 lg:grid-cols-2 items-start">
             <template x-for="(half, hi) in exCmpHalves" :key="hi">
               <div class="overflow-x-auto min-w-0">
@@ -4612,8 +4640,8 @@
           <span class="flex items-center gap-1.5"><span>1st</span>
             <span class="inline-flex h-2.5 w-28 rounded-full overflow-hidden" style="border: 1px solid var(--grid)"><template x-for="q in [0.02, 0.15, 0.3, 0.5, 0.7, 0.85, 0.98]" :key="q"><span class="flex-1 h-full" :style="rkCell(q) || 'background: transparent'"></span></template></span>
             <span>99th</span></span>
-          <span x-text="`Small number = percentile ${exPctMode === 'all' ? 'vs every finished team-season since 2021-22' : 'within that season'}. Red = bad (or unlucky), blue = good (or lucky); violet = style, neither good nor bad.`"></span>
-          <span x-text="`${exRows.length} team-seasons · tap a row for its breakdown · ☐ to compare · tap a column name to sort, ▾ to swap.`"></span>
+          <span x-text="`Small number = percentile ${exPctMode === 'all' ? 'vs every finished team-season since 2021-22' : 'within that season'}. Green = good (or lucky), red = bad (or unlucky); blue-grey = style, neither good nor bad.`"></span>
+          <span x-text="`${exRows.length} team-seasons · tap a row for its breakdown · ☐ to compare · tap a column name to sort.`"></span>
         </div>
         <div class="card !p-0 overflow-auto max-h-[78vh]">
           <table class="tbl ex-tbl w-full">
@@ -4623,30 +4651,11 @@
                 <th class="hidden sm:table-cell">Record</th>
                 <template x-for="(k, i) in exCols" :key="k + i">
                   <th class="num !align-bottom">
-                    <div class="flex items-center justify-end gap-1 mb-1">
-                      <select class="ex-pick" :value="k" @change="exSwap(i, $event.target.value)" :aria-label="`Change column ${i + 1}`">
-                        <template x-for="g in exGroups" :key="g">
-                          <optgroup :label="g">
-                            <template x-for="s in exStatsIn(g)" :key="s.key"><option :value="s.key" :selected="s.key === k" x-text="s.label"></option></template>
-                          </optgroup>
-                        </template>
-                      </select>
-                      <button class="ex-x" @click="exRemove(i)" :aria-label="`Remove ${exStat(k).label}`" x-show="exCols.length > 1">×</button>
-                    </div>
-                    <button class="font-bold uppercase tracking-wide text-[11.5px] whitespace-nowrap" :title="exStat(k).info" @click="exSortBy(k)"
+                    <button class="font-bold uppercase tracking-wide text-[11.5px] whitespace-nowrap" :class="exSortKey === k ? 'text-ink' : 'text-muted hover:text-ink'" :title="exStat(k).info" @click="exSortBy(k)"
                             x-text="exStat(k).label + (exSortKey === k ? (exAsc ? ' ▲' : ' ▼') : '')"></button>
                   </th>
                 </template>
-                <th class="!align-bottom">
-                  <select class="ex-pick" @change="exAdd($event.target.value); $event.target.value = ''" aria-label="Add a column">
-                    <option value="">+ column</option>
-                    <template x-for="g in exGroups" :key="g">
-                      <optgroup :label="g">
-                        <template x-for="s in exStatsIn(g).filter((s) => !exCols.includes(s.key))" :key="s.key"><option :value="s.key" x-text="s.label"></option></template>
-                      </optgroup>
-                    </template>
-                  </select>
-                </th>
+                <th></th>
               </tr>
             </thead>
               <template x-for="(r, i) in exRows" :key="r.season + '-' + r.team_id">
@@ -4666,7 +4675,7 @@
                         <span class="block font-semibold text-[14px] truncate" x-text="r.name"></span>
                         <span class="block text-[11.5px] text-muted truncate" x-text="fmt.seasonLabel(r.season) + (profile(r.owner_id).name && profile(r.owner_id).name !== r.name ? ' · now ' + profile(r.owner_id).name : '')"></span>
                         <span class="block text-[11.5px] text-ink2 truncate sm:hidden" x-text="exRecord(r) + ' · ' + r.finish"></span>
-                        <span class="block text-[11.5px] truncate" style="color: var(--s7)" x-text="r.tags.join(' · ')"></span>
+                        <span class="block text-[11.5px] truncate text-ink2" x-text="r.tags.join(' · ')"></span>
                         <span class="inline-flex items-center gap-1 mt-0.5" x-show="exIsMine(r) || !r.complete">
                           <span class="you" x-show="exIsMine(r)">YOU</span>
                           <span class="rounded px-1 text-[11.5px] font-semibold" style="background: var(--wash); color: var(--ink2)" x-show="!r.complete" x-text="exSoFar(r)"></span>
@@ -5761,7 +5770,7 @@
             </table>
           </div>
         </div>
-        <div class="text-[12.5px] text-muted">Franchises follow the owner across team names. Blue = best, red = worst. Tap a column to sort; tap a row to see its timeline below.</div>
+        <div class="text-[12.5px] text-muted">Franchises follow the owner across team names. Green = best, red = worst. Tap a column to sort; tap a row to see its timeline below.</div>
       </div>
 
       <!-- franchise timeline -->
@@ -6132,15 +6141,15 @@
 <script src="js/legacy.js?v=b630601262"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
-<script src="js/league.js?v=3a6c55e0e4"></script>
-<script src="js/history.js?v=26a8d8b47e"></script>
+<script src="js/league.js?v=c530c7f057"></script>
+<script src="js/history.js?v=66f72d1c61"></script>
 <script src="js/odds.js?v=e5300c4f44"></script>
 <script src="js/injuries.js?v=7207da1b9a"></script>
 <script src="js/waivers.js?v=5edb42870e"></script>
 <script src="js/trades.js?v=24635f0591"></script>
 <script src="js/draft.js?v=4b0e80ba25"></script>
 <script src="js/swings.js?v=52f2022e27"></script>
-<script src="js/explorer.js?v=7942aaf889"></script>
+<script src="js/explorer.js?v=e2438b8d40"></script>
 <script src="js/luckstudy.js?v=73d77b532f"></script>
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=c2c2340709"></script>

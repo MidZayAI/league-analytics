@@ -168,9 +168,10 @@ window.Ranks = {
   rkCell(p) {
     void this.themeTick;
     if (p == null) return '';
-    const hex = rampColor(RAMPS.div[this.dark ? 'dark' : 'light'], p);
-    const strength = Math.round(Math.abs(p - 0.5) * 2 * 55);
-    return strength ? `background: color-mix(in srgb, ${hex} ${strength}%, transparent)` : '';
+    // soft green (good) / red (bad) tints, same family as every other table on the site
+    const d = Math.abs(p - 0.5) * 2;
+    if (d < 0.3) return '';
+    return `background: color-mix(in srgb, var(${p > 0.5 ? '--good' : '--bad'}) ${Math.round(d * d * 30)}%, transparent)`;
   },
   rkFinish(r) {
     if (this.rkKind === 'weeks') return `${r.po ? (r.tier === 'WINNERS_BRACKET' ? 'Playoffs wk' : 'Consolation wk') : 'Wk'} ${r.mp} · ${r.result} ${fmt.n(r.pts)}–${fmt.n(r.opp_pts)} vs ${this.tname(r.opp_id, r.season) || ''}`;

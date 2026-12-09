@@ -145,7 +145,7 @@ window.Explorer = {
     void this.themeTick;
     const p = this.exP(r, k);
     if (p == null) return '';
-    if (this.exStat(k).kind === 'style') return `background: color-mix(in srgb, var(--s7) ${Math.round(p * 50)}%, transparent)`;
+    if (this.exStat(k).kind === 'style') return `background: color-mix(in srgb, var(--data-2) ${Math.round(p * 26)}%, transparent)`;
     return this.rkCell(p);
   },
   exRecord(r) { return `${r.w}-${r.l}${r.t ? '-' + r.t : ''}`; },
@@ -209,6 +209,22 @@ window.Explorer = {
     this.exCopied = true; setTimeout(() => { this.exCopied = false; }, 1800);
   },
   exReset() { this.exApplyQuery(''); },
+  exFiltOpen: false, exColsOpen: false,
+  // applied filters as removable chips (the Filters popover holds the controls)
+  get exActiveFilters() {
+    const F = [];
+    if (this.exSeason !== 'all') F.push({ k: 'season', label: fmt.seasonLabel(+this.exSeason), off: () => { this.exSeason = 'all'; } });
+    if (this.exOwner !== 'all') F.push({ k: 'owner', label: this.exOwners.find((o) => o.id === this.exOwner)?.name || 'Owner', off: () => { this.exOwner = 'all'; } });
+    if (this.exComplete) F.push({ k: 'done', label: 'Finished seasons', off: () => { this.exComplete = false; } });
+    if (this.exPlayoffs) F.push({ k: 'po', label: 'Playoff teams', off: () => { this.exPlayoffs = false; } });
+    if (this.exChamps) F.push({ k: 'ch', label: 'Champions', off: () => { this.exChamps = false; } });
+    if (this.exInactive) F.push({ k: 'in', label: 'Inactive shown', off: () => { this.exInactive = false; } });
+    if (this.exPerWk) F.push({ k: 'pw', label: 'Per week', off: () => { this.exPerWk = false; } });
+    if (this.exMineFirst && this.myOwner) F.push({ k: 'me', label: 'My team first', off: () => { this.exMineFirst = false; } });
+    if (this.exPctMode === 'season') F.push({ k: 'pct', label: 'Percentiles within season', off: () => { this.exPctMode = 'all'; } });
+    return F;
+  },
+  exToggleCol(key) { const i = this.exCols.indexOf(key); if (i >= 0) { if (this.exCols.length > 1) this.exRemove(i); } else this.exAdd(key); },
   get exFiltered() { return this.exQ.trim() || this.exSeason !== 'all' || this.exOwner !== 'all' || this.exComplete || this.exPlayoffs || this.exChamps; },
   exClearFilters() { Object.assign(this, { exQ: '', exSeason: 'all', exOwner: 'all', exComplete: false, exPlayoffs: false, exChamps: false }); },
 
