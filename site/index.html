@@ -97,6 +97,32 @@
   .capstrip .lo { background: color-mix(in srgb, var(--warn) 18%, transparent); } .capstrip .lo b { color: var(--warn); }
   .capstrip .hi { background: color-mix(in srgb, var(--s1) 20%, transparent); } .capstrip .hi b { color: var(--s1); }
   .capstrip .po { opacity: .55; } .capstrip .now { box-shadow: inset 0 0 0 2px var(--s1); opacity: 1; }
+  .sbars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; align-items: end; }
+  .sbar { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+  .sbar-val { font-size: 11px; font-weight: 700; color: var(--ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sbars.many .sbar-val { display: none; }
+  .sbar-col { position: relative; width: 100%; height: 150px; border-radius: 6px; background: var(--wash); }
+  .sbar-col > i { position: absolute; bottom: 0; left: 14%; right: 14%; border-radius: 5px 5px 2px 2px; background: var(--data-2); }
+  .sbar.win .sbar-col > i { background: color-mix(in srgb, var(--good) 75%, var(--surface)); }
+  .sbar.loss .sbar-col > i { background: color-mix(in srgb, var(--bad) 70%, var(--surface)); }
+  .sbar.faded { opacity: .5; }
+  .sbar-col > u { position: absolute; left: 0; right: 0; height: 2px; margin-bottom: -1px; background: var(--ink); opacity: .55; }
+  .sbar .logo { width: 20px; height: 20px; }
+  .sbar-wk { font-size: 10.5px; color: var(--muted); }
+  .oddsart { position: relative; height: 190px; }
+  .oddsart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .odds-mark { position: absolute; transform: translate(-50%, -50%); }
+  .odds-mark > i { display: block; width: 10px; height: 10px; border-radius: 99px; border: 2px solid var(--surface); }
+  .odds-mark > span { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); white-space: nowrap; text-align: center; line-height: 1.15; }
+  .odds-mark.left > span { left: 0; transform: none; } .odds-mark.right > span { left: auto; right: 0; transform: none; text-align: right; }
+  .odds-mark b { display: block; font-size: 15px; font-weight: 800; } .odds-mark em { font-style: normal; font-size: 11px; color: var(--muted); }
+  .seasonstrip { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .seasonstrip > a, .seasonstrip > div { border-radius: 12px; padding: 9px 10px; background: var(--wash); display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .seasonstrip b { font-size: 22px; font-weight: 800; line-height: 1.15; }
+  .seasonstrip > a:hover { outline: 1px solid var(--axis); }
+  .seasonstrip .champ { background: color-mix(in srgb, var(--s4) 22%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--s4) 70%, transparent); }
+  .seasonstrip .final, .seasonstrip .po { background: color-mix(in srgb, var(--good) 14%, transparent); }
+  .seasonstrip .live { box-shadow: inset 0 0 0 1.5px var(--s1); }
   .rr-ticks { position: relative; height: 14px; font-size: 10.5px; color: var(--muted); }
   .rr-ticks > span { position: absolute; transform: translateX(-50%); }
   @media (max-width: 640px) { .rr { grid-template-columns: 1.1rem 26px minmax(0, 1fr) 4.2rem; } .rr .rr-track { grid-column: 3 / 5; grid-row: 2; margin-top: 5px; } .rr-logo { width: 26px; height: 26px; } .rr.rr-head { display: none; } }
@@ -2422,13 +2448,12 @@
           <div class="min-w-0 flex-1">
             <div class="label" x-text="fmt.seasonLabel(season) + (owner(T.owner_id) !== T.name ? ` · ${owner(T.owner_id)}` : '')"></div>
             <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight truncate" x-text="T.name"></h1>
-            <div class="flex flex-wrap gap-1.5 mt-1.5">
-              <span class="tag !bg-transparent !px-0 !text-[13px] !text-ink font-bold" x-text="fmt.rec(T)"></span>
-              <span class="tag" x-show="T.champion">🏆 Champion</span>
-              <span class="tag" x-show="!T.champion && T.rank_final" x-text="`Finished ${fmt.ord(T.rank_final)}`"></span>
-              <span class="tag" x-show="T.seed" x-text="`Seed ${T.seed}`"></span>
-              <span class="tag" x-text="`${fmt.n(T.pf)} PF`"></span>
-              <template x-if="luckChipFor(exTeamRow)"><a class="tag !font-bold" href="#/league/luck" :style="luckChipFor(exTeamRow).style" :title="luckChipFor(exTeamRow).title" x-text="luckChipFor(exTeamRow).txt"></a></template>
+            <div class="flex flex-wrap items-end gap-x-6 gap-y-2 mt-2">
+              <div><div class="t-hero leading-none tabular-nums" x-text="fmt.rec(T)"></div><div class="t-cap text-muted mt-1">Record</div></div>
+              <div x-show="T.champion || T.rank_final"><div class="t-num leading-none" x-text="T.champion ? '🏆 1st' : fmt.ord(T.rank_final)"></div><div class="t-cap text-muted mt-1">Finish</div></div>
+              <div x-show="!T.rank_final && T.seed"><div class="t-num leading-none" x-text="`#${T.seed}`"></div><div class="t-cap text-muted mt-1">Seed</div></div>
+              <div><div class="t-num leading-none" x-text="fmt.n(T.pf)"></div><div class="t-cap text-muted mt-1">Points for</div></div>
+              <template x-if="luckChipFor(exTeamRow)"><a class="stat-pill mb-0.5" href="#/league/luck" :style="luckChipFor(exTeamRow).style" :title="luckChipFor(exTeamRow).title" x-text="luckChipFor(exTeamRow).txt"></a></template>
             </div>
           </div>
         </div>
@@ -2469,6 +2494,10 @@
                 <div class="text-[24px] font-extrabold tracking-tight mt-1" x-text="oddsPct(oddsFor(T.team_id)[k], k === 'playoff' ? oddsFor(T.team_id).clinched_playoffs : k === 'bye' && oddsFor(T.team_id).clinched_bye, oddsFor(T.team_id).eliminated)"></div>
                 <div class="text-[12px] font-semibold mt-0.5" :class="(oddsDelta(T.team_id, k) || 0) > 0.005 ? 'up' : (oddsDelta(T.team_id, k) || 0) < -0.005 ? 'down' : 'text-muted'"
                      x-text="oddsDelta(T.team_id, k) == null ? 'vs last week: –' : `${oddsDelta(T.team_id, k) > 0.005 ? '▲' : oddsDelta(T.team_id, k) < -0.005 ? '▼' : ''} ${fmt.signed(oddsDelta(T.team_id, k) * 100, 0)} pts vs last week`"></div>
+                <template x-if="vzOddsTileSpark(k)"><svg viewBox="0 0 100 30" preserveAspectRatio="none" class="w-full h-8 mt-2 overflow-visible" aria-hidden="true">
+                  <path :d="vzOddsTileSpark(k).area" :style="`fill: color-mix(in srgb, ${swColor(T.team_id)} 16%, transparent)`"></path>
+                  <path :d="vzOddsTileSpark(k).line" fill="none" :style="`stroke: ${swColor(T.team_id)}`" stroke-width="1.75" vector-effect="non-scaling-stroke"></path>
+                </svg></template>
               </div>
             </template>
           </div>
@@ -2818,7 +2847,19 @@
                 <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
               </div>
               <div class="takeaway" x-show="tk('scores')" x-text="tk('scores')"></div>
-              <div x-show="!tv" class="chart h-64" x-chart="scoresChart()"></div>
+              <div x-show="!tv">
+                <div class="sbars" :class="(vzScoreBars || []).length > 12 && 'many'">
+                  <template x-for="w in vzScoreBars || []" :key="w.mp">
+                    <div class="sbar" :class="[w.cls, w.faded && 'faded']" :title="w.title">
+                      <div class="sbar-val" x-text="fmt.n(w.pts)"></div>
+                      <div class="sbar-col"><i :style="w.bar"></i><u :style="w.avg"></u></div>
+                      <img class="logo" :src="logoOf(w.opp_id)" alt="" loading="lazy" @error="$el.src = avatarOf(w.opp_id)">
+                      <div class="sbar-wk" x-text="(w.playoff ? 'P' : '') + w.mp"></div>
+                    </div>
+                  </template>
+                </div>
+                <div class="rr-key mt-2"><span><i style="background: color-mix(in srgb, var(--good) 75%, var(--surface))"></i>Win</span><span><i style="background: color-mix(in srgb, var(--bad) 70%, var(--surface))"></i>Loss</span><span><i style="height: 2px; background: var(--ink); opacity: .55"></i>League average</span><span class="text-muted">Logo = opponent · hover for the score</span></div>
+              </div>
               <div x-show="tv" x-html="tableHtml(scoresChart())"></div>
             </div>
             <template x-for="bd in (T.breakdown ? [T.breakdown] : [])" :key="'bd-' + T.team_id">
@@ -2931,7 +2972,23 @@
                 <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
               </div>
               <div class="takeaway" x-show="tk('odds')" x-text="tk('odds')"></div>
-              <div x-show="!tv" class="chart h-56" x-chart="oddsChart()"></div>
+              <div x-show="!tv">
+                <template x-for="o in (vzOddsArea ? [vzOddsArea] : [])" :key="'oa' + T.team_id + season">
+                  <div>
+                    <div class="oddsart mt-12">
+                      <svg viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">
+                        <line x1="0" x2="600" y1="115" y2="115" style="stroke: var(--grid)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"></line><line x1="0" x2="600" y1="80" y2="80" style="stroke: var(--grid)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"></line><line x1="0" x2="600" y1="45" y2="45" style="stroke: var(--grid)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"></line>
+                        <path :d="o.P.area" :style="`fill: color-mix(in srgb, ${o.color} 20%, transparent)`"></path>
+                        <path :d="o.Ti.line" fill="none" :style="`stroke: ${o.color}; opacity: .7`" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"></path>
+                        <path :d="o.P.line" fill="none" :style="`stroke: ${o.color}`" stroke-width="2.5" vector-effect="non-scaling-stroke"></path>
+                      </svg>
+                      <template x-for="m in o.marks" :key="m.i"><div class="odds-mark" :class="m.align" :style="`left: ${m.x}%; top: ${m.y}%`"><i :style="`background: ${o.color}`"></i><span><b x-text="m.txt"></b><em x-text="m.tag"></em></span></div></template>
+                    </div>
+                    <div class="flex justify-between t-cap text-muted mt-1.5"><span x-text="o.weeks[0]"></span><span x-text="o.weeks[o.weeks.length - 1]"></span></div>
+                    <div class="rr-key mt-2"><span><i :style="`background: ${o.color}`"></i>Playoff odds</span><span><i :style="`border-top: 2px dashed ${o.color}; height: 0; border-radius: 0`"></i><span x-text="`Title odds (now ${o.titleNow})`"></span></span><span class="text-muted">Gridlines at 25 / 50 / 75%</span></div>
+                  </div>
+                </template>
+              </div>
               <div x-show="tv" x-html="tableHtml(oddsChart())"></div>
             </div>
             <div class="card lg:col-span-2" x-show="season === odds?.season">
@@ -3114,7 +3171,11 @@
                 <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
               </div>
               <div class="takeaway" x-show="tk('finish')" x-text="tk('finish')"></div>
-              <div x-show="!tv" class="chart h-56" x-chart="finishChart()"></div>
+              <div x-show="!tv" class="seasonstrip">
+                <template x-for="s in vzSeasons" :key="s.season"><a :class="s.cls" :href="`#/team/${encodeURIComponent(s.owner_id)}`" :title="`${fmt.seasonLabel(s.season)} · ${s.name}`">
+                  <span class="t-cap text-muted" x-text="fmt.seasonLabel(s.season)"></span><b x-text="s.big"></b><span class="t-sm font-semibold tabular-nums" x-text="fmt.rec(s)"></span><span class="t-cap text-ink2 truncate" x-text="s.sub"></span>
+                </a></template>
+              </div>
               <div x-show="tv" x-html="tableHtml(finishChart())"></div>
             </div>
             <div class="card lg:col-span-3">
@@ -4100,7 +4161,19 @@
             </div>
           </div>
           <div class="takeaway" x-show="tk('scores')" x-text="tk('scores')"></div>
-          <div x-show="!tv" class="chart h-80" x-chart="scoresChart()"></div>
+          <div x-show="!tv">
+                <div class="sbars" :class="(vzScoreBars || []).length > 12 && 'many'">
+                  <template x-for="w in vzScoreBars || []" :key="w.mp">
+                    <div class="sbar" :class="[w.cls, w.faded && 'faded']" :title="w.title">
+                      <div class="sbar-val" x-text="fmt.n(w.pts)"></div>
+                      <div class="sbar-col"><i :style="w.bar"></i><u :style="w.avg"></u></div>
+                      <img class="logo" :src="logoOf(w.opp_id)" alt="" loading="lazy" @error="$el.src = avatarOf(w.opp_id)">
+                      <div class="sbar-wk" x-text="(w.playoff ? 'P' : '') + w.mp"></div>
+                    </div>
+                  </template>
+                </div>
+                <div class="rr-key mt-2"><span><i style="background: color-mix(in srgb, var(--good) 75%, var(--surface))"></i>Win</span><span><i style="background: color-mix(in srgb, var(--bad) 70%, var(--surface))"></i>Loss</span><span><i style="height: 2px; background: var(--ink); opacity: .55"></i>League average</span><span class="text-muted">Logo = opponent · hover for the score</span></div>
+              </div>
           <div x-show="tv" x-html="tableHtml(scoresChart())"></div>
         </div>
       </div>
@@ -5665,7 +5738,11 @@
           </div>
           <div class="label mb-1">Final placement</div>
           <div class="takeaway" x-show="tk('finish')" x-text="tk('finish')"></div>
-          <div x-show="!tv" class="chart h-56" x-chart="finishChart()"></div>
+          <div x-show="!tv" class="seasonstrip">
+                <template x-for="s in vzSeasons" :key="s.season"><a :class="s.cls" :href="`#/team/${encodeURIComponent(s.owner_id)}`" :title="`${fmt.seasonLabel(s.season)} · ${s.name}`">
+                  <span class="t-cap text-muted" x-text="fmt.seasonLabel(s.season)"></span><b x-text="s.big"></b><span class="t-sm font-semibold tabular-nums" x-text="fmt.rec(s)"></span><span class="t-cap text-ink2 truncate" x-text="s.sub"></span>
+                </a></template>
+              </div>
           <div x-show="tv" x-html="tableHtml(finishChart())"></div>
         </div>
         <div class="card lg:col-span-3">
@@ -6021,7 +6098,7 @@
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
-<script src="js/viz.js?v=6cb6090884"></script>
+<script src="js/viz.js?v=3ff35d9c49"></script>
 <script src="js/takeaways.js?v=5abb90ea0d"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
 <script src="js/share.js?v=0a94cc2f23"></script>

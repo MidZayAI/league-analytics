@@ -163,4 +163,51 @@ window.Viz = {
     return C.map((c) => ({ ...c, usual, cls: [c.cap < usual ? 'lo' : c.cap > usual ? 'hi' : '', c.playoff ? 'po' : '', c.mp === cur ? 'now' : ''].join(' '),
       title: `Week ${c.mp}${c.playoff ? ' (playoffs)' : ''}: ${fmt.date(c.start)} – ${fmt.date(c.end)} · ${c.game_days} NBA game days of ${c.days} · cap ${c.cap}` }));
   },
+
+  // ---------- Team page
+  // SVG path for a 0..1 series in a W x H box (top = 1). Returns line, filled area, and point positions in %.
+  vzSpark(vals, W = 100, H = 40, pad = 3) {
+    const v = (vals || []).filter((x) => x != null);
+    if (v.length < 2) return null;
+    const xs = v.map((_, i) => (i / (v.length - 1)) * W), ys = v.map((x) => pad + (1 - x) * (H - 2 * pad));
+    const line = xs.map((x, i) => `${i ? 'L' : 'M'}${x.toFixed(2)},${ys[i].toFixed(2)}`).join(' ');
+    return { line, area: `${line} L${W},${H} L0,${H} Z`, pts: xs.map((x, i) => ({ x: (x / W) * 100, y: (ys[i] / H) * 100, v: v[i] })) };
+  },
+  // big odds chart: playoff area + title line, with start / now / low-or-peak labels
+  get vzOddsArea() {
+    const t = this.T, h = t && this.oddsSeries(t.team_id);
+    if (!h || h.after.length < 2) return null;
+    const P = this.vzSpark(h.playoff, 600, 160, 10), Ti = this.vzSpark(h.title, 600, 160, 10);
+    const n = h.playoff.length, wk = (i) => (h.after[i] === 0 ? 'Start' : `Wk ${h.after[i]}`);
+    let lo = 0, hi = 0; h.playoff.forEach((p, i) => { if (p < h.playoff[lo]) lo = i; if (p > h.playoff[hi]) hi = i; });
+    const marks = [{ i: 0, tag: wk(0) }, { i: n - 1, tag: this.live?.season === this.season ? 'Now' : 'Final' }];
+    const first = h.playoff[0], last = h.playoff[n - 1];
+    if (lo > 0 && lo < n - 1 && h.playoff[lo] < Math.min(first, last) - 0.05) marks.push({ i: lo, tag: `Low · ${wk(lo)}` });
+    else if (hi > 0 && hi < n - 1 && h.playoff[hi] > Math.max(first, last) + 0.05) marks.push({ i: hi, tag: `Peak · ${wk(hi)}` });
+    return { P, Ti, color: this.swColor(t.team_id), weeks: h.after.map((_, i) => wk(i)),
+      marks: marks.map((m) => ({ ...m, x: P.pts[m.i].x, y: P.pts[m.i].y, txt: fmt.pct(h.playoff[m.i], 0), align: m.i === 0 ? 'left' : m.i === n - 1 ? 'right' : 'center' })),
+      titleNow: fmt.pct(h.title[n - 1], 0) };
+  },
+  vzOddsTileSpark(key) {
+    const t = this.T, h = t && this.oddsSeries(t.team_id);
+    return h ? this.vzSpark(h[key], 100, 30, 3) : null;
+  },
+  // weekly scores as bars: W/L colour, league-average tick, opponent logo underneath
+  get vzScoreBars() {
+    const W = (this.S?.weeks || []).filter((w) => w.team_id === this.teamSel && w.result).sort((a, b) => a.mp - b.mp);
+    if (!W.length) return null;
+    const vals = W.flatMap((w) => [w.pts, w.week_avg, w.opp_pts]).filter((v) => v != null);
+    const top = Math.max(...vals) * 1.04, floor = Math.max(0, Math.min(...vals) * 0.8);
+    const h = (v) => `${(((v - floor) / (top - floor)) * 100).toFixed(1)}%`;
+    return W.map((w) => ({ ...w, bar: `height: ${h(w.pts)}`, avg: w.week_avg != null ? `bottom: ${h(w.week_avg)}` : 'display: none',
+      cls: w.result === 'W' ? 'win' : w.result === 'L' ? 'loss' : '', faded: w.counts === false || w.playoff,
+      title: `${this.wk(w.mp)}: ${fmt.n(w.pts)} vs ${this.tname(w.opp_id)} ${fmt.n(w.opp_pts)} (${w.result} by ${fmt.n(Math.abs(w.margin))}) · league avg ${fmt.n(w.week_avg)} · ranked ${w.rank} of ${w.n_others + 1}` }));
+  },
+  // franchise seasons as tiles
+  get vzSeasons() {
+    return [...this.ownerSeasons].reverse().map((s) => ({ ...s,
+      cls: s.champion ? 'champ' : s.runner_up ? 'final' : s.playoffs ? 'po' : s.complete ? 'miss' : 'live',
+      big: s.champion ? '🏆' : s.rank_final ? fmt.ord(s.rank_final) : s.complete ? '–' : 'Now',
+      sub: s.champion ? 'Champion' : s.runner_up ? 'Runner-up' : s.playoffs ? 'Playoffs' : s.complete ? 'Missed playoffs' : 'In progress' }));
+  },
 };
