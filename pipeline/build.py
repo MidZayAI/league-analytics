@@ -121,6 +121,44 @@ def expected_cached(season, t, model):
     return e
 
 
+def difficulty_cached(season, t, model):
+    """Decision difficulty per finished team-week (difficulty.py); past seasons cached."""
+    import difficulty
+    path = TIDY / f"difficulty_v2_{season}.pkl"
+    if season != CURRENT and path.exists():
+        return pd.read_pickle(path)
+    gm = {}
+    if season == CURRENT:
+        dates = dict(zip(t["calendar"].sp, t["calendar"].date))
+        gm = expected.logged_game_mu(dates)
+    d = difficulty.season_difficulty(season, t, model, game_mu=gm)
+    pd.to_pickle(d, path)
+    return d
+
+
+DVT_FIELDS = ("dvt", "dvt_lineup", "dvt_fill", "dvt_pickups", "difficulty", "holes", "spare")
+
+
+def add_vs_typical(built):
+    """Decisions vs a typical manager in the same spot: fit the typical lineup shortfall on every
+    finished team-week of league history, then score each season's weeks (difficulty.vs_typical)."""
+    import difficulty
+    ws = [b[1] for b in built.values() if "fair_best" in b[1]]
+    if not ws:
+        return
+    def ref_mask(w):  # active teams' finished regular-season weeks (teams that stopped managing never set "typical")
+        reg = ~w.playoff.astype(bool) & w.result.notna()
+        u = w.unused_games.where(w.unused_games.notna(), w.cap - w.gp)
+        bad = (reg & (u >= INACTIVE_UNUSED)).groupby(w.team_id).sum()
+        return reg & ~w.team_id.isin(bad[bad >= INACTIVE_WEEKS].index)
+    allw = pd.concat([w[ref_mask(w)] for w in ws])
+    fit = difficulty.fit_lineup(allw)
+    print("  decisions vs typical: typical lineup shortfall = " + " + ".join(f"{x:.2f}" for x in fit) + " (const, loss, spare, holes)")
+    for s, b in list(built.items()):
+        if "fair_best" in b[1]:
+            built[s] = (b[0], difficulty.vs_typical(b[1], fit, ref_mask(b[1])), *b[2:])
+
+
 EXP_COLS = ["e0", "availability", "moves", "lineup", "breakouts", "hot_cold", "actual"]
 
 
@@ -144,6 +182,12 @@ def build_season(season, t, model):
     w["cap_deficit"] = (w.cap - w.max_games).clip(lower=0)
     if not exp_w.empty:
         w = w.merge(exp_w.drop(columns=["result", "days_done"]), on=["mp", "team_id"], how="left")
+    try:  # decision difficulty (never fails the refresh)
+        dif = difficulty_cached(season, t, model)
+        if len(dif):
+            w = w.merge(dif, on=["mp", "team_id"], how="left")
+    except Exception as ex:
+        print(f"  {season}: decision difficulty skipped ({ex})")
 
     sl = luck.season_luck(w)
     rows = franchises.season_rows(season, t, sl, coach)
@@ -228,9 +272,14 @@ def _roll(rows):
     res_v = {"W": 1.0, "T": 0.5, "L": 0.0}
     t = {k: 0.0 for k in RANK_FIELDS} | {"weeks": 0, "lined": 0, "luck_w": 0.0, "pl_w": 0.0, "ml_w": 0.0, "timing": 0.0, "won_luck": 0, "lost_luck": 0, "tal": 0.0, "tal_n": 0, "pts_a": 0.0,
                                           "ap": 0.0, "ap_n": 0, "sch": 0.0, "po_weeks": 0, "po_w": 0, "po_l": 0, "po_t": 0}
+    t |= {k: 0.0 for k in DVT_FIELDS} | {"dvt_weeks": 0}
     for r in rows:
         for k in RANK_FIELDS:
             t[k] += float(r[k])
+        if _ok(r.get("dvt")):
+            for k in DVT_FIELDS:
+                t[k] += float(r[k]) if _ok(r.get(k)) else 0.0
+            t["dvt_weeks"] += 1
         t["luck_w"] += r["luck_w"]
         t["pl_w"] += r.get("pl_w", 0.0)
         t["ml_w"] += r.get("ml_w", 0.0)
@@ -259,6 +308,7 @@ def _season_row(s, row, t, complete, inactive, bad_weeks):
             "rank_final": _num(row.get("rank_final")), "champion": bool(row.get("champion")),
             "runner_up": bool(row.get("runner_up")), "complete": complete,
             **{k: round(t[k], 1) for k in RANK_FIELDS}, "weeks": t["weeks"], "lined": t["lined"],
+            **{k: round(t[k], 1) for k in DVT_FIELDS}, "dvt_weeks": t["dvt_weeks"],
             "luck_w": round(t["luck_w"], 2), "luck_w_pw": round(t["luck_w"] / max(t["weeks"], 1), 4),
             "pl_w": round(t["pl_w"], 2), "ml_w": round(t["ml_w"], 2), "timing": round(t["timing"], 2),
             "won_luck": t["won_luck"], "lost_luck": t["lost_luck"],
@@ -529,7 +579,8 @@ def write_ranks(built):
                 "name": name.get(r["team_id"]), "opp_id": int(r["opp_id"]) if _ok(r.get("opp_id")) else None,
                 "matchup_id": int(r["matchup_id"]), "pts": r["pts"], "opp_pts": r["opp_pts"], "result": r["result"],
                 "lined": int(r.get("lined_games") or 0) if _ok(r.get("lined_games")) else 0,
-                **{k: round(float(r[k]), 1) for k in RANK_FIELDS}})
+                **{k: round(float(r[k]), 1) for k in RANK_FIELDS},
+                **{k: (round(float(r[k]), 1) if _ok(r.get(k)) else None) for k in DVT_FIELDS}})
         by_t = lambda rs: {tid: [r for r in rs if int(r["team_id"]) == tid] for tid in {int(r["team_id"]) for r in rs}}
         reg_t, po_t = by_t(good), by_t(po_good)
         for row in rows.to_dict("records"):
@@ -557,7 +608,9 @@ def write_ranks(built):
     weeks_with = _rank_rows([dict(r) for r in weeks + weeks_po])
     weeks_po = _rank_rows([dict(r) for r in weeks_po])
     sticky = _safe(_stickiness, seasons)
-    write("ranks.json", {"stickiness": sticky, "seasons": _strip(seasons), "seasons_with": _strip(seasons_with), "seasons_po": _strip(seasons_po),
+    dpw = sorted(r["difficulty"] / r["dvt_weeks"] for r in seasons if r.get("dvt_weeks") and not r.get("inactive"))
+    cuts = [round(float(np.quantile(dpw, q)), 1) for q in (1 / 3, 2 / 3)] if len(dpw) >= 6 else None
+    write("ranks.json", {"stickiness": sticky, "difficulty_cuts": cuts, "seasons": _strip(seasons), "seasons_with": _strip(seasons_with), "seasons_po": _strip(seasons_po),
                          "weeks": _rank_rows(weeks), "weeks_with": weeks_with, "weeks_po": weeks_po})
     print(f"ranks: {len(seasons)} team-seasons ({len(seasons_po)} with playoff weeks), {len(weeks)} team-weeks + {len(weeks_po)} playoff weeks")
 
@@ -928,6 +981,10 @@ def main():
     tables = {s: load_season(s, rebuild=s == CURRENT) for s in seasons}
     model = HistoryModel(tables)
     built = {s: build_season(s, tables[s], model) for s in seasons}
+    try:
+        add_vs_typical(built)
+    except Exception as ex:
+        print(f"decisions vs typical skipped: {ex}")
 
     all_teams = pd.concat([b[0]["teams"] for b in built.values()])
     names = franchises.owner_names(all_teams)
@@ -943,7 +1000,8 @@ def main():
                  "e0", "e1", "e2", "e3", "e4", "opp_e4", "availability", "moves", "lineup", "breakouts", "hot_cold", "actual",
                  "x_result", "flipped", "hot", "cold",
                  "missed", "added", "dropped", "benched", "players", "pct", "lined_games", "games_used",
-                 "e0x", "pickups", "lineup2", "unused", "unused_games", "perf2", "repl", "talent", "luck_w", "luck_lev"]
+                 "e0x", "pickups", "lineup2", "unused", "unused_games", "perf2", "repl", "talent", "luck_w", "luck_lev",
+                 "fair_best", "loss", "spare", "holes", "dvt_lineup", "dvt_fill", "dvt_pickups", "dvt", "difficulty"]
     team_cols = ["team_id", "owner_id", "name", "abbrev", "logo", "seed", "rank_final", "w", "l", "t", "pf", "pa",
                  "exp_w", "luck", "allplay_pct", "pa_vs_avg", "bad_beats", "lucky_wins", "efficiency",
                  "bench_lost", "coaching_losses", "over_cap_weeks", "cap_deficit", "opp_cap_deficit",
