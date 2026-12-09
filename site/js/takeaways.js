@@ -51,6 +51,12 @@ window.Takeaways = {
     const avg = T.reduce((s, t) => s + t.efficiency, 0) / T.length;
     return `${hi.name} captured the most of its best lineups (${fmt.pct(hi.efficiency)}); ${lo.name} the least (${fmt.pct(lo.efficiency)}). League average: ${fmt.pct(avg)}.`;
   },
+  _tk_decisions() {
+    const R = this.vzDecisions; if (R.length < 2) return '';
+    const hi = R[0], lo = R[R.length - 1];
+    const big = (r) => [...r.segs].sort((a, b) => Math.abs(b.v) - Math.abs(a.v))[0];
+    return `Best decisions: ${hi.name} (${hi.txt} vs average, mostly ${big(hi).label.toLowerCase()}). Worst: ${lo.name} (${lo.txt}, mostly ${big(lo).label.toLowerCase()}).`;
+  },
   _tk_bench() {
     const T = this._tkTeams().filter((t) => t.bench_lost != null); if (T.length < 2) return '';
     const hi = this._tkTop(T, 'bench_lost'), lo = this._tkTop(T, 'bench_lost', 1);

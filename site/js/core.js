@@ -294,7 +294,7 @@ window.Core = {
           if (!coaching) { location.replace('#/league/luck/detail'); return; }
         }
         this.page = coaching ? 'coaching' : 'standings';
-        if (coaching) this.loadAll(); else this.loadOddsBacktest();
+        if (coaching) { this.loadAll(); this.loadRanks(); } else this.loadOddsBacktest();
       }
     } else if (sec === 'moves') {
       // Stream or keep lives at the bottom of Waivers (#/moves/streaming scrolls there)

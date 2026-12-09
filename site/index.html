@@ -135,7 +135,7 @@
   .wf-row.up .wf-val { color: var(--good); } .wf-row.down .wf-val { color: var(--bad); }
   .rr-ticks { position: relative; height: 14px; font-size: 10.5px; color: var(--muted); }
   .rr-ticks > span { position: absolute; transform: translateX(-50%); }
-  @media (max-width: 640px) { .rr { grid-template-columns: 1.1rem 26px minmax(0, 1fr) 4.2rem; } .rr .rr-track { grid-column: 3 / 5; grid-row: 2; margin-top: 5px; } .rr-logo { width: 26px; height: 26px; } .rr.rr-head { display: none; } }
+  @media (max-width: 640px) { .rr, .rr-list.wide .rr { grid-template-columns: 1.1rem 26px minmax(0, 1fr) 4.2rem; } .rr .rr-track { grid-column: 3 / 5; grid-row: 2; margin-top: 5px; } .rr-logo { width: 26px; height: 26px; } .rr.rr-head { display: none; } }
   .glance-grid { display: grid; align-items: center; min-width: 0; grid-template-columns: 1.1rem minmax(0, 1fr) 2.7rem 4.3rem 2.7rem; column-gap: .5rem; }
   @media (max-width: 420px) { .glance-grid { grid-template-columns: 1rem minmax(0, 1fr) 2.5rem 4.1rem; } .glance-grid > :nth-child(5) { display: none; } }
   .takeaway { font-size: 13.5px; font-weight: 600; color: var(--ink); border-left: 3px solid var(--s1); padding: 1px 0 1px 9px; margin: 6px 0 10px; }
@@ -2623,7 +2623,7 @@
                       <div class="text-[14px] font-semibold truncate" x-text="x.name"></div>
                       <div class="text-[11.5px] text-muted" x-text="`${x.games} games · week ${x.first_mp}${x.last_mp !== x.first_mp ? '–' + x.last_mp : ''}${x.after_drop ? ' · ' + x.after_drop + ' after the drop' : ''}`"></div>
                     </div>
-                    <span class="chip !text-[11.5px] !py-0" x-show="x.ongoing" style="border: 1px solid var(--grid); color: var(--bad)">Still out</span>
+                    <span class="stat-pill bad" x-show="x.ongoing">Still out</span>
                     <div class="text-right w-12"><div class="font-bold tabular-nums text-[14px]" x-text="fmt.n(x.pts, 0)"></div><div class="text-[11.5px] text-muted">pts</div></div>
                   </div>
                 </template>
@@ -3715,47 +3715,37 @@
 
       <template x-if="hOk">
       <div class="space-y-6">
-        <div>
-          <div class="flex flex-wrap items-end justify-between gap-2 mb-2">
-            <div>
-              <h2 class="text-lg font-extrabold tracking-tight">Health luck</h2>
-              <div class="text-[12.5px] text-muted">Luckiest first: points lost to missed games each week vs what a roster like theirs normally loses. Long injuries count all the way through, even after a drop.</div>
-            </div>
-            <div class="flex items-center gap-3 text-[11.5px] text-ink2">
-              <span class="flex items-center gap-1"><i class="hl-key" style="background: var(--tc-long)"></i>Long (3+ games)</span>
-              <span class="flex items-center gap-1"><i class="hl-key hl-ghost"></i>After a drop</span>
-              <span class="flex items-center gap-1"><i class="hl-key" style="background: var(--tc-short)"></i>Short</span>
-              <span class="flex items-center gap-1"><i class="hl-key hl-norm"></i>Normal</span>
-            </div>
+        <div class="card !py-3 t-sm text-ink2"><b class="text-ink">How to read this:</b> every roster loses some points to missed games. The big number is how many points a week a team lost <i>less</i> (+) or <i>more</i> (−) than a roster like theirs normally does. Its colour and the pill compare that with every team-season since 2022-23 at the same point (green = healthier than most). The bar shows what it actually lost; the tick marks normal.</div>
+        <div class="card">
+          <div class="flex flex-wrap items-start justify-between gap-2 mb-1">
+            <div><h3>Health vs normal</h3><div class="sub">Healthiest first. Long injuries count all the way through, even after a drop.</div></div>
           </div>
-          <div class="grid gap-2.5 md:grid-cols-2">
-            <template x-for="r in hTeams" :key="r.team_id">
-              <a class="rc-tile hl-tile min-w-0" :class="isMine(r.team_id, hSeason) && 'mine'" :href="`#/team/${encodeURIComponent(team(r.team_id, hSeason)?.owner_id || '')}`" :style="`--tc: ${hColor(r.team_id)}`">
-                <span class="rb-seed max-[340px]:hidden" x-text="r.rank"></span>
-                <img class="rc-logo max-[340px]:!w-8 max-[340px]:!h-8" :src="hLogo(r.team_id)" alt="">
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <div class="font-bold text-[14px] truncate" x-text="hName(r.team_id)"></div>
-                    <template x-if="healthChip(r)"><span class="chip !text-[11.5px] !inline-block max-w-full overflow-hidden text-ellipsis" :style="healthChip(r).style" :title="healthChip(r).title" x-text="healthChip(r).txt"></span></template>
-                    <template x-if="hWinsTag(r)"><span class="chip !text-[11.5px]" :style="hWinsTag(r).style" :title="hWinsTag(r).title" x-text="hWinsTag(r).txt"></span></template>
-                  </div>
-                  <div class="flex items-center gap-1.5 flex-wrap mt-1" x-show="hSwings(r).length">
-                    <template x-for="c in hSwings(r)" :key="c.txt"><span class="chip !text-[11.5px] !py-0" :style="c.style" :title="c.title" x-text="c.txt"></span></template>
-                  </div>
-                  <div class="hl-bar mt-1.5" :title="`Long ${fmt.n(r.long_w, 0)} (after a drop ${fmt.n(r.ghost_w, 0)}) + short ${fmt.n(r.short_w, 0)} pts a week; normal for this roster ${fmt.n(r.normal_w, 0)}`">
-                    <i :style="`background: var(--tc-long); width: ${r.longPct}%`"></i><i class="hl-ghost" :style="`width: ${r.ghostPct}%`"></i><i :style="`background: var(--tc-short); width: ${r.shortPct}%`"></i>
-                    <b class="hl-norm-mark" :style="`left: ${r.normalPct}%`"></b>
-                  </div>
-                  <div class="text-[11.5px] text-muted mt-1 truncate" x-text="hTopTxt(r)"></div>
-                </div>
-                <div class="text-right shrink-0">
-                  <div class="font-black text-[22px] tabular-nums leading-none" x-text="fmt.n(r.cost_w, 0)"></div>
-                  <div class="text-[11.5px] text-muted mt-0.5">pts / wk lost</div>
-                  <div class="text-[11.5px] text-ink2 mt-0.5 tabular-nums" x-text="`normal ${fmt.n(r.normal_w, 0)}`"></div>
-                </div>
+          <div class="rr-key"><span><i style="background: var(--tc-long)"></i>Long (3+ games)</span><span><i class="hl-ghost"></i>After a drop</span><span><i style="background: var(--tc-short)"></i>Short</span><span><i style="background: var(--ink); width: 3px"></i>Normal for this roster</span></div>
+          <div class="rr-list wide">
+            <template x-for="r in vzHealth" :key="r.team_id">
+              <a class="rr" :class="isMine(r.team_id, hSeason) && 'mine'" :href="`#/team/${encodeURIComponent(team(r.team_id, hSeason)?.owner_id || '')}`" :title="r.title">
+                <span class="rr-rank" x-text="r.rank"></span>
+                <img class="logo rr-logo" :src="hLogo(r.team_id)" :style="`--ring: ${hColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = silhouette">
+                <span class="rr-who"><span class="rr-name" x-text="hName(r.team_id)"></span>
+                  <span class="flex flex-wrap gap-1 mt-0.5"><template x-if="healthChip(r)"><span class="stat-pill" :style="healthChip(r).style" :title="healthChip(r).title" x-text="r.pctTxt"></span></template><template x-if="hWinsTag(r)"><span class="stat-pill" :style="hWinsTag(r).style" :title="hWinsTag(r).title" x-text="hWinsTag(r).txt"></span></template></span>
+                  <span class="rr-sub" x-text="r.sub"></span></span>
+                <span class="rr-track"><i :style="r.long + '; background: var(--tc-long)'"></i><i class="hl-ghost" :style="r.ghost"></i><i :style="r.short + '; background: var(--tc-short)'"></i><b :style="r.norm"></b></span>
+                <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
               </a>
             </template>
           </div>
+        </div>
+
+        <div class="card" x-show="vzHealthWeeks">
+          <div class="mb-2"><h3>Week by week</h3><div class="sub">Points lost to missed games each week. Green = healthier than normal for that roster, red = worse. Hover a cell for who was out.</div></div>
+          <div class="scroll-x"><table class="htbl">
+            <thead><tr><th></th><template x-for="mp in vzHealthWeeks?.mps || []" :key="mp"><th x-text="mp"></th></template><th class="!text-right">Per wk</th></tr></thead>
+            <tbody><template x-for="r in vzHealthWeeks?.rows || []" :key="r.team_id"><tr>
+              <td class="who"><div class="flex items-center gap-2 min-w-0"><img class="logo w-7 h-7 shrink-0" :src="hLogo(r.team_id)" alt="" loading="lazy" @error="$el.src = silhouette"><span class="t-sm font-semibold truncate max-w-[9rem]" x-text="r.name"></span></div></td>
+              <template x-for="c in r.cells" :key="c.mp"><td class="c" :style="c.style" :title="c.title" x-text="c.txt"></td></template>
+              <td class="sum" x-text="r.sum"></td>
+            </tr></template></tbody>
+          </table></div>
         </div>
 
         <template x-if="hOutlook">
@@ -3806,12 +3796,12 @@
             <template x-for="(x, i) in hInjuries" :key="x.id + '-' + x.first_mp">
               <div class="flex items-center gap-3 px-4 py-2.5 border-b border-[var(--border)] last:border-0">
                 <span class="text-[12.5px] text-muted w-4 text-right tabular-nums" x-text="i + 1"></span>
-                <img class="rc-logo !w-7 !h-7 !rounded-lg" :src="hLogo(x.team_id)" alt="" :title="hName(x.team_id)">
+                <span class="relative shrink-0"><img class="hs w-9 h-9" :src="headshot(x.id)" alt="" loading="lazy" @error="$el.src = silhouette"><img class="logo w-4 h-4 absolute -right-1 -bottom-1" :src="hLogo(x.team_id)" alt="" :title="hName(x.team_id)"></span>
                 <div class="min-w-0 flex-1">
                   <div class="font-semibold text-[14px] truncate" x-text="x.name"></div>
                   <div class="text-[11.5px] text-muted truncate" x-text="`${hName(x.team_id)} · ${x.games} games · week ${x.first_mp}${x.last_mp !== x.first_mp ? '–' + x.last_mp : ''}`"></div>
                   <div class="flex items-center gap-1.5 flex-wrap mt-0.5" x-show="x.ongoing || x.after_drop">
-                    <span class="chip !text-[11.5px] !py-0" x-show="x.ongoing" style="border: 1px solid var(--grid); color: var(--bad)">Still out</span>
+                    <span class="stat-pill bad" x-show="x.ongoing">Still out</span>
                     <span class="chip !text-[11.5px] !py-0" x-show="x.after_drop" style="border: 1px solid var(--grid); color: var(--ink2)" :title="`Dropped or traded while hurt; ${x.after_drop} of these games came after, still counted for this team`" x-text="`${x.after_drop} g after drop`"></span>
                   </div>
                 </div>
@@ -4216,6 +4206,25 @@
       <div class="card !py-3 text-sm text-ink2">
         <b class="text-ink">How the Coaching Rating works:</b> for every week we find the best lineup each team could have set using only the players on its roster each day,
         respecting positions, daily lineup slots and that week's games cap. Rating = points actually scored ÷ that best possible total (regular season).
+      </div>
+      <div class="card" x-show="vzDecisions.length">
+        <div class="mb-2"><h3>Coaching vs decisions</h3>
+          <div class="sub">Coaching % = how much of each week's best possible lineup a team captured. Decisions = points per week gained or lost by its own choices (pickups, lineup &amp; cap, unused games), vs the league average this season. Percentiles compare every team-season since 2021-22.</div></div>
+        <div class="takeaway" x-show="tk('decisions')" x-text="tk('decisions')"></div>
+        <div class="rr-key"><template x-for="k in vzDecKeys" :key="k[0]"><span><i :style="`background: ${k[2]}`"></i><span x-text="k[1]"></span></span></template><span>· centre = league average</span></div>
+        <div class="rr-list wide">
+          <template x-for="r in vzDecisions" :key="r.team_id">
+            <a class="rr" :href="vzHref(r.team_id)" :title="r.title">
+              <span class="rr-rank" x-text="r.rank"></span>
+              <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)">
+              <span class="rr-who"><span class="rr-name" x-text="r.name"></span>
+                <span class="flex flex-wrap gap-1 mt-0.5"><span class="stat-pill" :style="`background: ${r.effTone.bg}; color: ${r.effTone.color}`" x-show="r.effTxt" x-text="r.effTxt"></span><span class="stat-pill" :style="`background: ${r.decTone.bg}; color: ${r.decTone.color}`" x-show="r.decTxt" x-text="r.decTxt"></span></span>
+                <span class="rr-sub" x-text="r.sub"></span></span>
+              <span class="rr-track div"><template x-for="g in r.segs" :key="g.key"><i :style="g.style + '; border-radius: 2px'"></i></template></span>
+              <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+            </a>
+          </template>
+        </div>
       </div>
       <div class="card" x-data="{ tv: false }">
         <div class="flex flex-wrap items-start justify-between gap-3 mb-2">
@@ -6119,7 +6128,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=016b3cf792"></script>
-<script src="js/core.js?v=dee22980e6"></script>
+<script src="js/core.js?v=3a66e5acfc"></script>
 <script src="js/legacy.js?v=b630601262"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
@@ -6136,8 +6145,8 @@
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
-<script src="js/viz.js?v=9b909d9bac"></script>
-<script src="js/takeaways.js?v=5abb90ea0d"></script>
+<script src="js/viz.js?v=beec1c52d6"></script>
+<script src="js/takeaways.js?v=c869cb1aab"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
 <script src="js/share.js?v=0a94cc2f23"></script>
 <script src="js/power.js?v=764e9865d2"></script>

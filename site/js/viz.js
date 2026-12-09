@@ -263,4 +263,62 @@ window.Viz = {
     return this.rankRows(this.DR?.waivers, { val: (w) => w.vs_avg, diverging: true, band: 25 })
       .map((r) => ({ ...r, name: this.drName(r.team_id), sub: `${fmt.n(r.par, 0)} pts above replacement · ${r.hits}/${r.adds} pickups paid off` }));
   },
+
+  // ---------- Coaching & style: coaching % beside decisions (pickups + lineup & cap + unused games, pts/wk vs league)
+  vzDecKeys: [['pickups', 'Pickups', 'var(--s3)'], ['lineup2', 'Lineup & cap', 'var(--s4)'], ['unused', 'Unused games', 'var(--s2)']],
+  get vzDecisions() {
+    const all = (this.ranksData?.seasons || []).filter((r) => r.weeks > 0);
+    const R = all.filter((r) => r.season === this.season);
+    if (R.length < 2) return [];
+    const pw = (r, k) => (r[k] || 0) / r.weeks;
+    const dec = (r) => this.vzDecKeys.reduce((s, [k]) => s + pw(r, k), 0);
+    const pool = all.map(dec);
+    const mean = Object.fromEntries(this.vzDecKeys.map(([k]) => [k, R.reduce((s, r) => s + pw(r, k), 0) / R.length]));
+    const parts = (r) => this.vzDecKeys.map(([k, label, color]) => ({ key: k, label, color, v: pw(r, k) - mean[k] }));
+    const m = Math.max(...R.flatMap((r) => { const P = parts(r); return [P.reduce((s, x) => s + Math.max(0, x.v), 0), P.reduce((s, x) => s - Math.min(0, x.v), 0)]; })) || 1;
+    const T = Object.fromEntries((this.S?.teams || []).map((t) => [t.team_id, t]));
+    const effs = Object.values(T).map((t) => t.efficiency).filter((v) => v != null);
+    return R.map((r) => { const P = parts(r); return { r, P, net: P.reduce((s, x) => s + x.v, 0) }; })
+      .sort((a, b) => b.net - a.net)
+      .map(({ r, P, net }, i) => {
+        const t = T[r.team_id] || {}, ep = grade.pct(effs, t.efficiency), dp = grade.pct(pool, dec(r));
+        return { team_id: r.team_id, name: t.name || r.name, rank: i + 1, net, txt: fmt.signed(net, 0) + '/wk', tone: this.signTone(net, 3),
+          eff: t.efficiency, effTxt: t.efficiency != null ? `Coaching ${fmt.pct(t.efficiency, 1)}` : '', effTone: this.pctTone(ep),
+          decTxt: dp != null ? `Decisions ${Math.round(dp * 100)}th pct` : '', decTone: this.pctTone(dp),
+          segs: this.stackSegs(P, m), sub: P.map((x) => `${x.label} ${fmt.signed(x.v, 0)}`).join(' · '),
+          title: P.map((x) => `${x.label}: ${fmt.signed(pw(r, x.key), 1)}/wk (league ${fmt.signed(mean[x.key], 1)})`).join(' · ') };
+      });
+  },
+
+  // ---------- League › Health: one headline number (pts/wk vs this roster's normal), bar = what was lost vs normal
+  get vzHealth() {
+    const T = this.hData?.teams || [];
+    if (!T.length) return [];
+    const max = Math.max(1, ...T.map((r) => Math.max(r.cost_w, r.normal_w)));
+    const pc = (v) => `${Math.max(0, (100 * v) / max).toFixed(2)}%`;
+    return [...T].map((r) => ({ ...r, vs: r.normal_w - r.cost_w })).sort((a, b) => b.vs - a.vs).map((r, i) => ({ ...r, rank: i + 1,
+      txt: fmt.signed(r.vs, 0) + '/wk', tone: r.pct == null ? this.signTone(r.vs, 10) : this.pctTone(r.pct).cls,
+      pctTxt: r.pct == null ? '' : `Healthier than ${Math.round(r.pct * 100)}% of seasons`,
+      sub: `lost ${fmt.n(r.cost_w, 0)}/wk · normal ${fmt.n(r.normal_w, 0)} · ${r.games_missed} games missed` + (r.top?.[0] ? ` · biggest: ${r.top[0].name}` : ''),
+      long: `left: 0; width: ${pc(Math.max(r.long_w - r.ghost_w, 0))}`, ghost: `left: ${pc(Math.max(r.long_w - r.ghost_w, 0))}; width: ${pc(r.ghost_w)}`,
+      short: `left: ${pc(r.long_w)}; width: ${pc(r.short_w)}`, norm: `left: ${pc(r.normal_w)}`,
+      title: `Lost ${fmt.n(r.cost_w, 0)} pts a week to missed games: long ${fmt.n(r.long_w - r.ghost_w, 0)}, after a drop ${fmt.n(r.ghost_w, 0)}, short ${fmt.n(r.short_w, 0)}. A roster like this normally loses ${fmt.n(r.normal_w, 0)}.` }));
+  },
+  // week-by-week points lost; tint = that week vs the team's normal (green = healthier than normal)
+  get vzHealthWeeks() {
+    const W = this.hData?.week_rows || [];
+    if (!W.length) return null;
+    const mps = [...new Set(W.map((w) => w.mp))].sort((a, b) => a - b);
+    const by = {}; W.forEach((w) => { (by[w.team_id] = by[w.team_id] || {})[w.mp] = w; });
+    return { mps, rows: this.vzHealth.map((t) => ({ team_id: t.team_id, name: this.hName(t.team_id), sum: fmt.n(t.cost_w, 0),
+      cells: mps.map((mp) => {
+        const w = by[t.team_id]?.[mp];
+        if (!w) return { mp, txt: '', style: '', title: '' };
+        const d = (w.normal - w.cost) / Math.max(1, w.normal);
+        const c = d >= 0 ? '--good' : '--bad', k = Math.round(Math.min(1, Math.abs(d)) * 42) + 6;
+        const who = (w.out || []).slice().sort((a, b) => b[2] - a[2]).map((o) => `${o[0]} (${fmt.n(o[2], 0)})`).join(', ');
+        return { mp, txt: fmt.n(w.cost, 0), style: `background: color-mix(in srgb, var(${c}) ${k}%, transparent)`,
+          title: `Week ${mp}: lost ${fmt.n(w.cost, 0)} pts (normal ${fmt.n(w.normal, 0)})` + (who ? `\nOut: ${who}` : '') + (Math.abs(w.dwin) >= 0.05 ? `\nWin chance ${fmt.signed(w.dwin * 100, 0)} pts from injuries` : '') };
+      }) })) };
+  },
 };
