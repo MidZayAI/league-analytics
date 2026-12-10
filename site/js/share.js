@@ -54,6 +54,7 @@ window.Share = {
     const row = (r, season, o) => {  // o.ctx (points in wins) leads the sub-line: rows are too tight for a line under the value
       const x = { key: r.team_id, rank: r.rank, logo: this.logoOf(r.team_id, season), name: r.name || this.team(r.team_id, season)?.name || '', mine: this.isMine(r.team_id, season),
         sub: r.sub || '', pills: [], segs: [], marks: [], mid: false, txt: r.txt, color: tone(r.tone), ...o };
+      if (x.ctx == null && r.ctxK) x.ctx = r.ctxK === 'tot' ? this.totWins(r.ctxV, r.ctxS, true) : r.ctxK === 'wk' ? this.wkWins(r.ctxV, r.ctxS, true) : this.ctxLabel(r);
       if (x.ctx) x.sub = [x.ctx.replace(' wins a season', ' wins/season'), x.sub].filter(Boolean).join(' · ');
       return x;
     };

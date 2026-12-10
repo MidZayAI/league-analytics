@@ -22,7 +22,7 @@ window.Explorer = {
   exData: null, exPresets: EX_PRESETS, exGroups: EX_GROUPS,
   exPreset: 'overview', exCols: EX_PRESETS[0].cols.slice(), exSort: null, exAsc: false,
   exMineFirst: true, exOpen: null, exPerWk: false,
-  exQ: '', exSeason: 'all', exOwner: 'all', exComplete: false, exPlayoffs: false, exChamps: false, exInactive: false, exPctMode: 'all',
+  exWins: false, exQ: '', exSeason: 'all', exOwner: 'all', exComplete: false, exPlayoffs: false, exChamps: false, exInactive: false, exPctMode: 'all',
 
   async loadExplorer() {
     if (!this.exData) this.exData = await fetch('data/explorer.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
@@ -123,9 +123,12 @@ window.Explorer = {
     if (this.exMineFirst && this.myOwner) return [...R.filter((r) => r.owner_id === this.myOwner), ...R.filter((r) => r.owner_id !== this.myOwner)];
     return R;
   },
+  // "In wins": pts-a-week edges vs the league (signed /wk columns) read as wins a season (scale.js, all-time scale)
+  exIsWkEdge(k) { const s = this.exStat(k); return s.unit === '/wk' && s.fmt === 's0'; },
   exFmt(k, v) {
     if (v == null) return '–';
     const s = this.exStat(k), u = s.unit || '';
+    if (this.exWins && this.exIsWkEdge(k)) { const x = this.wkWinsN(v, 'all'); if (x != null) return `${fmt.signed(x, 1)} W`; }
     switch (s.fmt) {
       case 'pct': return fmt.pct(v, 1);
       case 'spct': return fmt.signed(Math.round(v * 100) || 0, 0) + '%';

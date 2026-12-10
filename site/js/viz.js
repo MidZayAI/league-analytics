@@ -54,11 +54,11 @@ window.Viz = {
   },
   get vzPa() {
     return this.rankRows(this.S?.teams?.filter((t) => t.w + t.l + t.t > 0), { val: (t) => t.pa_vs_avg / Math.max(1, t.w + t.l + t.t), diverging: true, good: 'low', band: 15, suffix: '' })
-      .map((r) => ({ ...r, sub: `${fmt.n(r.pa)} points against · ${r.v >= 0 ? 'hot' : 'cold'} opponents` }));
+      .map((r) => ({ ...r, sub: `${fmt.n(r.pa)} points against · ${r.v >= 0 ? 'hot' : 'cold'} opponents`, ctxV: -r.v, ctxK: 'wk', ctxS: this.season }));
   },
   get vzAbsence() {
     return this.rankRows(this.S?.teams?.filter((t) => t.missed_pts != null), { val: (t) => t.missed_pts, color: 'var(--bad)' })
-      .map((r) => ({ ...r, sub: `about ${fmt.n(r.v / Math.max(1, r.w + r.l + r.t))} pts a week` }));
+      .map((r) => ({ ...r, sub: `about ${fmt.n(r.v / Math.max(1, r.w + r.l + r.t))} pts a week`, ctxV: -r.v, ctxK: 'tot', ctxS: this.season }));
   },
   // opponents: roster strength + their luck, two thin diverging tracks per team on one shared scale
   get vzOppSplit() {
@@ -256,13 +256,13 @@ window.Viz = {
     const m = Math.max(...G.flatMap((g) => { const X = parts(g); return [X.reduce((s, x) => s + Math.max(0, x.v), 0), X.reduce((s, x) => s - Math.min(0, x.v), 0)]; })) || 1;
     return G.slice().sort((a, b) => b.vs_slot - a.vs_slot).map((g, i) => { const X = parts(g);
       return { ...g, rank: i + 1, name: this.drName(g.team_id), tone: this.signTone(g.vs_slot, 25),
-        txt: fmt.signed(g.vs_slot, 0), segs: this.stackSegs(X, m),
+        txt: fmt.signed(g.vs_slot, 0), segs: this.stackSegs(X, m), ctxV: g.vs_slot, ctxK: 'tot', ctxS: this.season,
         sub: `Grade ${g.grade || '–'} · ` + X.map((x) => `R${x.key} ${fmt.signed(x.v, 0)}`).join(' · ') + ` · ${g.hits}/${g.picks} hits` }; });
   },
   vzDraftKeys: [['1-3', 'var(--k1)'], ['4-7', 'var(--k3)'], ['8+', 'var(--k5)']],
   get vzWaivers() {
     return this.rankRows(this.DR?.waivers, { val: (w) => w.vs_avg, diverging: true, band: 25 })
-      .map((r) => ({ ...r, name: this.drName(r.team_id), sub: `${fmt.n(r.par, 0)} pts above replacement · ${r.hits}/${r.adds} pickups paid off` }));
+      .map((r) => ({ ...r, name: this.drName(r.team_id), sub: `${fmt.n(r.par, 0)} pts above replacement · ${r.hits}/${r.adds} pickups paid off`, ctxV: r.v, ctxK: 'tot', ctxS: this.season }));
   },
 
   // ---------- Coaching & style: coaching % beside decisions (pickups + lineup & cap + unused games, pts/wk vs league)

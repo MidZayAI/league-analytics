@@ -136,7 +136,7 @@ window.Takeaways = {
   _tk_absence() {
     const T = this._tkTeams().filter((t) => t.missed_pts != null); if (T.length < 2) return '';
     const hi = this._tkTop(T, 'missed_pts'), lo = this._tkTop(T, 'missed_pts', 1);
-    return `${hi.name} lost the most to stars sitting out (${fmt.n(hi.missed_pts)} pts); ${lo.name} the least (${fmt.n(lo.missed_pts)}). The Health page has who and when.`;
+    return `${hi.name} lost the most to stars sitting out (${fmt.n(hi.missed_pts)} pts, ${this.totWins(-hi.missed_pts, this.season, true)}); ${lo.name} the least (${fmt.n(lo.missed_pts)}). The Health page has who and when.`;
   },
   _tk_components() {
     const T = this._tkTeams(); if (T.length < 2) return '';
@@ -144,7 +144,8 @@ window.Takeaways = {
     const all = T.flatMap((t) => Object.keys(L).filter((k) => t[k] != null).map((k) => ({ name: t.name, k, v: t[k] })));
     if (!all.length) return '';
     const up = this._tkTop(all, 'v'), dn = this._tkTop(all, 'v', 1);
-    return `Biggest boost: ${this._tkPoss(up.name)} ${L[up.k]} (${fmt.signed(up.v, 0)} pts). Biggest drag: ${this._tkPoss(dn.name)} ${L[dn.k]} (${fmt.signed(dn.v, 0)} pts).`;
+    const w = (v) => this.totWins(v, this.season, true);
+    return `Biggest boost: ${this._tkPoss(up.name)} ${L[up.k]} (${fmt.signed(up.v, 0)} pts, ${w(up.v)}). Biggest drag: ${this._tkPoss(dn.name)} ${L[dn.k]} (${fmt.signed(dn.v, 0)} pts, ${w(dn.v)}).`;
   },
   // Records + team History tab
   _tk_finish() {
@@ -169,6 +170,7 @@ window.Takeaways = {
   _tk_draft() {
     const G = this.DR?.grades; if (!G?.length) return '';
     const hi = this._tkTop(G, 'vs_avg'), lo = this._tkTop(G, 'vs_avg', 1);
-    return `${this.drName(hi.team_id)} got the most out of its picks (${fmt.signed(hi.vs_avg, 0)} pts vs a typical pick at the same slots); ${this.drName(lo.team_id)} the least (${fmt.signed(lo.vs_avg, 0)}).`;
+    const w = (v) => this.totWins(v, this.season, true);
+    return `${this.drName(hi.team_id)} got the most out of its picks (${fmt.signed(hi.vs_avg, 0)} pts vs a typical pick at the same slots, ${w(hi.vs_avg)}); ${this.drName(lo.team_id)} the least (${fmt.signed(lo.vs_avg, 0)}, ${w(lo.vs_avg)}).`;
   },
 };

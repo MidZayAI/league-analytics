@@ -52,6 +52,8 @@ window.Scale = {
   totWins(v, season, long = false) { const x = this.totWinsN(v, season); return x == null ? '' : `≈ ${this._w(x)} ${long ? 'wins' : 'W'}`; },
   wkWinTxt(v, season) { const p = this.wkWinPct(v, season); return p == null ? '' : `wins ${Math.round(p * 100)}%`; },
 
+  // a ranked row's wins line: rows carry ctxV (value), ctxK ('wk' | 'tot' | 'one') and ctxS (season)
+  ctxLabel(r) { return !r?.ctxK ? '' : r.ctxK === 'tot' ? this.totWins(r.ctxV, r.ctxS) : r.ctxK === 'one' ? this.wkWinTxt(r.ctxV, r.ctxS) : this.wkWins(r.ctxV, r.ctxS); },
   // the ruler: el = the number's element, v = its value, kind = 'wk' | 'tot' | 'one'
   ctxShow(el, v, kind = 'wk', season, label) {
     if (v == null || !this.yardOf(season)) return;

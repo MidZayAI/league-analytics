@@ -179,6 +179,16 @@ def season_ranks(season, d0, d1):
 
 
 def points_per_win(m):
+    """Season points that buy one extra win. One league-wide number, the same yardstick the site shows
+    (site/data/yardstick.json, build.write_yardstick: within-week score sd x sqrt(4 pi), all seasons,
+    teams that stopped managing left out), so draft/waiver WAR, trade wins and the site's "≈ N wins"
+    agree. Falls back to this season's margins x sqrt(2 pi) before the first yardstick exists."""
+    try:
+        y = json.loads((Path(__file__).resolve().parent.parent / "site" / "data" / "yardstick.json").read_text(encoding="utf-8"))
+        if y.get("all", {}).get("ppw"):
+            return float(y["all"]["ppw"])
+    except (OSError, ValueError):
+        pass
     reg = m[~m.playoff & m.result.isin(["W", "L", "T"])]
     margin = (reg.pts - reg.opp_pts).to_numpy(float)
     return float(np.std(margin) * math.sqrt(2 * math.pi)) if len(margin) > 8 else None

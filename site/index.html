@@ -1454,7 +1454,7 @@
                         <span x-text="st.label"></span>
                         <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" :aria-label="`About ${st.label}`">i</button><span class="pop" x-show="o" x-text="st.info"></span></span>
                       </span>
-                      <span class="font-bold tabular-nums text-[14px]" :class="st.val > 2 ? 'up' : st.val < -2 ? 'down' : 'text-ink2'" x-text="fmt.signed(st.val, 0)"></span>
+                      <span class="font-bold tabular-nums text-[14px] text-right" data-ctx :class="st.val > 2 ? 'up' : st.val < -2 ? 'down' : 'text-ink2'" @mouseenter="ctxShow($el, st.val, 'one', season, st.label)" @mouseleave="ctxHide()" @click.stop.prevent="ctxShow($el, st.val, 'one', season, st.label)"><span x-text="fmt.signed(st.val, 0)"></span></span>
                     </div>
                     <div class="text-[12.5px] text-ink2 mt-0.5"><template x-if="st.spread"><span class="chip !text-[11.5px] !py-0 mr-1.5" :style="st.spread.style" :title="st.spread.title" x-text="st.spread.txt"></span></template><span x-text="st.why"></span></div>
                     <div class="flex items-center gap-2 mt-1.5" x-show="st.pct != null">
@@ -1777,7 +1777,7 @@
                           <span x-text="st.label"></span>
                           <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" :aria-label="`About ${st.label}`">i</button><span class="pop" x-show="o" x-text="st.info"></span></span>
                         </span>
-                        <span class="font-bold tabular-nums text-[14px]" :class="st.val > 2 ? 'up' : st.val < -2 ? 'down' : 'text-ink2'" x-text="fmt.signed(st.val, 0)"></span>
+                        <span class="font-bold tabular-nums text-[14px] text-right" data-ctx :class="st.val > 2 ? 'up' : st.val < -2 ? 'down' : 'text-ink2'" @mouseenter="ctxShow($el, st.val, 'one', season, st.label)" @mouseleave="ctxHide()" @click.stop.prevent="ctxShow($el, st.val, 'one', season, st.label)"><span x-text="fmt.signed(st.val, 0)"></span></span>
                       </div>
                       <div class="text-[12.5px] text-ink2 mt-0.5"><template x-if="st.spread"><span class="chip !text-[11.5px] !py-0 mr-1.5" :style="st.spread.style" :title="st.spread.title" x-text="st.spread.txt"></span></template><span x-text="st.why"></span></div>
                       <div class="flex items-center gap-2 mt-1.5" x-show="st.pct != null">
@@ -1884,7 +1884,7 @@
               <img class="logo rr-logo" :src="ownerLogo(r.owner_id)" alt="" loading="lazy" @error="$el.src = silhouette">
               <span class="rr-who"><span class="flex items-center gap-1.5 min-w-0"><span class="rr-name" x-text="r.name"></span><span class="stat-pill shrink-0" :style="thG(r.avg_grade) + '; background: var(--wash)'" x-text="r.avg_grade" title="Average trade grade"></span></span><span class="rr-sub" x-text="r.sub"></span></span>
               <span class="rr-track div"><i :style="r.bar"></i></span>
-              <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+              <span class="rr-val" :class="r.tone" :data-ctx="r.ctxK ? '' : null" @mouseenter="r.ctxK && ctxShow($el, r.ctxV, r.ctxK, r.ctxS)" @mouseleave="ctxHide()" @click="r.ctxK && ($event.preventDefault(), $event.stopPropagation(), ctxShow($el, r.ctxV, r.ctxK, r.ctxS))"><span x-text="r.txt"></span><span class="ctx" x-show="r.ctxK" x-text="ctxLabel(r)"></span></span>
             </a>
           </template>
         </div>
@@ -2746,7 +2746,7 @@
                 <template x-for="c in hSwings(hr, health?.seasons?.[season]?.complete)" :key="c.txt"><span class="chip !text-[11.5px]" :style="c.style" :title="c.title" x-text="c.txt"></span></template>
               </div>
               <div>
-                <div class="text-[12.5px] text-ink2">Lost <b class="text-ink" x-text="fmt.n(hr.cost_w, 0)"></b> pts a week to missed games &middot; a roster like this normally loses <b class="text-ink" x-text="fmt.n(hr.normal_w, 0)"></b></div>
+                <div class="text-[12.5px] text-ink2">Lost <b class="text-ink" x-text="fmt.n(hr.cost_w, 0)"></b> pts a week to missed games &middot; a roster like this normally loses <b class="text-ink" x-text="fmt.n(hr.normal_w, 0)"></b> <span class="text-muted" data-ctx @mouseenter="ctxShow($el, hr.normal_w - hr.cost_w, 'wk', season, 'Health vs normal')" @mouseleave="ctxHide()" @click.stop.prevent="ctxShow($el, hr.normal_w - hr.cost_w, 'wk', season, 'Health vs normal')" x-text="`(${wkWins(hr.normal_w - hr.cost_w, season, true)} vs normal)`"></span></div>
                 <div class="hl-bar mt-2" :title="`Long ${fmt.n(hr.long_w, 0)} (after a drop ${fmt.n(hr.ghost_w, 0)}) + short ${fmt.n(hr.short_w, 0)} pts a week; normal ${fmt.n(hr.normal_w, 0)}`">
                   <i :style="`background: var(--tc-long); width: ${hBar(hr).long}%`"></i><i class="hl-ghost" :style="`width: ${hBar(hr).ghost}%`"></i><i :style="`background: var(--tc-short); width: ${hBar(hr).short}%`"></i>
                   <b class="hl-norm-mark" :style="`left: ${hBar(hr).normal}%`"></b>
@@ -3044,7 +3044,7 @@
                           <span x-text="st.label"></span>
                           <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" :aria-label="`About ${st.label}`">i</button><span class="pop" x-show="o" x-text="st.info"></span></span>
                         </span>
-                        <span class="font-bold tabular-nums text-[14px]" :class="st.val > 2 ? 'up' : st.val < -2 ? 'down' : 'text-ink2'" x-text="fmt.signed(st.val, 0)"></span>
+                        <span class="font-bold tabular-nums text-[14px] text-right" data-ctx :class="st.val > 2 ? 'up' : st.val < -2 ? 'down' : 'text-ink2'" @mouseenter="ctxShow($el, st.val, 'tot', season, st.label)" @mouseleave="ctxHide()" @click.stop.prevent="ctxShow($el, st.val, 'tot', season, st.label)"><span x-text="fmt.signed(st.val, 0)"></span><span class="ctx text-right" x-text="totWins(st.val, season)"></span></span>
                       </div>
                       <div class="text-[12.5px] text-ink2 mt-0.5"><template x-if="st.spread"><span class="chip !text-[11.5px] !py-0 mr-1.5" :style="st.spread.style" :title="st.spread.title" x-text="st.spread.txt"></span></template><span x-text="st.why"></span></div>
                       <div class="flex items-center gap-2 mt-1.5" x-show="st.pct != null">
@@ -3444,7 +3444,7 @@
                 <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = silhouette">
                 <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="r.sub"></span></span>
                 <span class="rr-track div" :title="r.sub"><template x-for="g in r.segs" :key="g.key"><i :style="g.style + '; border-radius: 2px'"></i></template></span>
-                <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+                <span class="rr-val" :class="r.tone" :data-ctx="r.ctxK ? '' : null" @mouseenter="r.ctxK && ctxShow($el, r.ctxV, r.ctxK, r.ctxS)" @mouseleave="ctxHide()" @click="r.ctxK && ($event.preventDefault(), $event.stopPropagation(), ctxShow($el, r.ctxV, r.ctxK, r.ctxS))"><span x-text="r.txt"></span><span class="ctx" x-show="r.ctxK" x-text="ctxLabel(r)"></span></span>
               </a>
             </template>
           </div>
@@ -3738,7 +3738,7 @@
                 <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = silhouette">
                 <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="r.sub"></span></span>
                 <span class="rr-track div"><i :style="r.bar"></i></span>
-                <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+                <span class="rr-val" :class="r.tone" :data-ctx="r.ctxK ? '' : null" @mouseenter="r.ctxK && ctxShow($el, r.ctxV, r.ctxK, r.ctxS)" @mouseleave="ctxHide()" @click="r.ctxK && ($event.preventDefault(), $event.stopPropagation(), ctxShow($el, r.ctxV, r.ctxK, r.ctxS))"><span x-text="r.txt"></span><span class="ctx" x-show="r.ctxK" x-text="ctxLabel(r)"></span></span>
               </a>
             </template>
           </div>
@@ -4305,7 +4305,7 @@
                   <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)">
                   <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="`${fmt.rec(r)} · earned ${fmt.n(r.exp_w, 1)}`"></span></span>
                   <span class="rr-track" style="background: transparent; border-bottom: 1px dashed var(--grid); border-radius: 0"><i :style="r.seg"></i><u class="exp" :style="r.exp"></u><u class="act" :style="r.act"></u></span>
-                  <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+                  <span class="rr-val" :class="r.tone" :data-ctx="r.ctxK ? '' : null" @mouseenter="r.ctxK && ctxShow($el, r.ctxV, r.ctxK, r.ctxS)" @mouseleave="ctxHide()" @click="r.ctxK && ($event.preventDefault(), $event.stopPropagation(), ctxShow($el, r.ctxV, r.ctxK, r.ctxS))"><span x-text="r.txt"></span><span class="ctx" x-show="r.ctxK" x-text="ctxLabel(r)"></span></span>
                 </a>
               </template>
             </div>
@@ -4672,6 +4672,7 @@
               <div class="t-cap text-muted mt-3 mb-1">Numbers</div>
               <div class="flex flex-wrap items-center gap-1.5">
                 <button class="week-chip" :class="exPerWk && 'active'" @click="exPerWk = !exPerWk" title="Season totals (wins, luck, trades…) per week, so seasons in progress compare fairly">Per week</button>
+                <button class="week-chip" :class="exWins && 'active'" @click="exWins = !exWins" title="Show pts-a-week edges vs the league (talent, decisions, pickups…) as wins over a season: about 28 pts a week = 1 win">In wins</button>
                 <button class="week-chip" x-show="myOwner" :class="exMineFirst && 'active'" @click="exMineFirst = !exMineFirst">My team first</button>
                 <div class="seg"><button :class="exPctMode === 'all' && 'active'" @click="exPctMode = 'all'">All-time pct</button><button :class="exPctMode === 'season' && 'active'" @click="exPctMode = 'season'">Within season</button></div>
               </div>
@@ -5003,7 +5004,7 @@
                 <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)">
                 <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="r.sub"></span></span>
                 <span class="rr-track div"><i :style="r.bar"></i></span>
-                <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+                <span class="rr-val" :class="r.tone" :data-ctx="r.ctxK ? '' : null" @mouseenter="r.ctxK && ctxShow($el, r.ctxV, r.ctxK, r.ctxS)" @mouseleave="ctxHide()" @click="r.ctxK && ($event.preventDefault(), $event.stopPropagation(), ctxShow($el, r.ctxV, r.ctxK, r.ctxS))"><span x-text="r.txt"></span><span class="ctx" x-show="r.ctxK" x-text="ctxLabel(r)"></span></span>
               </a>
             </template>
           </div></div>
@@ -5022,7 +5023,7 @@
                 <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)">
                 <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="r.sub"></span></span>
                 <span class="rr-track div"><i :style="r.bar"></i></span>
-                <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+                <span class="rr-val" :class="r.tone" :data-ctx="r.ctxK ? '' : null" @mouseenter="r.ctxK && ctxShow($el, r.ctxV, r.ctxK, r.ctxS)" @mouseleave="ctxHide()" @click="r.ctxK && ($event.preventDefault(), $event.stopPropagation(), ctxShow($el, r.ctxV, r.ctxK, r.ctxS))"><span x-text="r.txt"></span><span class="ctx" x-show="r.ctxK" x-text="ctxLabel(r)"></span></span>
               </a>
             </template>
           </div></div>
@@ -5068,7 +5069,7 @@
               <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)">
               <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="r.sub"></span></span>
               <span class="rr-track "><i :style="r.bar"></i></span>
-              <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+              <span class="rr-val" :class="r.tone" :data-ctx="r.ctxK ? '' : null" @mouseenter="r.ctxK && ctxShow($el, r.ctxV, r.ctxK, r.ctxS)" @mouseleave="ctxHide()" @click="r.ctxK && ($event.preventDefault(), $event.stopPropagation(), ctxShow($el, r.ctxV, r.ctxK, r.ctxS))"><span x-text="r.txt"></span><span class="ctx" x-show="r.ctxK" x-text="ctxLabel(r)"></span></span>
             </a>
           </template>
         </div></div>
@@ -5242,7 +5243,7 @@
                   <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)">
                   <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="`expected ${fmt.n(r.e0)} → scored ${fmt.n(r.x_actual)}`"></span></span>
                   <span class="rr-track div" :title="r.segs.map((g) => `${g.label} ${fmt.signed(g.v, 0)}`).join(' · ')"><template x-for="g in r.segs" :key="g.key"><i :style="g.style + '; border-radius: 2px'"></i></template></span>
-                  <span class="rr-val" :class="r.tone" x-text="fmt.signed(r.net, 0)"></span>
+                  <span class="rr-val" :class="r.tone" data-ctx @mouseenter="ctxShow($el, r.net, 'tot', season)" @mouseleave="ctxHide()" @click.stop.prevent="ctxShow($el, r.net, 'tot', season)"><span x-text="fmt.signed(r.net, 0)"></span><span class="ctx" x-text="totWins(r.net, season)"></span></span>
                 </a>
               </template>
             </div>
@@ -6464,17 +6465,17 @@
 <script src="js/trades.js?v=6be376ef78"></script>
 <script src="js/draft.js?v=4b0e80ba25"></script>
 <script src="js/swings.js?v=52f2022e27"></script>
-<script src="js/explorer.js?v=e2438b8d40"></script>
+<script src="js/explorer.js?v=ca5ccb1e74"></script>
 <script src="js/luckstudy.js?v=73d77b532f"></script>
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
-<script src="js/viz.js?v=0074d1a27e"></script>
-<script src="js/takeaways.js?v=de57a4306f"></script>
+<script src="js/viz.js?v=763a568956"></script>
+<script src="js/takeaways.js?v=d29026ebc1"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
-<script src="js/share.js?v=d3c1937ce4"></script>
+<script src="js/share.js?v=6aee249d81"></script>
 <script src="js/power.js?v=6582a75b9c"></script>
-<script src="js/scale.js?v=f414a4e2a5"></script>
+<script src="js/scale.js?v=96e1341974"></script>
 <script src="js/app.js?v=6e990a1373"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
