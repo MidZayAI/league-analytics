@@ -49,10 +49,24 @@ REPL_BAND = 16
 MIN_SHARE = 0.4
 
 
+# picks ESPN recorded empty but the team really made, entered later by the LM: (season, team, round) -> player
+DRAFT_FIXES = {
+    (2027, 4, 14): 3059319,  # Los Angeles Diode's last-round pick, Andrew Wiggins (LM added him Oct 10 after the draft missed him)
+}
+
+
+def _fix_picks(season, out):
+    for p in out.get("picks") or []:
+        pid = DRAFT_FIXES.get((season, p.get("teamId"), p.get("roundId")))
+        if pid and (p.get("playerId") or -1) < 0:
+            p["playerId"] = pid
+    return out
+
+
 def picks_for(season):
     path = RAW / str(season) / "draft.json"
     if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
+        return _fix_picks(season, json.loads(path.read_text(encoding="utf-8")))
     d = ESPNClient().league(season, ["mDraftDetail", "mSettings"]) or {}
     picks = (d.get("draftDetail") or {}).get("picks") or []
     if not picks:
@@ -61,7 +75,7 @@ def picks_for(season):
            "picks": [{k: p.get(k) for k in ("overallPickNumber", "roundId", "roundPickNumber", "teamId", "playerId", "keeper")}
                      for p in picks]}
     path.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
-    return out
+    return _fix_picks(season, out)
 
 
 def _norm(name):

@@ -73,8 +73,9 @@ def draft_ranks(season):
     path = RAW / str(season) / "draft.json"
     if not path.exists():
         return pd.Series(dtype=float)
-    picks = json.loads(path.read_text(encoding="utf-8")).get("picks", [])
-    return pd.Series({int(p["playerId"]): float(p["overallPickNumber"]) for p in picks if p.get("playerId")}, dtype=float)
+    from draft import _fix_picks  # picks ESPN recorded empty (draft.DRAFT_FIXES)
+    picks = _fix_picks(season, json.loads(path.read_text(encoding="utf-8"))).get("picks", [])
+    return pd.Series({int(p["playerId"]): float(p["overallPickNumber"]) for p in picks if (p.get("playerId") or -1) > 0}, dtype=float)
 
 
 class HistoryModel:
