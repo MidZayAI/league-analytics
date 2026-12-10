@@ -55,7 +55,8 @@ window.Takeaways = {
     const R = this.vzDecisions; if (R.length < 2) return '';
     const hi = R[0], lo = R[R.length - 1];
     const big = (r) => [...r.segs].sort((a, b) => Math.abs(b.v) - Math.abs(a.v))[0];
-    return `Best decisions: ${hi.name} (${hi.txt} vs average, mostly ${big(hi).label.toLowerCase()}). Worst: ${lo.name} (${lo.txt}, mostly ${big(lo).label.toLowerCase()}).`;
+    const wn = (v) => this.wkWins(v, this.season, true);
+    return `Best decisions: ${hi.name} (${hi.txt} vs average, ${wn(hi.net)}, mostly ${big(hi).label.toLowerCase()}). Worst: ${lo.name} (${lo.txt}, ${wn(lo.net)}, mostly ${big(lo).label.toLowerCase()}).`;
   },
   _tk_power() {
     const R = this.pwView === 'now' ? this.pwRows : []; if (R.length < 2) return '';
@@ -63,15 +64,17 @@ window.Takeaways = {
     const big = (t, dir) => Object.entries(t.parts || {}).sort((a, b) => dir * (b[1] - a[1]))[0];
     const up = R.map((r) => ({ r, m: this.pwMove(r.t) })).filter((x) => x.m > 0).sort((a, b) => b.m - a.m)[0];
     const last = R[R.length - 1];
-    let s = `${top.t.name} projects best from here (${top.txt}/wk vs average), led by ${lab[big(top.t, 1)[0]]}.`;
+    const wn = (v) => this.wkWins(v, this.powerData?.season, true);
+    let s = `${top.t.name} projects best from here (${top.txt}/wk vs average, ${wn(top.t.vs_avg)}), led by ${lab[big(top.t, 1)[0]]}.`;
     if (up) s += ` Biggest riser: ${up.r.t.name} (▲${up.m}${this.pwWhy(up.r.t) ? ': ' + this.pwWhy(up.r.t) : ''}).`;
-    return s + ` ${last.t.name} trails, mostly on ${lab[big(last.t, -1)[0]]}.`;
+    return s + ` ${last.t.name} trails (${wn(last.t.vs_avg)}), mostly on ${lab[big(last.t, -1)[0]]}.`;
   },
   _tk_difficulty() {
     const R = this.vzDifficulty.filter((r) => !r.inactive); if (R.length < 2) return '';
     const hi = R[0], lo = R[R.length - 1];
     const hard = [...R].sort((a, b) => b.dif - a.dif)[0], easy = [...R].sort((a, b) => a.dif - b.dif)[0];
-    let s = `${hi.name} beat a typical manager in the same spots by ${fmt.n(Math.abs(hi.net), 0)} pts a week; ${lo.name} trailed by ${fmt.n(Math.abs(lo.net), 0)}.`;
+    const wn = (v) => this.wkWins(v, this.season, true);
+    let s = `${hi.name} beat a typical manager in the same spots by ${fmt.n(Math.abs(hi.net), 0)} pts a week (${wn(hi.net)}); ${lo.name} trailed by ${fmt.n(Math.abs(lo.net), 0)} (${wn(lo.net)}).`;
     s += ` Hardest calls: ${hard.name} (a typical manager loses ${fmt.n(hard.dif, 0)}/wk there; they came out ${hard.txt})`;
     return s + (easy.team_id !== hard.team_id ? `; easiest: ${easy.name} (${fmt.n(easy.dif, 0)}/wk).` : '.');
   },

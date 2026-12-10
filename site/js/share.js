@@ -51,8 +51,12 @@ window.Share = {
   shareLeague(which) {
     const tone = (t) => (t === 'good' ? 'var(--good)' : t === 'bad' ? 'var(--bad)' : 'var(--ink)');
     const pill = (txt, bg, color) => ({ txt, style: `background: ${bg || 'var(--wash)'}; color: ${color || 'var(--ink2)'}` });
-    const row = (r, season, o) => ({ key: r.team_id, rank: r.rank, logo: this.logoOf(r.team_id, season), name: r.name || this.team(r.team_id, season)?.name || '', mine: this.isMine(r.team_id, season),
-      sub: r.sub || '', pills: [], segs: [], marks: [], mid: false, txt: r.txt, color: tone(r.tone), ...o });
+    const row = (r, season, o) => {  // o.ctx (points in wins) leads the sub-line: rows are too tight for a line under the value
+      const x = { key: r.team_id, rank: r.rank, logo: this.logoOf(r.team_id, season), name: r.name || this.team(r.team_id, season)?.name || '', mine: this.isMine(r.team_id, season),
+        sub: r.sub || '', pills: [], segs: [], marks: [], mid: false, txt: r.txt, color: tone(r.tone), ...o };
+      if (x.ctx) x.sub = [x.ctx.replace(' wins a season', ' wins/season'), x.sub].filter(Boolean).join(' · ');
+      return x;
+    };
     const S = this.season, sl = (s) => `${fmt.seasonLabel(s)} season`;
     let o;
     if (which === 'wins') {
@@ -70,6 +74,7 @@ window.Share = {
         key: po ? null : [...this.pwParts.map((p) => [p[1], p[2]]), ['centre = average', 'var(--muted)']],
         rows: this.pwRows.map((r) => { const t = r.t, mv = this.pwMove(t), g = t.grades[k];
           return row({ ...t, rank: r.rank, txt: r.txt + (po ? '' : '/wk'), tone: r.tone }, ps, { mid: !po,
+            ctx: po ? this.wkWinTxt(r.edge, ps) + ' vs avg' : this.wkWins(r.edge, ps, true),
             sub: `${this.pwRec(t)} · title ${this.pwPct(t.title)}` + (mv ? ` · ${mv > 0 ? '▲' : '▼'}${Math.abs(mv)}` : ''),
             pills: g ? [pill(`Grade ${g}`, `color-mix(in srgb, ${this.drGradeColor(g)} 20%, transparent)`, this.drGradeColor(g))] : [],
             segs: r.segs.map((sg) => sg.style + '; border-radius: 3px'), marks: r.marks.map((m) => ({ cls: 'tick', style: m.style })) }); }) };
@@ -77,19 +82,19 @@ window.Share = {
       const hs = this.hSeason, bad = (p) => `color-mix(in srgb, var(--bad) ${p}%, var(--surface))`;
       o = { head: 'Health vs normal', sub: `${sl(hs)} · points a week vs a normal injury load`, note: this.tk('health'),
         key: [['Long injuries', bad(78)], ['After a drop', bad(55)], ['Short', bad(35)], ['Normal', 'var(--ink)']],
-        rows: this.vzHealth.map((r) => row(r, hs, { sub: `lost ${fmt.n(r.cost_w, 0)}/wk vs ${fmt.n(r.normal_w, 0)} normal`,
+        rows: this.vzHealth.map((r) => row(r, hs, { ctx: this.wkWins(r.vs, hs, true), sub: `lost ${fmt.n(r.cost_w, 0)}/wk vs ${fmt.n(r.normal_w, 0)} normal`,
           pills: r.pct != null ? [pill(`Healthier than ${Math.round(r.pct * 100)}%`, this.pctTone(r.pct).bg, this.pctTone(r.pct).color)] : [],
           segs: [`${r.long}; background: ${bad(78)}`, `${r.ghost}; background: ${bad(55)}`, `${r.short}; background: ${bad(35)}`],
           marks: [{ cls: 'tick', style: r.norm }] })) };
     } else if (which === 'decisions') {
       o = { head: 'Coaching vs decisions', sub: `${sl(S)} · decisions in pts a week vs league average`, note: this.tk('decisions'),
         key: [...this.vzDecKeys.map((k) => [k[1], k[2]]), ['centre = average', 'var(--muted)']],
-        rows: this.vzDecisions.map((r) => row(r, S, { mid: true, segs: r.segs.map((g) => g.style + '; border-radius: 3px'),
+        rows: this.vzDecisions.map((r) => row(r, S, { mid: true, ctx: this.wkWins(r.net, S, true), segs: r.segs.map((g) => g.style + '; border-radius: 3px'),
           pills: [r.effTxt && pill(r.effTxt, r.effTone.bg, r.effTone.color), r.decTxt && pill(r.decTxt, r.decTone.bg, r.decTone.color)].filter(Boolean) })) };
     } else if (which === 'difficulty') {
       o = { head: 'Decisions vs difficulty', sub: `${sl(S)} · pts a week vs a typical manager in the same spots`, note: this.tk('difficulty'),
         key: [...this.vzDifKeys.map((k) => [k[1], k[2]]), ['centre = typical manager', 'var(--muted)']],
-        rows: this.vzDifficulty.map((r) => row(r, S, { mid: true, segs: r.segs.map((g) => g.style + '; border-radius: 3px'),
+        rows: this.vzDifficulty.map((r) => row(r, S, { mid: true, ctx: this.wkWins(r.net, S, true), segs: r.segs.map((g) => g.style + '; border-radius: 3px'),
           sub: `typical loses ${fmt.n(r.dif, 0)}/wk`,
           pills: r.level ? [pill(r.level.txt, r.level.bg, r.level.color)] : [] })) };
     } else if (which === 'draft') {

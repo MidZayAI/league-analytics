@@ -55,7 +55,7 @@ window.Power = {
       const V = T.flatMap((t) => [t.playoff, t.playoff_upside || t.playoff]), lo = Math.min(...V) - 10, hi = Math.max(...V) + 10;
       const x = (v) => ((100 * (v - lo)) / Math.max(1, hi - lo)).toFixed(2);
       const avg = T.reduce((s, t) => s + t.playoff, 0) / T.length;
-      return T.map((t) => ({ t, rank: t.ranks.playoff, txt: fmt.n(t.playoff), tone: this.signTone(t.playoff - avg, 10),
+      return T.map((t) => ({ t, rank: t.ranks.playoff, txt: fmt.n(t.playoff), tone: this.signTone(t.playoff - avg, 10), edge: t.playoff - avg, kind: 'one',
         sub: `${fmt.signed(t.playoff - avg, 0)} vs avg · upside ${fmt.n(t.playoff_upside)} · title ${this.pwPct(t.title)}`,
         segs: [{ key: 'b', style: `left: ${x(t.playoff)}%; width: ${Math.max(1, x(t.playoff_upside || t.playoff) - x(t.playoff)).toFixed(2)}%; background: color-mix(in srgb, var(--s1) 35%, transparent)` }],
         marks: [{ key: 'e', style: `left: ${x(t.playoff)}%` }] }));
@@ -64,7 +64,7 @@ window.Power = {
     const m = Math.max(...T.flatMap((t) => { const X = P(t); return [X.reduce((s, x) => s + Math.max(0, x.v), 0), X.reduce((s, x) => s - Math.min(0, x.v), 0)]; })) || 1;
     return T.map((t) => {
       const why = this.pwWhy(t), wp = t.ap?.power;
-      return { t, rank: t.ranks.power, txt: fmt.signed(t.vs_avg, 0), tone: this.signTone(t.vs_avg, 5),
+      return { t, rank: t.ranks.power, txt: fmt.signed(t.vs_avg, 0), tone: this.signTone(t.vs_avg, 5), edge: t.vs_avg, kind: 'wk',
         sub: why ? `${this.pwMove(t) ? '' : 'held · '}${why}` : `wins ${wp != null ? fmt.pct(wp, 0) : '–'} of matchups · title ${this.pwPct(t.title)}`,
         segs: this.stackSegs(P(t), m), marks: [],
         title: P(t).map((x) => `${x.label} ${fmt.signed(x.v, 1)}`).join(' · ') + ` = ${fmt.signed(t.vs_avg, 1)} pts/wk vs the league average` };

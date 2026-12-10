@@ -615,6 +615,56 @@ def write_ranks(built):
     print(f"ranks: {len(seasons)} team-seasons ({len(seasons_po)} with playoff weeks), {len(weeks)} team-weeks + {len(weeks_po)} playoff weeks")
 
 
+def write_yardstick(built):
+    """site/data/yardstick.json: what points mean in wins in this league, per season and all-time.
+      week_sd       spread of team scores within the same week (teams that stopped managing left out)
+      ppw           season points that buy one extra win = week_sd x sqrt(4 pi): the win-chance slope near even
+                    (wins = weeks x (Phi(edge / (sqrt 2 week_sd)) - 1/2)), so wins and win chance agree
+      The site uses the all-time numbers for every season (one scale everywhere) with each season's length.
+      reg_weeks     regular-season matchup weeks (bye weeks left out)
+      pts_per_game  league points per counted game (so pts/wk can read as extra games a week)
+      pw_pcts       every team-season's points per week vs its season's league average, sorted (rank a number)"""
+    K = math.sqrt(4 * math.pi)
+    seasons, devs, allw = {}, [], []
+    for s, b in built.items():
+        t, w = b[0], b[1]
+        reg = w[~w.playoff.astype(bool) & w.result.notna()]
+        if len(reg) < 8:
+            continue
+        u = reg.unused_games.where(reg.unused_games.notna(), reg.cap - reg.gp)
+        bad = (u >= INACTIVE_UNUSED).groupby(reg.team_id).sum()
+        reg = reg[~reg.team_id.isin(bad[bad >= INACTIVE_WEEKS].index)]
+        allw.append(reg)
+        m = t["matchups"]
+        sd = float(reg.groupby("mp").pts.std().mean())
+        seasons[str(s)] = {
+            "ppw": round(sd * K, 1),
+            "week_sd": round(sd, 1),
+            "reg_weeks": int(m[~m.playoff & m.opp_id.notna()].mp.nunique()),  # a league-wide bye week counts for nothing
+            "avg_week": round(float(reg.pts.mean()), 1),
+            "pts_per_game": round(float(reg.pts.sum() / max(reg.gp.sum(), 1)), 2),
+            "median_margin": round(float((reg.pts - reg.opp_pts).abs().median()), 1),
+        }
+        dev = reg.pts - reg.groupby("mp").pts.transform("mean")
+        per = dev.groupby(reg.team_id).agg(["mean", "size"])
+        devs += [round(float(v), 1) for v, n in zip(per["mean"], per["size"]) if n >= 3]
+    if not seasons:
+        return
+    a = pd.concat(allw)
+    margins = (a.pts - a.opp_pts).to_numpy(float)
+    sd_all = float(np.mean([v["week_sd"] for v in seasons.values()]))
+    out = {"seasons": seasons, "all": {
+        "ppw": round(sd_all * K, 1),
+        "week_sd": round(sd_all, 1),
+        "reg_weeks": int(round(np.mean([v["reg_weeks"] for v in seasons.values()]))),
+        "avg_week": round(float(a.pts.mean()), 1),
+        "pts_per_game": round(float(a.pts.sum() / max(a.gp.sum(), 1)), 2),
+        "median_margin": round(float(np.median(np.abs(margins))), 1)},
+        "pw_pcts": sorted(devs)}
+    write("yardstick.json", out)
+    print(f"yardstick: {out['all']['ppw']:.0f} pts per win, week sd {out['all']['week_sd']:.0f}, {len(devs)} team-seasons")
+
+
 STICKY_KEYS = ["win", "talent", "scoring", "schedule", "who", "pickups", "lineup", "unused", "perf", "luck", "decisions"]
 
 
@@ -1032,6 +1082,10 @@ def main():
         write_ranks(built)
     except Exception as e:
         print(f"ranks skipped: {e}")
+    try:  # how big is a number: points -> wins, per season (site/js/scale.js); never fails the refresh
+        write_yardstick(built)
+    except Exception as e:
+        print(f"yardstick skipped: {e}")
 
     stat_rows = []
     for s, (t, w, rows, coach, caps, swap, exp_players) in built.items():

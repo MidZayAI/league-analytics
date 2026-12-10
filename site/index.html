@@ -252,6 +252,14 @@
   .sf-track b.tick { width: 5px; height: 32px; border-radius: 3px; background: var(--ink); }
   .sf-track b.dot { width: 22px; height: 22px; border-radius: 99px; background: var(--ink); }
   .sf-track b.ring { width: 22px; height: 22px; border-radius: 99px; border: 4px solid var(--muted); box-sizing: border-box; background: var(--page); }
+  .ctx { display: block; font-size: 10.5px; font-weight: 650; color: var(--muted); letter-spacing: 0; line-height: 1.2; }
+  .rr-val .ctx { margin-top: 1px; }
+  [data-ctx] { cursor: help; }
+  .ctx-tip { position: fixed; z-index: 60; padding: 10px 12px; border-radius: 12px; background: var(--raised); border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(0,0,0,.35); font-size: 12.5px; color: var(--ink2); }
+  .ctx-tip .h { font-weight: 800; color: var(--ink); font-size: 13.5px; margin-bottom: 4px; }
+  .ctx-tip .bar { position: relative; height: 6px; border-radius: 99px; background: linear-gradient(90deg, color-mix(in srgb, var(--bad) 45%, transparent), var(--wash) 50%, color-mix(in srgb, var(--good) 45%, transparent)); margin: 10px 0 3px; }
+  .ctx-tip .bar b { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); }
+  .ctx-tip .bar i { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--axis); }
   .sf-val { font-size: 44px; font-weight: 900; letter-spacing: -.02em; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .sf-duel { flex: 1; justify-content: center; gap: 30px; }
   .sf-duel-g { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; }
@@ -569,6 +577,18 @@
       </div>
     </div>
     <p class="page-lede" x-show="pageLede" x-text="pageLede"></p>
+    <details class="card !py-2 text-[12.5px] text-ink2 mb-3" x-show="section === 'league' && yardData?.all">
+      <summary class="cursor-pointer font-semibold text-ink">How big is a number? <span class="font-normal text-muted">points → wins in this league</span></summary>
+      <div class="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
+        <div x-text="`A typical team scores ${fmt.n(yardData?.all?.avg_week, 0)} a week; a typical matchup is decided by ${fmt.n(yardData?.all?.median_margin, 0)}.`"></div>
+        <div x-text="`About ${fmt.n(yardData?.all?.ppw, 0)} points over a season buy one extra win.`"></div>
+        <div><b class="text-ink">+25 pts a week</b> <span x-text="`≈ ${wkWins(25, 'all', true).replace('≈ ', '')} · wins ${Math.round(100 * wkWinPct(25, 'all'))}% vs an average team`"></span></div>
+        <div><b class="text-ink">+50 pts a week</b> <span x-text="`≈ ${wkWins(50, 'all', true).replace('≈ ', '')} · wins ${Math.round(100 * wkWinPct(50, 'all'))}%`"></span></div>
+        <div><b class="text-ink">+100 pts a week</b> <span x-text="`≈ ${wkWins(100, 'all', true).replace('≈ ', '')} · wins ${Math.round(100 * wkWinPct(100, 'all'))}%`"></span></div>
+        <div x-text="`Best team-season ever: ${fmt.signed(yardData?.pw_pcts?.at(-1), 0)}/wk; worst ${fmt.signed(yardData?.pw_pcts?.[0], 0)}/wk.`"></div>
+        <div class="sm:col-span-2 text-muted">Hover or tap a points number for its win chance, wins a season and where it ranks all-time.</div>
+      </div>
+    </details>
     <div x-show="section === 'league' && page !== 'power' && !hasData" class="card text-sm text-ink2">
       No completed regular-season matchups yet for <b x-text="fmt.seasonLabel(season)"></b>. Pick an earlier season, or check back after week 1.
     </div>
@@ -2439,7 +2459,7 @@
                       <span class="flex flex-wrap gap-1 mt-0.5"><span class="stat-pill" :style="`background: color-mix(in srgb, ${drGradeColor(row.t.grades[pwKey])} 20%, transparent); color: ${drGradeColor(row.t.grades[pwKey])}`" x-text="`Grade ${row.t.grades[pwKey]}`"></span><span class="stat-pill" x-text="pwRec(row.t)"></span></span>
                       <span class="rr-sub" x-text="row.sub"></span></span>
                     <span class="rr-track" :class="pwView === 'now' && 'div'"><template x-for="sg in row.segs" :key="sg.key"><i :style="sg.style + '; border-radius: 2px'"></i></template><template x-for="mk in row.marks" :key="mk.key"><b :style="mk.style"></b></template></span>
-                    <span class="rr-val" :class="row.tone" x-text="row.txt"></span>
+                    <span class="rr-val" :class="row.tone" data-ctx @mouseenter="ctxShow($el, row.edge, row.kind, powerData.season)" @mouseleave="ctxHide()" @click.stop.prevent="ctxShow($el, row.edge, row.kind, powerData.season)"><span x-text="row.txt"></span><span class="ctx" x-text="row.kind === 'one' ? wkWinTxt(row.edge, powerData.season) : wkWins(row.edge, powerData.season)"></span></span>
                   </button>
                   <!-- breakdown -->
                   <template x-if="pwOpen === row.t.team_id"><div x-data="{ t: row.t }">
@@ -2449,7 +2469,7 @@
                           <div class="rounded-lg px-2.5 py-2" style="background: var(--wash)" :title="c.help">
                             <div class="flex items-center gap-1.5"><i class="inline-block w-2.5 h-2.5 rounded-sm" :style="`background: ${c.color}`"></i><span class="label" x-text="c.label"></span><span class="text-[11px] text-muted ml-auto" x-text="c.rank"></span></div>
                             <div class="font-bold text-[14px] mt-0.5" x-text="c.val"></div>
-                            <div class="text-[11.5px] text-muted"><span class="font-semibold" :class="c.add.startsWith('+') && c.add !== '+0' ? 'up' : c.add.startsWith('−') || c.add.startsWith('-') ? 'down' : ''" x-text="`${c.add} to power`"></span> · <span x-text="c.counts"></span></div>
+                            <div class="text-[11.5px] text-muted"><span class="font-semibold" data-ctx :class="c.add.startsWith('+') && c.add !== '+0' ? 'up' : c.add.startsWith('−') || c.add.startsWith('-') ? 'down' : ''" x-text="`${c.add} to power`" @mouseenter="ctxShow($el, t.parts?.[c.k] || 0, 'wk', powerData.season, c.label)" @mouseleave="ctxHide()" @click.stop.prevent="ctxShow($el, t.parts?.[c.k] || 0, 'wk', powerData.season, c.label)"></span> · <span x-text="c.counts"></span></div>
                           </div>
                         </template>
                       </div>
@@ -3851,7 +3871,7 @@
                   <span class="flex flex-wrap gap-1 mt-0.5"><template x-if="healthChip(r)"><span class="stat-pill" :style="healthChip(r).style" :title="healthChip(r).title" x-text="r.pctTxt"></span></template><template x-if="hWinsTag(r)"><span class="stat-pill" :style="hWinsTag(r).style" :title="hWinsTag(r).title" x-text="hWinsTag(r).txt"></span></template></span>
                   <span class="rr-sub" x-text="r.sub"></span></span>
                 <span class="rr-track"><i :style="r.long + '; background: var(--tc-long)'"></i><i class="hl-ghost" :style="r.ghost"></i><i :style="r.short + '; background: var(--tc-short)'"></i><b :style="r.norm"></b></span>
-                <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+                <span class="rr-val" :class="r.tone" data-ctx @mouseenter="ctxShow($el, r.vs, 'wk', hSeason)" @mouseleave="ctxHide()" @click.stop.prevent="ctxShow($el, r.vs, 'wk', hSeason)"><span x-text="r.txt"></span><span class="ctx" x-text="wkWins(r.vs, hSeason)"></span></span>
               </a>
             </template>
           </div>
@@ -4342,7 +4362,7 @@
                 <span class="flex flex-wrap gap-1 mt-0.5"><span class="stat-pill" :style="`background: ${r.effTone.bg}; color: ${r.effTone.color}`" x-show="r.effTxt" x-text="r.effTxt"></span><span class="stat-pill" :style="`background: ${r.decTone.bg}; color: ${r.decTone.color}`" x-show="r.decTxt" x-text="r.decTxt"></span></span>
                 <span class="rr-sub" x-text="r.sub"></span></span>
               <span class="rr-track div"><template x-for="g in r.segs" :key="g.key"><i :style="g.style + '; border-radius: 2px'"></i></template></span>
-              <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+              <span class="rr-val" :class="r.tone" data-ctx @mouseenter="ctxShow($el, r.net, 'wk', season)" @mouseleave="ctxHide()" @click.stop.prevent="ctxShow($el, r.net, 'wk', season)"><span x-text="r.txt"></span><span class="ctx" x-text="wkWins(r.net, season)"></span></span>
             </a>
           </template>
         </div>
@@ -4361,7 +4381,7 @@
                 <span class="flex flex-wrap gap-1 mt-0.5"><span class="stat-pill" :style="`background: ${r.level?.bg}; color: ${r.level?.color}`" x-show="r.level" x-text="r.level?.txt"></span></span>
                 <span class="rr-sub" x-text="r.sub"></span></span>
               <span class="rr-track div"><template x-for="g in r.segs" :key="g.key"><i :style="g.style + '; border-radius: 2px'"></i></template></span>
-              <span class="rr-val" :class="r.tone" x-text="r.txt"></span>
+              <span class="rr-val" :class="r.tone" data-ctx @mouseenter="ctxShow($el, r.net, 'wk', season)" @mouseleave="ctxHide()" @click.stop.prevent="ctxShow($el, r.net, 'wk', season)"><span x-text="r.txt"></span><span class="ctx" x-text="wkWins(r.net, season)"></span></span>
             </a>
           </template>
         </div>
@@ -6019,6 +6039,15 @@
   <footer class="text-[12.5px] text-muted pt-2">Data from ESPN Fantasy · refreshed automatically.</footer>
 </div>
 </main>
+<!-- ============ RULER: how big is this number (scale.js ctxShow) ============ -->
+<div class="ctx-tip" x-show="ctxTip" x-cloak :style="ctxTip?.style" @click.stop>
+  <div class="h" x-text="ctxTip?.head"></div>
+  <template x-for="l in ctxTip?.lines || []" :key="l"><div x-text="l"></div></template>
+  <template x-if="ctxTip?.bar"><div>
+    <div class="bar"><i :style="ctxTip.bar.zero"></i><b :style="ctxTip.bar.mark"></b></div>
+    <div class="flex justify-between text-[11px] text-muted"><span x-text="`worst season ${ctxTip.bar.lo}`"></span><span>average</span><span x-text="`best ${ctxTip.bar.hi}`"></span></div>
+  </div></template>
+</div>
 <!-- ============ SHARE SHEET + OFFSCREEN FRAME ============ -->
 <template x-if="share">
 <div>
@@ -6423,7 +6452,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=016b3cf792"></script>
-<script src="js/core.js?v=f3603ba75a"></script>
+<script src="js/core.js?v=bc859fe164"></script>
 <script src="js/legacy.js?v=b630601262"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
@@ -6441,11 +6470,12 @@
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
 <script src="js/viz.js?v=0074d1a27e"></script>
-<script src="js/takeaways.js?v=8d161404f7"></script>
+<script src="js/takeaways.js?v=de57a4306f"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
-<script src="js/share.js?v=3cd1269780"></script>
-<script src="js/power.js?v=d71ef525d0"></script>
-<script src="js/app.js?v=a0e2718f8a"></script>
+<script src="js/share.js?v=d3c1937ce4"></script>
+<script src="js/power.js?v=6582a75b9c"></script>
+<script src="js/scale.js?v=f414a4e2a5"></script>
+<script src="js/app.js?v=6e990a1373"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>
