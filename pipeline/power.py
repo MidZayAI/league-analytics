@@ -1,14 +1,22 @@
-"""Power rankings (site/data/power.json): how good each team is now, who is built for the playoffs,
+"""Power rankings (site/data/power.json): who wins from here, who is built for the playoffs,
 how much of the roster's worth each manager is getting, and where each roster leaks points.
 
 All scores are fantasy points per week at the average remaining games cap, so they compare directly.
 
-  talent        the current roster with perfect lineups: rest-of-season FP/g x games x availability,
-                best games filling the cap (rosters.json weekly_fill). Coaching-agnostic.
+  power         expected points per week over the next 4 weeks, built from ingredients (each vs the
+                league average, weighted by how well it predicted the next 4 weeks in league history):
+    talent      the current roster at full strength: rest-of-season FP/g x games, best games filling
+                the cap (rosters.json weekly_full)
+    health      what current injuries take off that (weekly_fill - weekly_full)
+    scoring     points per game actually counted this season x the cap
+    form        the same over the last 3 finished weeks
+    manager     Decisions vs typical, pts/wk (ranks.json; pipeline/difficulty.py)
+    schedule    the season simulation's next 4 weeks vs the team's average week left (games, caps,
+                injury returns); mechanical, so it counts in full
+                Weights come from fit_weights() (league history, every regular-season team-week from
+                week 3). Before week 3 talent counts more, fading to the fitted weights.
   results       points per game actually counted this season x the cap
-  optimal       points per game the best possible lineups would have counted x the cap (roster only)
-  power         talent blended with results; results weigh more as weeks are played
-                (w = 0.5 n / (n + 4)). "Roster only" swaps results for optimal.
+  optimal       points per game the best possible lineups would have counted x the cap
   playoff push  expected points per week in the playoff weeks (season simulation: playoff-week
                 games and caps, injured players returning, rest-of-season projections), plus an
                 upside case at each player's realistic good-case FP/g
@@ -142,6 +150,65 @@ def dead_spots(players, free_agents, cap):
     return out, clog
 
 
+PARTS = ("talent", "health", "scoring", "form", "manager", "schedule")
+TALENT_FLOOR = 0.25  # history only has a weak week-start projection to test talent with; live projections
+                     # (model + Sleeper + lines) are better, so talent never counts for less than this
+
+
+def fit_weights():
+    """Regress each team's next-4-week points per game (x cap) on talent, scoring to date, last 3 weeks and
+    Decisions vs typical to date, all as deviations from that week's league average, over every finished
+    regular-season team-week from week 3 (season_{year}.json). Also scores the old blend for comparison."""
+    import pandas as pd
+    A = []
+    for f in sorted(DATA.glob("season_*.json")):
+        w = pd.DataFrame(json.loads(f.read_text(encoding="utf-8"))["weeks"])
+        if w.empty or "e0x" not in w or "dvt" not in w:
+            continue
+        w = w[~w.playoff.astype(bool) & w.result.notna()].copy()
+        A.append(w.assign(season=int(f.stem.split("_")[1])))
+    if not A:
+        return None
+    w = pd.concat(A).sort_values(["season", "team_id", "mp"])
+    C = 38.0
+    g = w.groupby(["season", "team_id"])
+    w["scoring"] = g.pts.cumsum() / g.gp.cumsum().clip(lower=1) * C
+    r3 = lambda c: g[c].transform(lambda x: x.rolling(3, min_periods=1).sum())
+    w["form"] = r3("pts") / r3("gp").clip(lower=1) * C
+    w["manager"] = g.dvt.transform(lambda x: x.expanding().mean())
+    w["talent"] = (w.e0x / w.cap.clip(lower=1) * C).groupby([w.season, w.team_id]).shift(-1)  # next week's start
+    nx = lambda c: g[c].transform(lambda x: x[::-1].rolling(4, min_periods=2).sum()[::-1].shift(-1))
+    w["fut"] = nx("pts") / nx("gp").clip(lower=1) * C
+    w["n"] = g.cumcount() + 1
+    K = ["talent", "scoring", "form", "manager"]
+    d = w.dropna(subset=K + ["fut"])
+    d = d[d.n >= 3].copy()
+    if len(d) < 100:
+        return None
+    for c in K + ["fut"]:
+        d[c] = d[c] - d.groupby(["season", "mp"])[c].transform("mean")
+    X = d[K].values
+    b, *_ = np.linalg.lstsq(X, d.fut.values, rcond=None)
+    r2 = lambda pred: float(1 - ((d.fut - pred) ** 2).mean() / d.fut.var())
+    wo = 0.5 * d.n / (d.n + 4)
+    old = (1 - wo) * d.talent + wo * d.scoring
+    k = float(np.dot(old, d.fut) / np.dot(old, old))  # the old blend at its best scale
+    out = {"weights": {c: round(float(x), 3) for c, x in zip(K, b)}, "r2": round(r2(X @ b), 3),
+           "r2_old": round(r2(k * old), 3), "n": int(len(d))}
+    print(f"power weights (league history, {out['n']} team-weeks): " + ", ".join(f"{c} {v:+.2f}" for c, v in out["weights"].items())
+          + f"; explains {out['r2']:.0%} of the next 4 weeks vs {out['r2_old']:.0%} for the old blend")
+    return out
+
+
+def weights_now(fit, n_weeks):
+    """Fitted weights with the talent floor; before week 3 talent carries more, fading in the rest."""
+    f = dict((fit or {}).get("weights") or {"talent": 0.3, "scoring": 0.35, "form": 0.1, "manager": 0.3})
+    f = {k: max(v, 0.0) for k, v in f.items()}
+    f["talent"] = max(f["talent"], TALENT_FLOOR)
+    a = min(n_weeks / 3.0, 1.0)
+    return {"talent": 1 - a * (1 - f["talent"]), "scoring": a * f["scoring"], "form": a * f["form"], "manager": a * f["manager"]}
+
+
 def build():
     R, O, W, S, D = _load("rosters.json"), _load("odds.json"), _load("waivers.json"), _load(f"season_{CURRENT}.json"), _load("draft.json")
     if not (R and S):
@@ -154,6 +221,16 @@ def build():
     weeks = [w for w in S["weeks"] if not w["playoff"] and w.get("result")]
     n_weeks = len({w["mp"] for w in weeks})
     w_res = 0.5 * n_weeks / (n_weeks + 4)
+    try:
+        fit = fit_weights()
+    except Exception as e:
+        print(f"power: weight fit skipped ({e})")
+        fit = None
+    wt = weights_now(fit, n_weeks)
+    RK = _load("ranks.json") or {}
+    dvt = {str(r["team_id"]): r["dvt"] / r["dvt_weeks"] for r in RK.get("seasons", [])
+           if r.get("season") == CURRENT and r.get("dvt_weeks")}
+    last3 = sorted({w["mp"] for w in weeks})[-3:]
 
     # bad starts need each morning's projections
     try:
@@ -174,6 +251,11 @@ def build():
         up_ratio = (fill([{**p, "ros": p.get("upside") or p["ros"]} for p in r["players"]], cap) / talent) if talent else 1.0
         po = r.get("playoff_weekly") or r["weekly_sim"]
         dead, clog = dead_spots(r["players"], (W or {}).get("longterm", []), cap)
+        f3 = [w for w in mine if w["mp"] in last3]
+        f3gp = sum(w["gp"] or 0 for w in f3)
+        full = r.get("weekly_full") or talent
+        raw = {"talent": full, "health": talent - full, "scoring": res, "form": sum(w["pts"] for w in f3) / f3gp * cap if f3gp else None,
+               "manager": dvt.get(tid), "schedule": (r["next_weekly"] - r["weekly_sim"]) if r.get("next_weekly") is not None else None}
         b = sorted(bad.get(int(tid), []), key=lambda x: -x["gap"])
         teams[tid] = {
             "team_id": int(tid), "name": r["name"],
@@ -183,6 +265,7 @@ def build():
             "power": round((1 - w_res) * talent + w_res * (res if res else talent), 1),
             "power_roster": round((1 - w_res) * talent + w_res * (opt if opt else talent), 1),
             "playoff": round(po, 1), "playoff_upside": round(po * up_ratio, 1),
+            "raw": {k: (round(v, 1) if v is not None else None) for k, v in raw.items()},
             "title": odds.get(tid, {}).get("title"), "playoff_odds": odds.get(tid, {}).get("playoff"),
             "proj_w": odds.get(tid, {}).get("proj_w"),
             "mgmt": {"efficiency": team_rows.get(tid, {}).get("efficiency"),
@@ -190,6 +273,21 @@ def build():
                      "waiver_par": waiver.get(tid, {}).get("par_per_week"),
                      "dead_spots": dead, "clogged": clog},
         }
+
+    # power: league average + each ingredient's weighted gap to the league average (pts/wk, next 4 weeks)
+    wpart = {"talent": wt["talent"], "health": wt["talent"], "scoring": wt["scoring"], "form": wt["form"],
+             "manager": wt["manager"], "schedule": 1.0}
+    mean = {}
+    for k in PARTS:
+        vals = [v["raw"][k] for v in teams.values() if v["raw"][k] is not None]
+        mean[k] = float(np.mean(vals)) if vals else 0.0
+    sc = [v["raw"]["scoring"] for v in teams.values() if v["raw"]["scoring"] is not None]
+    base = float(np.mean(sc)) if sc and n_weeks else float(np.mean([v["talent"] for v in teams.values()]))
+    for v in teams.values():
+        v["parts"] = {k: round(wpart[k] * ((v["raw"][k] if v["raw"][k] is not None else mean[k]) - mean[k]), 1) for k in PARTS}
+        v["vs_avg"] = round(sum(v["parts"].values()), 1)
+        v["power"] = round(base + v["vs_avg"], 1)
+        v["power_roster"] = v["power"]  # old view, retired with the page rehaul (kept so the current page still works)
 
     # grades and tiers from the all-play win chance each score implies
     for key in ("power", "power_roster", "talent", "playoff"):
@@ -229,9 +327,10 @@ def build():
     history(teams)
     out = {"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "season": CURRENT,
            "cap_avg": cap, "weeks_played": n_weeks, "results_weight": round(w_res, 3), "week_cv": cv,
+           "model": {**(fit or {}), "now": {k: round(v, 3) for k, v in wpart.items()}, "base": round(base, 1)},
            "tiers": [n for _, n in TIERS], "teams": sorted(teams.values(), key=lambda v: v["ranks"]["power"])}
     OUT.write_text(json.dumps(out, default=float, separators=(",", ":")), encoding="utf-8")
-    print("power: " + ", ".join(f"{v['ranks']['power']}. {v['name']} {v['grades']['power']}" for v in out["teams"]))
+    print("power: " + ", ".join(f"{v['ranks']['power']}. {v['name']} {v['grades']['power']} {v['vs_avg']:+.0f}" for v in out["teams"]))
     return out
 
 
@@ -276,7 +375,7 @@ def history(teams):
     from zoneinfo import ZoneInfo
     day = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
     point = {"date": day, "teams": {t: {"rank": v["ranks"]["power"], "power": v["power"], "rank_roster": v["ranks"]["power_roster"],
-                                        "rank_playoff": v["ranks"]["playoff"]} for t, v in teams.items()}}
+                                        "rank_playoff": v["ranks"]["playoff"], "parts": v.get("parts")} for t, v in teams.items()}}
     if snaps and snaps[-1]["date"] == day:
         snaps[-1] = point
     else:
@@ -284,9 +383,21 @@ def history(teams):
     HIST.parent.mkdir(parents=True, exist_ok=True)
     HIST.write_text(json.dumps(snaps, separators=(",", ":")), encoding="utf-8")
     week_ago = snaps[-8] if len(snaps) >= 8 else snaps[0]
+    ref = week_ago  # for "why it moved"; ingredients began 2026-12-10, so until a week of them exists use the oldest that has them
+    if not any(x.get("parts") for x in ref["teams"].values()):
+        ref = next((x for x in snaps[:-1] if any(y.get("parts") for y in x["teams"].values())), ref)
     for t, v in teams.items():
-        v["rank_7d"] = week_ago["teams"].get(t, {}).get("rank")
+        old = week_ago["teams"].get(t, {})
+        v["rank_7d"] = old.get("rank")
         v["trend"] = [[s["date"], s["teams"][t]["rank"]] for s in snaps[-30:] if t in s["teams"]]
+        # why it moved: the two ingredients that changed most since the snapshot a week ago
+        ro = ref["teams"].get(t, {})
+        op = ro.get("parts")
+        v["moved"] = None
+        if op and v.get("parts"):
+            ch = sorted(((k, v["parts"][k] - (op.get(k) or 0.0)) for k in PARTS), key=lambda x: -abs(x[1]))
+            v["moved"] = {"since": ref["date"], "rank": ro.get("rank"), "by": [[k, round(x, 1)] for k, x in ch[:2] if abs(x) >= 1.0],
+                          "pts": round(v["power"] - ro.get("power", v["power"]), 1)}
 
 
 if __name__ == "__main__":

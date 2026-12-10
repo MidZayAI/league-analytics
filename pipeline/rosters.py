@@ -81,6 +81,12 @@ def build(ctx, players, exp, lt, proj, team_out, roster, pool, abbrev, names):
         up = ctx.run(shifted, seed=SEED)
         teams[str(tid)] = {"name": names.get(tid), "players": rows,
                            "weekly_sim": round(ctx.weekly(exp, tid), 1), "weekly_fill": round(fill(rows, cap_avg), 1),
+                           # full strength (everyone available) -> how much current injuries cost per week
+                           "weekly_full": round(fill([{**r, "avail": 1.0 if r["gpw"] else 0.0} for r in rows], cap_avg), 1),
+                           # the season simulation's expected score over the next 4 regular-season weeks (their games,
+                           # caps and injury returns): with weekly_sim gives the schedule ahead
+                           "next_weekly": round(float(np.mean([exp[(tid, mp)] for mp in reg_weeks[:4] if (tid, mp) in exp])), 1)
+                           if any((tid, mp) in exp for mp in reg_weeks[:4]) else None,
                            # expected points per playoff week (playoff-week games and caps, returns from injury)
                            "playoff_weekly": round(float(np.mean([exp[(tid, r)] for r in ctx.rounds if (tid, r) in exp])), 1)
                            if any((tid, r) in exp for r in ctx.rounds) else None,

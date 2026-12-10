@@ -2425,7 +2425,7 @@
         <div class="text-[12.5px] text-ink2" x-text="pwView === 'playoff'
           ? 'Expected points per playoff week: playoff-week games and caps, injured players coming back, rest-of-season projections.'
           : pwRoster ? 'How good each hand is without the manager: the roster with perfect lineups, plus what the best possible lineups would have scored so far.'
-          : `Current roster with perfect lineups, blended with what they have actually scored (${fmt.pct(powerData.results_weight, 0)} weight after ${powerData.weeks_played} weeks; grows as the season goes).`"></div>
+          : 'Expected points per week over the next 4 weeks: roster talent and health, scoring so far, recent form, the manager’s decisions vs a typical manager, and the games ahead, each weighted by how well it predicted results in league history.'"></div>
 
         <!-- ranked by tier -->
         <template x-for="g in pwTiers" :key="g.name">
