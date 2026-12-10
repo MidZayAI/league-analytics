@@ -263,7 +263,6 @@ def build():
             "talent": round(talent, 1), "results": round(res, 1) if res else None, "optimal": round(opt, 1) if opt else None,
             "left_on_table": round(opt - res, 1) if res and opt else None,
             "power": round((1 - w_res) * talent + w_res * (res if res else talent), 1),
-            "power_roster": round((1 - w_res) * talent + w_res * (opt if opt else talent), 1),
             "playoff": round(po, 1), "playoff_upside": round(po * up_ratio, 1),
             "raw": {k: (round(v, 1) if v is not None else None) for k, v in raw.items()},
             "title": odds.get(tid, {}).get("title"), "playoff_odds": odds.get(tid, {}).get("playoff"),
@@ -287,10 +286,9 @@ def build():
         v["parts"] = {k: round(wpart[k] * ((v["raw"][k] if v["raw"][k] is not None else mean[k]) - mean[k]), 1) for k in PARTS}
         v["vs_avg"] = round(sum(v["parts"].values()), 1)
         v["power"] = round(base + v["vs_avg"], 1)
-        v["power_roster"] = v["power"]  # old view, retired with the page rehaul (kept so the current page still works)
 
     # grades and tiers from the all-play win chance each score implies
-    for key in ("power", "power_roster", "talent", "playoff"):
+    for key in ("power", "talent", "playoff"):
         ap = allplay({t: v[key] for t, v in teams.items()}, cv)
         for t, v in teams.items():
             v.setdefault("ap", {})[key] = round(ap[t], 3)
@@ -299,7 +297,6 @@ def build():
             teams[t].setdefault("ranks", {})[key] = i + 1
     for v in teams.values():
         v["tier"] = tier(v["ap"]["power"])
-        v["tier_roster"] = tier(v["ap"]["power_roster"])
         v["tier_playoff"] = tier(v["ap"]["playoff"])
 
     # management grade: average league percentile of the four components (higher = better)
@@ -374,7 +371,7 @@ def history(teams):
     snaps = json.loads(HIST.read_text(encoding="utf-8")) if HIST.exists() else []
     from zoneinfo import ZoneInfo
     day = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
-    point = {"date": day, "teams": {t: {"rank": v["ranks"]["power"], "power": v["power"], "rank_roster": v["ranks"]["power_roster"],
+    point = {"date": day, "teams": {t: {"rank": v["ranks"]["power"], "power": v["power"],
                                         "rank_playoff": v["ranks"]["playoff"], "parts": v.get("parts")} for t, v in teams.items()}}
     if snaps and snaps[-1]["date"] == day:
         snaps[-1] = point

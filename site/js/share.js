@@ -64,14 +64,15 @@ window.Share = {
       o = { head: 'Luck leaderboard', sub: `${sl(S)} · wins above or below what the scores earned`, note: this.tk('luck'),
         rows: this.vzLuck.map((r) => row(r, S, { segs: [r.bar], mid: true })) };
     } else if (which === 'power') {
-      const k = this.pwKey, T = this.pwTeams, ps = this.powerData?.season, V = T.map((t) => t[k] || 0), hi = Math.max(...V), lo = Math.min(...V);
-      const view = this.pwView === 'playoff' ? 'Playoff push' : this.pwRoster ? 'Roster only' : 'Now';
-      o = { head: 'Power rankings', sub: `${sl(ps)} · ${view} · ${this.pwScoreLabel()}`,
-        rows: T.map((t) => { const mv = this.pwMove(t), g = t.grades[k];
-          return row({ ...t, rank: t.ranks[k] }, ps, { txt: fmt.n(t[k]), color: 'var(--ink)',
-            sub: `${this.pwRec(t)} · title ${this.pwPct(t.title)}` + (mv ? ` · ${mv > 0 ? '▲' : '▼'}${Math.abs(mv)} ${this.pwMoveLabel()}` : ''),
+      const k = this.pwKey, ps = this.powerData?.season, po = this.pwView === 'playoff';
+      o = { head: po ? 'Playoff-week power' : 'Power rankings', note: po ? '' : this.tk('power'),
+        sub: `${sl(ps)} · ` + (po ? 'expected pts per playoff week · shaded = upside' : 'who wins from here: pts/wk over the next 4 weeks vs average'),
+        key: po ? null : [...this.pwParts.map((p) => [p[1], p[2]]), ['centre = average', 'var(--muted)']],
+        rows: this.pwRows.map((r) => { const t = r.t, mv = this.pwMove(t), g = t.grades[k];
+          return row({ ...t, rank: r.rank, txt: r.txt + (po ? '' : '/wk'), tone: r.tone }, ps, { mid: !po,
+            sub: `${this.pwRec(t)} · title ${this.pwPct(t.title)}` + (mv ? ` · ${mv > 0 ? '▲' : '▼'}${Math.abs(mv)}` : ''),
             pills: g ? [pill(`Grade ${g}`, `color-mix(in srgb, ${this.drGradeColor(g)} 20%, transparent)`, this.drGradeColor(g))] : [],
-            segs: [`left: 0; width: ${(12 + (88 * ((t[k] || 0) - lo)) / Math.max(1, hi - lo)).toFixed(1)}%; background: ${this.teamColor(t.team_id, ps)}`] }); }) };
+            segs: r.segs.map((sg) => sg.style + '; border-radius: 3px'), marks: r.marks.map((m) => ({ cls: 'tick', style: m.style })) }); }) };
     } else if (which === 'health') {
       const hs = this.hSeason, bad = (p) => `color-mix(in srgb, var(--bad) ${p}%, var(--surface))`;
       o = { head: 'Health vs normal', sub: `${sl(hs)} · points a week vs a normal injury load`, note: this.tk('health'),

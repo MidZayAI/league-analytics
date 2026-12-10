@@ -57,6 +57,16 @@ window.Takeaways = {
     const big = (r) => [...r.segs].sort((a, b) => Math.abs(b.v) - Math.abs(a.v))[0];
     return `Best decisions: ${hi.name} (${hi.txt} vs average, mostly ${big(hi).label.toLowerCase()}). Worst: ${lo.name} (${lo.txt}, mostly ${big(lo).label.toLowerCase()}).`;
   },
+  _tk_power() {
+    const R = this.pwView === 'now' ? this.pwRows : []; if (R.length < 2) return '';
+    const top = R[0], lab = Object.fromEntries(this.pwParts.map((p) => [p[0], p[1].toLowerCase()]));
+    const big = (t, dir) => Object.entries(t.parts || {}).sort((a, b) => dir * (b[1] - a[1]))[0];
+    const up = R.map((r) => ({ r, m: this.pwMove(r.t) })).filter((x) => x.m > 0).sort((a, b) => b.m - a.m)[0];
+    const last = R[R.length - 1];
+    let s = `${top.t.name} projects best from here (${top.txt}/wk vs average), led by ${lab[big(top.t, 1)[0]]}.`;
+    if (up) s += ` Biggest riser: ${up.r.t.name} (▲${up.m}${this.pwWhy(up.r.t) ? ': ' + this.pwWhy(up.r.t) : ''}).`;
+    return s + ` ${last.t.name} trails, mostly on ${lab[big(last.t, -1)[0]]}.`;
+  },
   _tk_difficulty() {
     const R = this.vzDifficulty.filter((r) => !r.inactive); if (R.length < 2) return '';
     const hi = R[0], lo = R[R.length - 1];

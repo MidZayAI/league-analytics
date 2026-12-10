@@ -2411,55 +2411,53 @@
 
       <template x-if="powerData">
       <div class="space-y-4">
-        <div class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <div class="flex gap-1.5">
             <button class="week-chip" :class="pwView === 'now' && 'active'" @click="pwView = 'now'">Now</button>
-            <button class="week-chip" :class="pwView === 'playoff' && 'active'" @click="pwView = 'playoff'">Playoff push</button>
-          </div>
-          <div class="flex gap-1.5" x-show="pwView === 'now'">
-            <button class="week-chip" :class="!pwRoster && 'active'" @click="pwRoster = false">With coaching</button>
-            <button class="week-chip" :class="pwRoster && 'active'" @click="pwRoster = true">Roster only</button>
+            <button class="week-chip" :class="pwView === 'playoff' && 'active'" @click="pwView = 'playoff'">Playoff weeks</button>
           </div>
           <button class="btn-ghost !text-ink font-semibold ml-auto" @click="shareLeague('power')">Share</button>
         </div>
         <div class="text-[12.5px] text-ink2" x-text="pwView === 'playoff'
-          ? 'Expected points per playoff week: playoff-week games and caps, injured players coming back, rest-of-season projections.'
-          : pwRoster ? 'How good each hand is without the manager: the roster with perfect lineups, plus what the best possible lineups would have scored so far.'
-          : 'Expected points per week over the next 4 weeks: roster talent and health, scoring so far, recent form, the manager’s decisions vs a typical manager, and the games ahead, each weighted by how well it predicted results in league history.'"></div>
+          ? 'Expected points per playoff week: playoff-week games and caps, injured players coming back, rest-of-season projections. Shaded = upside if players hit their good-case numbers.'
+          : 'Who wins from here: expected points a week over the next 4 weeks, vs the league average. The bar shows what pushes each team up (right) or down (left). Tap a team for the details.'"></div>
+        <div class="takeaway" x-show="pwView === 'now' && tk('power')" x-text="tk('power')"></div>
+        <div class="rr-key" x-show="pwView === 'now'"><template x-for="k in pwParts" :key="k[0]"><span><i :style="`background: ${k[2]}`"></i><span x-text="k[1]"></span></span></template><span>· centre = league average</span></div>
 
         <!-- ranked by tier -->
         <template x-for="g in pwTiers" :key="g.name">
           <div>
             <div class="label mb-1.5" x-text="g.name"></div>
-            <div class="card !p-0 divide-y" style="--tw-divide-opacity: 1; border-color: var(--grid)">
-              <template x-for="t in g.teams" :key="t.team_id">
-                <div style="border-color: var(--grid)">
-                  <button class="w-full flex items-center gap-2.5 px-3 py-2.5 text-left" :style="isMine(t.team_id, powerData.season) ? 'box-shadow: inset 3px 0 0 var(--s1)' : ''" @click="pwOpen = pwOpen === t.team_id ? null : t.team_id">
-                    <span class="w-5 text-center font-extrabold text-[16px]" x-text="t.ranks[pwKey]"></span>
-                    <span class="w-7 text-[12.5px] font-semibold shrink-0" :class="pwMove(t) > 0 ? 'up' : pwMove(t) < 0 ? 'down' : 'text-muted'" x-text="pwMove(t) > 0 ? '▲' + pwMove(t) : pwMove(t) < 0 ? '▼' + (-pwMove(t)) : '–'" :title="pwMoveLabel()"></span>
-                    <img class="logo w-9 h-9" :src="pwLogo(t)" alt="" @error="$el.src = avatarOf(t.team_id)">
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center gap-1.5 min-w-0"><span class="font-bold truncate text-[14px]" x-text="t.name"></span><span class="you shrink-0" x-show="isMine(t.team_id, powerData.season)">YOU</span><span class="text-[12.5px] text-muted shrink-0" x-text="pwRec(t)"></span></div>
-                      <div class="text-[12.5px] text-ink2 truncate" x-text="[...(t.strengths || []).slice(0, 1).map(s => '+ ' + s), ...(t.weaknesses || []).slice(0, 1).map(s => '− ' + s)].join('  ·  ')"></div>
-                    </div>
-                    <span class="hidden sm:block text-muted shrink-0" x-show="pwView === 'now' && !pwRoster" x-html="pwSpark(t)"></span>
-                    <div class="text-right shrink-0">
-                      <div class="font-bold tabular-nums text-[14px]" x-text="fmt.n(t[pwKey])"></div>
-                      <div class="text-[12.5px] text-muted" x-text="`title ${pwPct(t.title)}`"></div>
-                    </div>
-                    <span class="text-xl font-extrabold w-9 text-right shrink-0" :style="`color: ${drGradeColor(t.grades[pwKey])}`" x-text="t.grades[pwKey]"></span>
+            <div class="card !py-1 rr-list wide">
+              <template x-for="row in pwRows.filter((r) => g.teams.includes(r.t))" :key="row.t.team_id">
+                <div>
+                  <button class="rr w-full text-left" :style="isMine(row.t.team_id, powerData.season) ? 'box-shadow: inset 3px 0 0 var(--s1)' : ''" :title="row.title || ''" @click="pwOpen = pwOpen === row.t.team_id ? null : row.t.team_id">
+                    <span class="rr-rank flex flex-col items-end leading-tight"><span class="text-ink font-extrabold text-[15px]" x-text="row.rank"></span>
+                      <span class="text-[11px] font-semibold" :class="pwMove(row.t) > 0 ? 'up' : pwMove(row.t) < 0 ? 'down' : 'text-muted'" x-text="pwMove(row.t) > 0 ? '▲' + pwMove(row.t) : pwMove(row.t) < 0 ? '▼' + (-pwMove(row.t)) : '–'" :title="pwMoveLabel()"></span></span>
+                    <img class="logo rr-logo" :src="pwLogo(row.t)" :style="`--ring: ${teamColor(row.t.team_id, powerData.season)}`" alt="" @error="$el.src = avatarOf(row.t.team_id)">
+                    <span class="rr-who"><span class="rr-name" x-text="row.t.name"></span>
+                      <span class="flex flex-wrap gap-1 mt-0.5"><span class="stat-pill" :style="`background: color-mix(in srgb, ${drGradeColor(row.t.grades[pwKey])} 20%, transparent); color: ${drGradeColor(row.t.grades[pwKey])}`" x-text="`Grade ${row.t.grades[pwKey]}`"></span><span class="stat-pill" x-text="pwRec(row.t)"></span></span>
+                      <span class="rr-sub" x-text="row.sub"></span></span>
+                    <span class="rr-track" :class="pwView === 'now' && 'div'"><template x-for="sg in row.segs" :key="sg.key"><i :style="sg.style + '; border-radius: 2px'"></i></template><template x-for="mk in row.marks" :key="mk.key"><b :style="mk.style"></b></template></span>
+                    <span class="rr-val" :class="row.tone" x-text="row.txt"></span>
                   </button>
-
                   <!-- breakdown -->
-                  <template x-if="pwOpen === t.team_id">
-                    <div class="px-3 pb-4 space-y-3">
-                      <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-center">
-                        <div class="rounded-lg py-2" style="background: var(--wash)"><div class="label">Roster talent</div><div class="font-bold" x-text="`${fmt.n(t.talent)}/wk`"></div><div class="text-[12.5px] text-muted" x-text="`#${t.ranks.talent} · ${t.grades.talent}`"></div></div>
-                        <div class="rounded-lg py-2" style="background: var(--wash)"><div class="label">Scored</div><div class="font-bold" x-text="t.results ? `${fmt.n(t.results)}/wk` : '–'"></div><div class="text-[12.5px] text-muted">per game counted × cap</div></div>
-                        <div class="rounded-lg py-2" style="background: var(--wash)"><div class="label">Left on bench</div><div class="font-bold" x-text="t.left_on_table != null ? `${fmt.n(t.left_on_table)}/wk` : '–'"></div><div class="text-[12.5px] text-muted">vs best possible lineups</div></div>
-                        <div class="rounded-lg py-2" style="background: var(--wash)"><div class="label">Playoff weeks</div><div class="font-bold" x-text="`${fmt.n(t.playoff)}/wk`"></div><div class="text-[12.5px] text-muted" x-text="`upside ${fmt.n(t.playoff_upside)} · title ${pwPct(t.title)}`"></div></div>
+                  <template x-if="pwOpen === row.t.team_id"><div x-data="{ t: row.t }">
+                    <div class="px-1 pb-4 pt-1 space-y-3">
+                      <div class="grid grid-cols-2 md:grid-cols-3 gap-2" x-show="pwView === 'now'">
+                        <template x-for="c in pwIngredients(t)" :key="c.k">
+                          <div class="rounded-lg px-2.5 py-2" style="background: var(--wash)" :title="c.help">
+                            <div class="flex items-center gap-1.5"><i class="inline-block w-2.5 h-2.5 rounded-sm" :style="`background: ${c.color}`"></i><span class="label" x-text="c.label"></span><span class="text-[11px] text-muted ml-auto" x-text="c.rank"></span></div>
+                            <div class="font-bold text-[14px] mt-0.5" x-text="c.val"></div>
+                            <div class="text-[11.5px] text-muted"><span class="font-semibold" :class="c.add.startsWith('+') && c.add !== '+0' ? 'up' : c.add.startsWith('−') || c.add.startsWith('-') ? 'down' : ''" x-text="`${c.add} to power`"></span> · <span x-text="c.counts"></span></div>
+                          </div>
+                        </template>
                       </div>
-
+                      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-ink2">
+                        <span x-show="t.trend?.length > 1" class="inline-flex items-center gap-1.5"><span class="text-muted">Rank, last 30 days</span><span class="text-ink2" x-html="pwSpark(t)"></span></span>
+                        <span x-text="`Playoff weeks: ${fmt.n(t.playoff)}/wk (upside ${fmt.n(t.playoff_upside)})`"></span>
+                        <span x-text="`Playoffs ${pwPct(t.playoff_odds)} · title ${pwPct(t.title)}`"></span>
+                      </div>
                       <div class="rounded-xl p-3" style="background: var(--wash)">
                         <div class="flex items-center justify-between gap-2">
                           <div class="font-bold text-[14px]">Management <span class="text-muted font-normal text-[12.5px]" x-text="`#${t.mgmt.rank} in the league`"></span></div>
@@ -2499,12 +2497,13 @@
                         <template x-for="s in t.weaknesses" :key="s"><div class="down" x-text="'− ' + s"></div></template>
                       </div>
                     </div>
-                  </template>
+                  </div></template>
                 </div>
               </template>
             </div>
           </div>
         </template>
+        <div class="text-[12px] text-muted" x-show="pwView === 'now'" x-text="pwHow"></div>
 
         <div class="card">
           <div class="font-medium text-sm mb-0.5">Hand dealt vs how it&rsquo;s been played</div>
@@ -6424,7 +6423,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=016b3cf792"></script>
-<script src="js/core.js?v=365337830c"></script>
+<script src="js/core.js?v=f3603ba75a"></script>
 <script src="js/legacy.js?v=b630601262"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
@@ -6442,10 +6441,10 @@
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
 <script src="js/viz.js?v=0074d1a27e"></script>
-<script src="js/takeaways.js?v=1a50a94cfb"></script>
+<script src="js/takeaways.js?v=8d161404f7"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
-<script src="js/share.js?v=fee2c8dc10"></script>
-<script src="js/power.js?v=764e9865d2"></script>
+<script src="js/share.js?v=3cd1269780"></script>
+<script src="js/power.js?v=d71ef525d0"></script>
 <script src="js/app.js?v=a0e2718f8a"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
