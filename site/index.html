@@ -316,9 +316,15 @@
   .sf-h2h { width: 100%; border-collapse: separate; border-spacing: 4px; table-layout: fixed; flex: 1; }
   .sf-h2h th { font-size: 20px; color: var(--muted); font-weight: 800; }
   .sf-h2h td { border-radius: 10px; text-align: center; font-size: 19px; white-space: nowrap; letter-spacing: -.02em; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .sf-h2h td.who { text-align: left; display: flex; align-items: center; gap: 12px; height: 100%; font-size: 22px; white-space: nowrap; overflow: hidden; }
+  .sf-h2h td.who { text-align: left; font-size: 22px; white-space: nowrap; }
+  .sf-h2h td.who > div { display: flex; align-items: center; gap: 12px; overflow: hidden; }
   .sf-h2h td.who span { overflow: hidden; text-overflow: ellipsis; }
   .sf-h2h td.sum { font-size: 22px; }
+  .sf-h2h.dense { border-spacing: 3px; }
+  .sf-h2h.dense td { font-size: 15px; border-radius: 7px; letter-spacing: -.04em; }
+  .sf-h2h.dense th { font-size: 16px; }
+  .sf-h2h.dense td.who { font-size: 20px; }
+  .sf-h2h.dense td.sum { font-size: 19px; }
   .sf-card { border-radius: 26px; background: var(--surface); padding: 32px 36px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .sf-card .k { font-size: 22px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .sf-card .h { font-size: 36px; font-weight: 800; line-height: 1.15; }
@@ -3878,7 +3884,7 @@
         </div>
 
         <div class="card" x-show="vzHealthWeeks">
-          <div class="mb-2"><h3>Week by week</h3><div class="sub">Points lost to missed games each week. Green = healthier than normal for that roster, red = worse. Hover a cell for who was out.</div></div>
+          <div class="mb-2 flex items-start justify-between gap-2"><div><h3>Week by week</h3><div class="sub">Points lost to missed games each week. Green = healthier than normal for that roster, red = worse. Hover a cell for who was out.</div></div><button class="btn-ghost !text-ink font-semibold shrink-0" @click="shareLeague('hweeks')">Share</button></div>
           <div class="scroll-x"><table class="htbl">
             <thead><tr><th></th><template x-for="mp in vzHealthWeeks?.mps || []" :key="mp"><th x-text="mp"></th></template><th class="!text-right">Per wk</th></tr></thead>
             <tbody><template x-for="r in vzHealthWeeks?.rows || []" :key="r.team_id"><tr>
@@ -4320,6 +4326,7 @@
                 <template x-for="t in teams" :key="t.team_id"><option :value="t.team_id" :selected="t.team_id === teamSel" x-text="t.name"></option></template>
               </select>
               <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
+              <button class="btn-ghost !text-ink font-semibold" @click="shareLeague('scores')" title="Every team's score every week, as an image">Share</button>
             </div>
           </div>
           <div class="takeaway" x-show="tk('scores')" x-text="tk('scores')"></div>
@@ -4405,6 +4412,7 @@
             <button class="chip" :class="vzGridMode === 'eff' && 'accent'" @click="vzGridMode = 'eff'">Coaching %</button>
             <button class="chip" :class="vzGridMode === 'unused' && 'accent'" @click="vzGridMode = 'unused'">Unused games</button>
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Grid' : 'Table'"></button>
+            <button class="btn-ghost !text-ink font-semibold" @click="shareLeague('cweeks')">Share</button>
           </div>
         </div>
         <template x-if="vzGridMode === 'eff'"><div><div class="takeaway" x-show="tk('eff')" x-text="tk('eff')"></div><div class="takeaway" x-show="tk('bench')" x-text="tk('bench')"></div></div></template>
@@ -5405,9 +5413,10 @@
               <h3>Luck by franchise</h3>
               <div class="sub">All regular seasons. Decided = matchups where player luck was bigger than the final margin. Timing = luck in wins minus what its percentiles usually mean (+ = your luck tended to land when scores were close).</div>
             </div>
+            <div class="flex items-center gap-2"><button class="btn-ghost !text-ink font-semibold" @click="shareLeague('luckfr')" title="Every franchise's luck by season, as an image">Share</button>
             <select class="select" x-model="lkSort" aria-label="Sort by">
               <option value="timing">Sort: timing</option><option value="net">Sort: luck-decided record</option><option value="w">Sort: total luck (W)</option>
-            </select>
+            </select></div>
           </div>
           <div class="overflow-x-auto mt-3">
             <table class="w-full text-[12.5px] min-w-[520px]">
@@ -6205,12 +6214,12 @@
         <!-- generic grid (head-to-head) -->
         <template x-if="share?.kind === 'grid' && share?.grid">
           <div class="contents">
-            <table class="sf-h2h">
-              <thead><tr><th style="width: 230px"></th><template x-for="c in share?.grid?.cols || []" :key="c.id"><th><img class="sf-logo" style="width: 52px; height: 52px; border-radius: 12px; margin: 0 auto; display: block" crossorigin="anonymous" :src="c.logo" alt=""></th></template><th style="width: 110px">Total</th></tr></thead>
+            <table class="sf-h2h" :class="share?.grid?.dense && 'dense'">
+              <thead><tr><th :style="`width: ${share?.grid?.cols?.length > 12 ? 250 : share?.grid?.cols?.length > 7 ? 290 : 330}px`"></th><template x-for="c in share?.grid?.cols || []" :key="c.id"><th><template x-if="c.logo"><img class="sf-logo" style="width: 52px; height: 52px; border-radius: 12px; margin: 0 auto; display: block" crossorigin="anonymous" :src="c.logo" alt=""></template><span x-show="!c.logo" x-text="c.label"></span></th></template><th style="width: 110px" x-text="share?.grid?.endLabel || 'Total'"></th></tr></thead>
               <tbody><template x-for="r in share?.grid?.rows || []" :key="r.id"><tr>
-                <td class="who"><img class="sf-logo" style="width: 48px; height: 48px; border-radius: 12px" crossorigin="anonymous" :src="r.logo" alt=""><span x-text="r.name"></span></td>
+                <td class="who"><div><img class="sf-logo" style="width: 48px; height: 48px; border-radius: 12px" crossorigin="anonymous" :src="r.logo" alt=""><span x-text="r.name"></span></div></td>
                 <template x-for="c in r.cells" :key="c.id"><td class="c" :style="c.style" x-text="c.txt"></td></template>
-                <td class="sum"><span x-text="r.rec"></span><br><span style="color: var(--muted)" x-text="fmt.pct(r.pct, 0)"></span></td>
+                <td class="sum"><span x-text="r.end ?? r.rec"></span><template x-if="r.end == null"><span><br><span style="color: var(--muted)" x-text="fmt.pct(r.pct, 0)"></span></span></template></td>
               </tr></template></tbody>
             </table>
             <div class="sf-note" x-show="share?.note" x-text="share?.note"></div>
@@ -6470,10 +6479,10 @@
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
-<script src="js/viz.js?v=763a568956"></script>
-<script src="js/takeaways.js?v=d29026ebc1"></script>
+<script src="js/viz.js?v=14f381eba8"></script>
+<script src="js/takeaways.js?v=c2c88d1865"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
-<script src="js/share.js?v=6aee249d81"></script>
+<script src="js/share.js?v=664911403b"></script>
 <script src="js/power.js?v=6582a75b9c"></script>
 <script src="js/scale.js?v=96e1341974"></script>
 <script src="js/app.js?v=6e990a1373"></script>

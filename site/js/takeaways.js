@@ -24,6 +24,23 @@ window.Takeaways = {
     return `Luckiest: ${hi.name} (${this._tkW(hi.luck)}). Unluckiest: ${lo.name} (${this._tkW(lo.luck)}). That ${fmt.n(spread, 1)}-win gap is the schedule alone, not how well they scored.`;
   },
   // Weekly scores for the selected team
+  _tk_hweeks() {
+    const G = this.vzHealthWeeks, W = this.hData?.week_rows || []; if (!G || W.length < 4) return '';
+    const worst = W.reduce((a, b) => (b.cost - b.normal > a.cost - a.normal ? b : a));
+    return `Worst injury week: ${this.hName(worst.team_id)} in week ${worst.mp}, ${fmt.n(worst.cost, 0)} pts lost (a roster like theirs normally loses ${fmt.n(worst.normal, 0)}).`;
+  },
+  _tk_scoregrid() {
+    const W = this.regWeeks; if (W.length < 8) return '';
+    const hi = this._tkTop(W, 'pts'), lo = this._tkTop(W, 'pts', 1);
+    const tops = {}; W.forEach((w) => { if (w.rank === 1) tops[w.team_id] = (tops[w.team_id] || 0) + 1; });
+    const most = Object.entries(tops).sort((a, b) => b[1] - a[1])[0];
+    return `High: ${fmt.n(hi.pts)} by ${this.tname(hi.team_id)} (week ${hi.mp}). Low: ${fmt.n(lo.pts)} by ${this.tname(lo.team_id)} (week ${lo.mp}).` + (most && most[1] > 1 ? ` ${this.tname(+most[0])} has topped the week ${most[1]} times.` : '');
+  },
+  _tk_luckfr() {
+    const R = this.vzLuckFranchise?.rows || []; if (R.length < 2) return '';
+    const hi = R[0], lo = R[R.length - 1]; if (hi.tot <= 0 || lo.tot >= 0) return '';
+    return `${hi.name} has won ${fmt.n(hi.tot, 1)} more games than its scores earned since 2021-22; ${lo.name} has lost ${fmt.n(Math.abs(lo.tot), 1)} it should have won.`;
+  },
   _tk_scores() {
     const W = (this.S?.weeks || []).filter((w) => w.team_id === this.teamSel && w.result && w.week_avg != null);
     if (W.length < 2) return '';

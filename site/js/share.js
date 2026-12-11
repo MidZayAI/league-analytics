@@ -58,7 +58,14 @@ window.Share = {
       if (x.ctx) x.sub = [x.ctx.replace(' wins a season', ' wins/season'), x.sub].filter(Boolean).join(' · ');
       return x;
     };
-    const S = this.season, sl = (s) => `${fmt.seasonLabel(s)} season`;
+    const S = this.season, sl = (s) => `${fmt.seasonLabel(s)} season`, hs = this.hSeason;
+    // a page heat grid ({ mps, rows: [{ team_id, name, cells: [{ mp, txt, style }], sum }] }) as a share grid;
+    // past 18 columns the oldest weeks drop off so cells stay readable
+    const heat = (G, season, endLabel, max = 18) => { const k = Math.max(0, G.mps.length - max);
+      return { dense: G.mps.length - k > 10, endLabel, trimmed: k,
+        cols: G.mps.slice(k).map((mp) => ({ id: mp, label: String(mp) })),
+        rows: G.rows.map((r) => ({ id: r.team_id, logo: this.logoOf(r.team_id, season), name: r.name || this.team(r.team_id, season)?.name || '', end: r.sum,
+          cells: r.cells.slice(k).map((c) => ({ id: c.mp, txt: c.txt, style: c.style })) })) }; };
     let o;
     if (which === 'wins') {
       o = { head: 'Actual vs expected wins', sub: `${sl(S)} · dot = actual, ring = what the scores earned`, note: this.tk('wins'),
@@ -105,12 +112,30 @@ window.Share = {
     } else if (which === 'waivers') {
       o = { head: 'Waiver leaders', sub: `${sl(S)} · pickup points above replacement vs league average`,
         rows: this.vzWaivers.map((r) => row(r, S, { segs: [r.bar.replace('var(--data-2)', 'var(--muted)')], mid: true })) };
+    } else if (which === 'hweeks') {  // League › Health: points lost to missed games, week by week
+      const G = this.vzHealthWeeks; if (!G) return;
+      o = { kind: 'grid', head: 'Injuries, week by week', sub: `${sl(hs)} · points lost to missed games · green = healthier than normal for that roster`,
+        note: this.tk('hweeks'), grid: heat(G, hs, 'Per wk') };
+    } else if (which === 'cweeks') {  // League › Coaching: coaching % or unused cap games, week by week
+      const G = this.vzWeekGrid; if (!G) return;
+      const eff = this.vzGridMode === 'eff';
+      o = { kind: 'grid', head: eff ? 'Coaching, week by week' : 'Unused games, week by week',
+        sub: `${sl(S)} · ` + (eff ? 'share of the best possible lineup each team captured · greener = better' : 'cap games left unused · red = games given away'),
+        note: this.tk(eff ? 'eff' : 'unused'), grid: heat(G, S, G.sumLabel) };
+    } else if (which === 'scores') {  // every team's score every week, shaded by where it ranked that week
+      const G = this.vzScoreGrid; if (!G) return;
+      o = { kind: 'grid', head: 'Every score, every week', sub: `${sl(S)} · shaded by rank that week · outlined = week's high`,
+        note: this.tk('scoregrid'), grid: heat(G, S, 'Avg', 10) };
+    } else if (which === 'luckfr') {  // franchises x seasons: wins above what the scores earned
+      const G = this.vzLuckFranchise; if (!G) return;
+      o = { kind: 'grid', head: 'Luck by franchise', sub: 'Wins above what the scores earned, every regular season · dashed = season in progress', note: this.tk('luckfr'), grid: G };
     } else if (which === 'h2h') {
       const H = this.vzH2h; if (!H) return;
       o = { kind: 'grid', head: 'All-time head-to-head', sub: 'Row team vs column team · regular season + playoffs', note: this.tk('h2h'), grid: H };
     }
     if (!o) return;
-    this.shareStart({ kind: 'rows', slug: which === 'h2h' ? 'all-time' : fmt.seasonLabel(which === 'health' ? this.hSeason : which === 'power' ? this.powerData?.season : this.season), page: which === 'h2h' ? 'head-to-head' : which, title: o.head, ...o });
+    if (o.grid?.trimmed) o.sub += ` · last ${o.grid.cols.length} weeks`;
+    this.shareStart({ kind: 'rows', slug: ['h2h', 'luckfr'].includes(which) ? 'all-time' : fmt.seasonLabel(['health', 'hweeks'].includes(which) ? this.hSeason : which === 'power' ? this.powerData?.season : this.season), page: { h2h: 'head-to-head', hweeks: 'injuries-by-week', cweeks: 'coaching-by-week', scores: 'scores-by-week', luckfr: 'luck-by-franchise' }[which] || which, title: o.head, ...o });
   },
   // ---------- matchups: one game (past or live) and the whole week
   shareMatchup() {

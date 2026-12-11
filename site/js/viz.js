@@ -345,6 +345,37 @@ window.Viz = {
       title: `Lost ${fmt.n(r.cost_w, 0)} pts a week to missed games: long ${fmt.n(r.long_w - r.ghost_w, 0)}, after a drop ${fmt.n(r.ghost_w, 0)}, short ${fmt.n(r.short_w, 0)}. A roster like this normally loses ${fmt.n(r.normal_w, 0)}.` }));
   },
   // week-by-week points lost; tint = that week vs the team's normal (green = healthier than normal)
+  // Every team's score every week, shaded by its rank that week (share image + Standings)
+  get vzScoreGrid() {
+    const W = this.regWeeks, mps = this.doneMps;
+    if (!W.length) return null;
+    const by = {}; W.forEach((w) => { by[`${w.team_id}-${w.mp}`] = w; });
+    const top = {}; W.forEach((w) => { top[w.mp] = Math.max(top[w.mp] ?? -Infinity, w.pts); });
+    const n = (mp) => W.filter((w) => w.mp === mp).length;
+    const rows = this.teams.map((t) => {
+      const mine = W.filter((w) => w.team_id === t.team_id);
+      return { team_id: t.team_id, name: t.name, avg: mine.reduce((s, w) => s + w.pts, 0) / Math.max(1, mine.length),
+        sum: fmt.n(mine.reduce((s, w) => s + w.pts, 0) / Math.max(1, mine.length), 0),
+        cells: mps.map((mp) => { const w = by[`${t.team_id}-${mp}`];
+          if (!w) return { mp, txt: '', style: '' };
+          const p = n(mp) > 1 ? 1 - (w.rank - 1) / (n(mp) - 1) : 0.5;
+          const c = p >= 0.5 ? '--good' : '--bad', k = Math.round(Math.abs(p - 0.5) * 2 * 46) + 6;
+          return { mp, txt: fmt.n(w.pts, 0), style: `background: color-mix(in srgb, var(${c}) ${k}%, transparent)` + (w.pts === top[mp] ? '; box-shadow: inset 0 0 0 3px var(--ink)' : '') }; }) };
+    }).sort((a, b) => b.avg - a.avg);
+    return { mps, rows, sumLabel: 'Avg' };
+  },
+  // Franchises x seasons: wins above what the scores earned (history.seasons luck = w - exp_w)
+  get vzLuckFranchise() {
+    const H = this.history; if (!H?.seasons?.length) return null;
+    const seasons = [...new Set(H.seasons.map((s) => s.season))].sort((a, b) => a - b);
+    const by = {}; H.seasons.forEach((s) => { (by[s.owner_id] = by[s.owner_id] || {})[s.season] = s; });
+    const tone = (v) => { const c = v >= 0 ? '--good' : '--bad', k = Math.round(Math.min(1, Math.abs(v) / 3) * 44) + 6; return `background: color-mix(in srgb, var(${c}) ${k}%, transparent)`; };
+    const rows = Object.keys(by).map((o) => { const X = by[o], tot = Object.values(X).reduce((s, x) => s + (x.luck || 0), 0);
+      return { id: o, tot, logo: this.ownerLogo(o), name: this.profile(o).name || this.owner(o), end: fmt.signed(tot, 1),
+        cells: seasons.map((y) => X[y] ? { id: y, txt: fmt.signed(X[y].luck, 1), style: tone(X[y].luck) + (X[y].complete ? '' : '; outline: 2px dashed var(--axis); outline-offset: -3px') } : { id: y, txt: '', style: '' }) }; })
+      .sort((a, b) => b.tot - a.tot);
+    return { cols: seasons.map((y) => ({ id: y, label: `${String(y - 1).slice(2)}-${String(y).slice(2)}` })), rows, endLabel: 'Total', dense: false };
+  },
   get vzHealthWeeks() {
     const W = this.hData?.week_rows || [];
     if (!W.length) return null;
