@@ -24,6 +24,28 @@ window.Takeaways = {
     return `Luckiest: ${hi.name} (${this._tkW(hi.luck)}). Unluckiest: ${lo.name} (${this._tkW(lo.luck)}). That ${fmt.n(spread, 1)}-win gap is the schedule alone, not how well they scored.`;
   },
   // Weekly scores for the selected team
+  _tk_records() {
+    const hi = this.recordRows('highest_score')[0], lo = this.recordRows('biggest_blowout')[0];
+    if (!hi) return '';
+    return `Highest score ever: ${fmt.n(hi.pts)} by ${this.owner(hi.owner_id)} (${fmt.seasonLabel(hi.season)}, week ${hi.mp}).` + (lo ? ` Biggest blowout: ${this.owner(lo.owner_id)} by ${fmt.n(lo.margin)}.` : '');
+  },
+  _tk_awards() {
+    const A = this.swAwards.filter((a) => a.sig); if (!A.length) return '';
+    const a = A.reduce((x, y) => (y.sig.winner_sun < x.sig.winner_sun ? y : x));
+    return `Most unlikely win: ${a.name} at ${fmt.pct(a.sig.winner_sun, 0)} on Sunday morning vs ${this.swName(a.sig.loser, a.sig.season)} (${this.swWeekLabel(a.sig)}).`;
+  },
+  _tk_wanted() {
+    const W = this.ofWanted; if (!W.length) return '';
+    const w = W[0];
+    return `${w.name} has been asked for ${w.n} times by ${w.askers} team${w.askers === 1 ? '' : 's'}` + (w.acc ? ', and was eventually traded.' : `; never traded (${w.refused} refused).`);
+  },
+  _tk_offers() {
+    const M = this.ofMatrix; if (!M?.owners?.length) return '';
+    let best = null; Object.entries(M.cell).forEach(([k, c]) => { if (!best || c.n > best.c.n) best = { k, c }; });
+    if (!best) return '';
+    const [a, b] = best.k.split('|'), nm = (id) => M.owners.find((o) => o.id === id)?.name || '';
+    return `Most persistent: ${nm(a)} has sent ${nm(b)} ${best.c.n} offers` + (best.c.acc ? ` (${best.c.acc} accepted).` : ', none accepted.');
+  },
   _tk_badbeats() {
     const B = this.badBeats; if (!B.length) return '';
     const b = B[0];

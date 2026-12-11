@@ -172,13 +172,60 @@ window.Share = {
         rows: B.map((b, i) => moment({ rank: i + 1, logo: this.hLogo(b.team_id), badge: this.hLogo(b.opp_id), name: this.hName(b.team_id), txt: fmt.pct(b.p_flip, 0), color: 'var(--bad)',
           pill: b.would ? [b.would.replace('A win here would have meant ', 'cost: '), 'bad'] : null,
           sub: `lost ${fmt.n(b.pts, 0)}–${fmt.n(b.opp_pts, 0)} to ${this.hName(b.opp_id)} · ${b.head.toLowerCase()} · out: ${b.own.slice(0, 2).map((x) => x.name).join(', ')}` })) };
+    } else if (which === 'oppluck') {  // Luck: opponents' scoring vs the league average each week
+      const R = this.vzPa; if (!R.length) return;
+      o = { head: 'Opponent luck', sub: `${sl(S)} · opponents' points a week vs the league average · red = kept running into hot teams`, note: this.tk('pa'),
+        rows: R.map((r) => row(r, S, { segs: [r.bar], mid: true })) };
+    } else if (which === 'swap') {  // Luck: record with every other team's schedule
+      const R = this.vzSwap; if (!R.length) return;
+      o = { head: 'Schedule swap', sub: `${sl(S)} · bar = worst to best record with any other team's schedule · tick = real record`, note: this.tk('swap'),
+        rows: R.map((r, i) => row({ ...r, rank: i + 1, txt: `${r.own[0]}–${r.own[1]}`, tone: 'neutral' }, S, { color: 'var(--ink)',
+          sub: `best ${r.best.r[0]}–${r.best.r[1]} with ${r.best.b.name}'s · worst ${r.worst.r[0]}–${r.worst.r[1]} with ${r.worst.b.name}'s`,
+          pills: r.better ? [pill(`${r.better} of ${r.n} schedules better`, 'color-mix(in srgb, var(--bad) 18%, transparent)', 'var(--bad)')] : [pill('no schedule better', 'color-mix(in srgb, var(--good) 18%, transparent)', 'var(--good)')],
+          segs: [r.range + '; background: color-mix(in srgb, var(--s1) 45%, transparent)'], marks: [{ cls: 'tick', style: r.mark }] })) };
+    } else if (which === 'wanted') {  // Trades: players asked for most in offers
+      const W = this.ofWanted.slice(0, 7); if (!W.length) return;
+      const scope = this.ofSeason === 'all' ? 'All seasons' : sl(+this.ofSeason);
+      o = { head: 'Most-wanted players', sub: `${scope} · asked for most in trade offers`, note: this.tk('wanted'),
+        rows: W.map((w, i) => moment({ rank: i + 1, logo: this.headshot(w.pid), name: w.name, txt: `${w.n}×`, color: 'var(--ink)',
+          pill: w.acc ? ['traded', 'good'] : [`${w.refused} refused`, 'bad'],
+          sub: `${w.askers} team${w.askers === 1 ? '' : 's'} asked · held by ${w.holders.join(', ')}` })) };
+    } else if (which === 'offers') {  // Trades: who offers whom (rows send, columns receive)
+      const M = this.ofMatrix; if (!M?.owners?.length) return;
+      const scope = this.ofSeason === 'all' ? 'All seasons' : sl(+this.ofSeason);
+      const O = M.owners.map((r) => ({ ...r, sent: M.owners.reduce((s, c) => s + (M.cell[r.id + '|' + c.id]?.n || 0), 0) })).sort((a, b) => b.sent - a.sent);
+      o = { kind: 'grid', head: 'Who offers whom', sub: `${scope} · rows send, columns receive · ✓ = accepted`, note: this.tk('offers'),
+        grid: { endLabel: 'Sent', dense: O.length > 10,
+          cols: O.map((c) => ({ id: c.id, logo: this.ownerLogo(c.id) })),
+          rows: O.map((r) => ({ id: r.id, logo: this.ownerLogo(r.id), name: r.name, end: String(r.sent),
+            cells: O.map((c) => { const x = M.cell[r.id + '|' + c.id];
+              return r.id === c.id ? { id: c.id, txt: '', style: 'background: var(--wash)' } : { id: c.id, txt: x?.n ? `${x.n}${x.acc ? '✓' : ''}` : '', style: this.ofCellStyle(x, M.max) }; }) })) } };
+    } else if (which === 'records') {  // Records: the record book, one card per record
+      const C = this.recordCards.map((rc) => ({ rc, R: this.recordRows(rc.key) })).filter((x) => x.R.length);
+      if (!C.length) return;
+      o = { kind: 'cards', compact: true, head: 'Record book', sub: 'All seasons since 2021-22 · single weeks', note: this.tk('records'),
+        cards: C.map(({ rc, R }) => ({ id: rc.key, kicker: rc.title, logo: this.ownerLogo(R[0].owner_id), head: this.owner(R[0].owner_id), big: rc.val(R[0]),
+          bigSub: (R[0].opp_owner_id ? 'vs ' + this.owner(R[0].opp_owner_id) + ' · ' : '') + this.recordLabel(R[0]),
+          lines: R.slice(1, 3).map((r, i) => `${i + 2}. ${this.owner(r.owner_id)} ${rc.val(r)} (${fmt.seasonLabel(r.season)})`) })) };
+    } else if (which === 'awards') {  // Swings: each team's signature win, most painful loss, Mr. Clutch
+      let A = this.swAwards; if (!A.length) return;
+      // short form for the image: "14% vs LA Complex · 25-26 W17" (Sunday-morning chance; clutch = player and points)
+      const when = (m) => (this.swHist === 'all' ? `${fmt.seasonLabel(m.season).slice(2)} ` : '') + (m.playoff ? 'P' : 'W') + m.mp;
+      const awardTxt = (m, k) => { const opp = this.swName(k === 'pain' ? m.winner : m.loser, m.season);
+        return k === 'hero' ? `${m.sunday_hero[0]} ${m.sunday_hero[1]} pts vs ${opp} · ${when(m)}`
+          : `${fmt.pct(k === 'pain' ? 1 - m.winner_sun : m.winner_sun, 0)} vs ${opp} · ${when(m)}`; };
+      const last = Math.max(...A.map((a) => a.season)); A = A.filter((a) => a.season === last).slice(0, 8);
+      const scope = this.swHist === 'all' ? 'All seasons' : sl(+this.swHist);
+      o = { kind: 'cards', compact: true, head: 'Team awards', sub: `${scope} · % = win chance on Sunday morning · W = week, P = playoffs`, note: this.tk('awards'),
+        cards: A.map((a) => ({ id: a.id, logo: this.logoOf(a.tid, a.season), head: a.name,
+          lines: [['sig', 'Best win'], ['pain', 'Worst loss'], ['hero', 'Clutch']].filter(([k]) => a[k]).map(([k, l]) => ({ k: l, tone: k === 'sig' ? 'up' : k === 'pain' ? 'down' : '', t: awardTxt(a[k], k) })) })) };
     } else if (which === 'h2h') {
       const H = this.vzH2h; if (!H) return;
       o = { kind: 'grid', head: 'All-time head-to-head', sub: 'Row team vs column team · regular season + playoffs', note: this.tk('h2h'), grid: H };
     }
     if (!o) return;
     if (o.grid?.trimmed) o.sub += ` · last ${o.grid.cols.length} weeks`;
-    this.shareStart({ kind: 'rows', slug: ['h2h', 'luckfr'].includes(which) ? 'all-time' : fmt.seasonLabel(['health', 'hweeks', 'injuries', 'injweeks'].includes(which) ? this.hSeason : which === 'power' ? this.powerData?.season : this.season), page: { h2h: 'head-to-head', hweeks: 'injuries-by-week', cweeks: 'coaching-by-week', scores: 'scores-by-week', luckfr: 'luck-by-franchise' }[which] || which, title: o.head, ...o });
+    this.shareStart({ kind: 'rows', slug: ['h2h', 'luckfr', 'records'].includes(which) || (['wanted', 'offers'].includes(which) && this.ofSeason === 'all') || (which === 'awards' && this.swHist === 'all') ? 'all-time' : fmt.seasonLabel(['health', 'hweeks', 'injuries', 'injweeks'].includes(which) ? this.hSeason : which === 'power' ? this.powerData?.season : this.season), page: { h2h: 'head-to-head', hweeks: 'injuries-by-week', cweeks: 'coaching-by-week', scores: 'scores-by-week', luckfr: 'luck-by-franchise' }[which] || which, title: o.head, ...o });
   },
   // ---------- matchups: one game (past or live) and the whole week
   shareMatchup() {
