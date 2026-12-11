@@ -59,6 +59,12 @@ window.Share = {
       return x;
     };
     const S = this.season, sl = (s) => `${fmt.seasonLabel(s)} season`, hs = this.hSeason;
+    // a "moment" row (a matchup or a player): team logo (or headshot) with a small badge (opponent / team), no bar
+    const moment = (m) => ({ key: `${m.rank}-${m.tid ?? m.name}`, rank: m.rank, logo: m.logo || this.logoOf(m.tid, m.season), badge: m.badge || (m.opp != null ? this.logoOf(m.opp, m.season) : null),
+      name: m.name || this.tname(m.tid, m.season), mine: m.tid != null && this.isMine(m.tid, m.season), nt: true,
+      sub: [m.ctx ? m.ctx.replace(' wins', ' W') : '', m.sub].filter(Boolean).join(' · '),
+      pills: m.pill ? [pill(m.pill[0], `color-mix(in srgb, var(--${m.pill[1]}) 18%, transparent)`, `var(--${m.pill[1]})`)] : [],
+      segs: [], marks: [], txt: m.txt, color: m.color || 'var(--ink)' });
     // a page heat grid ({ mps, rows: [{ team_id, name, cells: [{ mp, txt, style }], sum }] }) as a share grid;
     // past 18 columns the oldest weeks drop off so cells stay readable
     const heat = (G, season, endLabel, max = 18) => { const k = Math.max(0, G.mps.length - max);
@@ -129,13 +135,50 @@ window.Share = {
     } else if (which === 'luckfr') {  // franchises x seasons: wins above what the scores earned
       const G = this.vzLuckFranchise; if (!G) return;
       o = { kind: 'grid', head: 'Luck by franchise', sub: 'Wins above what the scores earned, every regular season · dashed = season in progress', note: this.tk('luckfr'), grid: G };
+    } else if (which === 'badbeats') {  // Luck: highest-ranked scores that still lost
+      const B = this.badBeats; if (!B.length) return;
+      o = { head: 'Worst bad beats', sub: `${sl(S)} · the best scores that still lost`, note: this.tk('badbeats'),
+        rows: B.map((w, i) => moment({ rank: i + 1, tid: w.team_id, opp: w.opp_id, season: S, txt: fmt.n(w.pts), color: 'var(--bad)',
+          pill: [`${fmt.ord(w.rank)} of ${w.n_others + 1} that week`, 'bad'], sub: `lost ${fmt.n(w.pts)}–${fmt.n(w.opp_pts)} to ${this.tname(w.opp_id)} · week ${w.mp}` })) };
+    } else if (which === 'upsets') {  // Luck: winners with the lowest pregame chance
+      const U = this.upsets; if (!U.length) return;
+      const wkRow = (u) => (this.S?.weeks || []).find((w) => w.mp === u.mp && w.team_id === u.team_id);
+      o = { head: 'Biggest upsets', sub: `${sl(S)} · winners with the lowest chance before the week`, note: this.tk('upsets'),
+        rows: U.map((u, i) => { const w = wkRow(u);
+          return moment({ rank: i + 1, tid: u.team_id, opp: u.opp_id, season: S, txt: fmt.pct(u.p, 0), color: 'var(--good)', pill: ['pregame chance', 'good'],
+            sub: `beat ${this.tname(u.opp_id)}` + (w ? ` ${fmt.n(w.pts)}–${fmt.n(w.opp_pts)}` : '') + ` · week ${u.mp}` }); }) };
+    } else if (which === 'closses') {  // Coaching: losses the team's own best lineup would have won
+      const C = this.coachingLosses.slice(0, 6); if (!C.length) return;
+      o = { head: 'Coaching losses', sub: `${sl(S)} · losses their own best lineup would have won · value = points left on the bench`, note: this.tk('closses'),
+        rows: C.map((w, i) => moment({ rank: i + 1, tid: w.team_id, opp: w.opp_id, season: S, txt: fmt.n(w.opt_pts - w.pts, 0), color: 'var(--bad)',
+          pill: [`best lineup ${fmt.n(w.opt_pts)}`, 'good'],
+          sub: `lost ${fmt.n(w.pts)}–${fmt.n(w.opp_pts)} to ${this.tname(w.opp_id)} · week ${w.mp}${w.playoff ? ' (playoffs)' : ''}` + ((w.missed_starts || [])[0] ? ` · benched ${w.missed_starts[0].name}` : '') })) };
+    } else if (which === 'gotaway') {  // Draft & waivers: league-wide drops that went on to produce
+      const G = Object.entries(this.DR?.got_away || {}).flatMap(([tid, L]) => L.map((g) => ({ ...g, from: +tid }))).sort((a, b) => b.par - a.par).slice(0, 6);
+      if (!G.length) return;
+      o = { head: 'Ones that got away', sub: `${sl(S)} · dropped players vs replacement since, any team`, note: this.tk('gotaway'),
+        rows: G.map((g, i) => moment({ rank: i + 1, logo: this.headshot(g.player_id), badge: this.logoOf(g.from, S), name: g.name, txt: fmt.signed(g.par, 0),
+          color: g.par > 0 ? 'var(--bad)' : 'var(--ink2)', ctx: this.totWins(g.par, S, true),
+          sub: `dropped by ${this.drName(g.from)} ${fmt.date(g.dropped)} · ${fmt.n(g.fpg, 1)}/g since` + (g.now_team ? ` · now ${this.drName(g.now_team)}` : ' · free agent') })) };
+    } else if (which === 'injuries') {  // Health: costliest long absences
+      const I = this.hInjuries.slice(0, 6); if (!I.length) return;
+      o = { head: 'Costliest injuries', sub: `${sl(hs)} · lineup points lost while he was out`, note: this.tk('injuries'),
+        rows: I.map((x, i) => moment({ rank: i + 1, logo: this.headshot(x.id), badge: this.hLogo(x.team_id), name: x.name, txt: fmt.n(x.pts, 0), color: 'var(--bad)',
+          ctx: this.totWins(-x.pts, hs, true), pill: x.ongoing ? ['still out', 'bad'] : null,
+          sub: `${this.hName(x.team_id)} · ${x.games} games · week ${x.first_mp}${x.last_mp !== x.first_mp ? '–' + x.last_mp : ''}` })) };
+    } else if (which === 'injweeks') {  // Health: losses injuries most likely decided
+      const B = this.hBig.slice(0, 6); if (!B.length) return;
+      o = { head: 'Biggest injury weeks', sub: `${sl(hs)} · losses with heavier injuries than the opponent · value = chance normal injuries flip it`, note: this.tk('injweeks'),
+        rows: B.map((b, i) => moment({ rank: i + 1, logo: this.hLogo(b.team_id), badge: this.hLogo(b.opp_id), name: this.hName(b.team_id), txt: fmt.pct(b.p_flip, 0), color: 'var(--bad)',
+          pill: b.would ? [b.would.replace('A win here would have meant ', 'cost: '), 'bad'] : null,
+          sub: `lost ${fmt.n(b.pts, 0)}–${fmt.n(b.opp_pts, 0)} to ${this.hName(b.opp_id)} · ${b.head.toLowerCase()} · out: ${b.own.slice(0, 2).map((x) => x.name).join(', ')}` })) };
     } else if (which === 'h2h') {
       const H = this.vzH2h; if (!H) return;
       o = { kind: 'grid', head: 'All-time head-to-head', sub: 'Row team vs column team · regular season + playoffs', note: this.tk('h2h'), grid: H };
     }
     if (!o) return;
     if (o.grid?.trimmed) o.sub += ` · last ${o.grid.cols.length} weeks`;
-    this.shareStart({ kind: 'rows', slug: ['h2h', 'luckfr'].includes(which) ? 'all-time' : fmt.seasonLabel(['health', 'hweeks'].includes(which) ? this.hSeason : which === 'power' ? this.powerData?.season : this.season), page: { h2h: 'head-to-head', hweeks: 'injuries-by-week', cweeks: 'coaching-by-week', scores: 'scores-by-week', luckfr: 'luck-by-franchise' }[which] || which, title: o.head, ...o });
+    this.shareStart({ kind: 'rows', slug: ['h2h', 'luckfr'].includes(which) ? 'all-time' : fmt.seasonLabel(['health', 'hweeks', 'injuries', 'injweeks'].includes(which) ? this.hSeason : which === 'power' ? this.powerData?.season : this.season), page: { h2h: 'head-to-head', hweeks: 'injuries-by-week', cweeks: 'coaching-by-week', scores: 'scores-by-week', luckfr: 'luck-by-franchise' }[which] || which, title: o.head, ...o });
   },
   // ---------- matchups: one game (past or live) and the whole week
   shareMatchup() {

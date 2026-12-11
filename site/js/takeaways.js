@@ -24,6 +24,38 @@ window.Takeaways = {
     return `Luckiest: ${hi.name} (${this._tkW(hi.luck)}). Unluckiest: ${lo.name} (${this._tkW(lo.luck)}). That ${fmt.n(spread, 1)}-win gap is the schedule alone, not how well they scored.`;
   },
   // Weekly scores for the selected team
+  _tk_badbeats() {
+    const B = this.badBeats; if (!B.length) return '';
+    const b = B[0];
+    return `Cruelest: ${this.tname(b.team_id)} scored ${fmt.n(b.pts)} in week ${b.mp}, ${fmt.ord(b.rank)}-best in the league, and still lost to ${this.tname(b.opp_id)} (${fmt.n(b.opp_pts)}).`;
+  },
+  _tk_upsets() {
+    const U = this.upsets; if (!U.length) return '';
+    const u = U[0];
+    return `Biggest shock: ${this.tname(u.team_id)} beat ${this.tname(u.opp_id)} in week ${u.mp} with a ${fmt.pct(u.p, 0)} chance before the week started.`;
+  },
+  _tk_closses() {
+    const C = this.coachingLosses; if (!C.length) return '';
+    const n = {}; C.forEach((w) => { n[w.team_id] = (n[w.team_id] || 0) + 1; });
+    const [tid, k] = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+    return `${C.length} loss${C.length > 1 ? 'es' : ''} this season the loser's own best lineup would have won` + (k > 1 ? `; ${this.tname(+tid)} has ${k}.` : '.');
+  },
+  _tk_gotaway() {
+    const G = Object.entries(this.DR?.got_away || {}).flatMap(([tid, L]) => L.map((g) => ({ ...g, from: +tid })));
+    if (!G.length) return '';
+    const g = G.reduce((a, b) => (b.par > a.par ? b : a));
+    return `${this.drName(g.from)} dropped ${g.name} on ${fmt.date(g.dropped)}; he has given ${fmt.signed(g.par, 0)} pts over replacement since (${this.totWins(g.par, this.season, true)})` + (g.now_team ? `, now for ${this.drName(g.now_team)}.` : '.');
+  },
+  _tk_injuries() {
+    const I = this.hInjuries; if (!I.length) return '';
+    const x = I[0];
+    return `${x.name}'s ${x.games}-game absence has cost ${this.hName(x.team_id)} ${fmt.n(x.pts, 0)} lineup points (${this.totWins(-x.pts, this.hSeason, true)})${x.ongoing ? ', and he is still out' : ''}.`;
+  },
+  _tk_injweeks() {
+    const B = this.hBig; if (!B.length) return '';
+    const b = B[0];
+    return `${this.hName(b.team_id)} lost ${fmt.n(b.pts, 0)}–${fmt.n(b.opp_pts, 0)} in week ${b.mp} with ${b.own.slice(0, 2).map((x) => x.name).join(' and ')} out: ${fmt.pct(b.p_flip, 0)} chance it flips with normal injuries.` + (b.would ? ` ${b.would}.` : '');
+  },
   _tk_hweeks() {
     const G = this.vzHealthWeeks, W = this.hData?.week_rows || []; if (!G || W.length < 4) return '';
     const worst = W.reduce((a, b) => (b.cost - b.normal > a.cost - a.normal ? b : a));

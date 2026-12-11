@@ -240,6 +240,9 @@
   .sf-rr { flex: 1; display: grid; grid-template-columns: 40px 72px minmax(0, 1fr) 220px 140px; align-items: center; gap: 20px; padding: 0 26px; border-radius: 22px; background: var(--surface); min-height: 0; }
   .sf-rr.mine { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--s1) 70%, transparent); }
   .sf-rr .sf-logo { width: 72px; height: 72px; }
+  .sf-rr.nt { grid-template-columns: 40px 72px minmax(0, 1fr) auto; }
+  .sf-lg { position: relative; width: 72px; height: 72px; }
+  .sf-lg .sf-badge { position: absolute; right: -10px; bottom: -8px; width: 36px; height: 36px; border-radius: 9px; box-shadow: 0 0 0 3px var(--surface); object-fit: cover; }
   .sf-rr .sf-name { font-size: 32px; }
   .sf-rr .sf-meta { font-size: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sf-line { display: flex; align-items: center; gap: 10px; margin-top: 6px; min-width: 0; }
@@ -3697,7 +3700,7 @@
             </div>
 
             <div x-show="drGotAway.length">
-              <h3 class="mb-1">Ones that got away</h3>
+              <div class="flex items-start justify-between gap-2 mb-1"><h3>Ones that got away</h3><button class="btn-ghost !text-ink font-semibold shrink-0" @click="shareLeague('gotaway')" title="The league's biggest ones that got away, as an image">Share league</button></div>
               <div class="sub mb-1">Players this team dropped and what they&rsquo;ve done since (every game, any team), vs replacement over the same dates.</div>
               <template x-for="g in drGotAway" :key="g.player_id + g.dropped">
                 <div class="flex items-center gap-2.5 py-1.5 border-t" style="border-color: var(--grid)">
@@ -3735,7 +3738,7 @@
 
         <!-- team chart -->
         <div class="card">
-          <div class="flex items-start justify-between gap-2"><div class="font-medium text-sm mb-0.5">Waiver points vs the league</div><button class="btn-ghost !text-ink font-semibold shrink-0 -mt-1" @click="shareLeague('waivers')">Share</button></div>
+          <div class="flex items-start justify-between gap-2"><div class="font-medium text-sm mb-0.5">Waiver points vs the league</div><div class="flex gap-1 shrink-0 -mt-1"><button class="btn-ghost !text-ink font-semibold" @click="shareLeague('waivers')">Share</button><button class="btn-ghost !text-ink font-semibold" x-show="Object.keys(DR?.got_away || {}).length" @click="shareLeague('gotaway')" title="The league's biggest drops that went on to produce, as an image">Share got away</button></div></div>
           <div class="sub mb-1">Points above replacement that counted in the lineup from pickups, compared with the league average.</div>
           <div class="rr-list wide">
             <template x-for="r in vzWaivers" :key="r.team_id">
@@ -3937,7 +3940,7 @@
         </template>
 
         <div>
-          <h2 class="text-lg font-extrabold tracking-tight">Costliest injuries</h2>
+          <div class="flex items-start justify-between gap-2"><h2 class="text-lg font-extrabold tracking-tight">Costliest injuries</h2><button class="btn-ghost !text-ink font-semibold shrink-0" @click="shareLeague('injuries')">Share</button></div>
           <div class="text-[12.5px] text-muted mb-2">Long absences, in points they cost their team's lineups (under the games cap). Counted for the team that had him when he got hurt, until he plays again.</div>
           <div class="card !p-0 overflow-hidden">
             <template x-for="(x, i) in hInjuries" :key="x.id + '-' + x.first_mp">
@@ -3961,7 +3964,7 @@
 
         <template x-if="hComplete && hBig.length">
         <div>
-          <h2 class="text-lg font-extrabold tracking-tight">Biggest injury weeks</h2>
+          <div class="flex items-start justify-between gap-2"><h2 class="text-lg font-extrabold tracking-tight">Biggest injury weeks</h2><button class="btn-ghost !text-ink font-semibold shrink-0" @click="shareLeague('injweeks')">Share</button></div>
           <div class="text-[12.5px] text-muted mb-2">Losses where the team was hit harder by injuries than its opponent, and what that one result was worth with everything else as it really happened (playoff games use each team's real scores that week).</div>
           <div class="grid gap-2.5 md:grid-cols-2">
             <template x-for="b in hBig" :key="b.mp + '-' + b.team_id">
@@ -4459,7 +4462,7 @@
         </div>
       </div>
       <div class="card">
-        <h3>Coaching losses</h3>
+        <div class="flex items-start justify-between gap-2"><h3>Coaching losses</h3><span x-show="coachingLosses.length"><button class="btn-ghost !text-ink font-semibold shrink-0" @click="shareLeague('closses')">Share</button></span></div>
         <div class="sub mb-3">Losses the team's own best possible lineup would have won.</div>
         <div class="tbl-wrap">
           <table class="tbl">
@@ -5154,7 +5157,7 @@
         </div>
         <div class="space-y-5">
           <div class="card">
-            <h3>Worst bad beats</h3><div class="sub mb-2">Highest-ranked weekly scores that still lost.</div>
+            <div class="flex items-start justify-between gap-2"><h3>Worst bad beats</h3><button class="btn-ghost !text-ink font-semibold shrink-0" @click="shareLeague('badbeats')">Share</button></div><div class="sub mb-2">Highest-ranked weekly scores that still lost.</div>
             <template x-for="w in badBeats" :key="w.mp + '-' + w.team_id">
               <div class="py-2.5 border-b last:border-0" style="border-color: var(--grid)">
                 <div class="flex justify-between gap-2 text-sm"><span class="font-medium truncate" x-text="tname(w.team_id)"></span><span class="text-muted shrink-0" x-text="wk(w.mp)"></span></div>
@@ -5166,7 +5169,7 @@
             <div x-show="!badBeats.length" class="text-sm text-muted">None this season.</div>
           </div>
           <div class="card" x-show="upsets.length">
-            <h3>Biggest upsets</h3><div class="sub mb-2">Winners the predictor gave the lowest chance before the week started.</div>
+            <div class="flex items-start justify-between gap-2"><h3>Biggest upsets</h3><button class="btn-ghost !text-ink font-semibold shrink-0" @click="shareLeague('upsets')">Share</button></div><div class="sub mb-2">Winners the predictor gave the lowest chance before the week started.</div>
             <template x-for="u in upsets" :key="u.mp + '-' + u.team_id">
               <div class="py-2.5 border-b last:border-0" style="border-color: var(--grid)">
                 <div class="flex justify-between gap-2 text-sm"><span class="font-medium truncate" x-text="tname(u.team_id)"></span><span class="text-muted shrink-0" x-text="wk(u.mp)"></span></div>
@@ -6095,14 +6098,14 @@
           <div class="contents">
             <div class="sf-key" x-show="share?.key"><template x-for="k in share?.key || []" :key="k[0]"><span><i :style="`background: ${k[1]}`"></i><span x-text="k[0]"></span></span></template></div>
             <template x-for="r in share?.rows || []" :key="r.key">
-              <div class="sf-rr" :class="r.mine && 'mine'">
+              <div class="sf-rr" :class="[r.mine && 'mine', r.nt && 'nt']">
                 <div class="sf-rank" x-text="r.rank"></div>
-                <img class="sf-logo" crossorigin="anonymous" :src="r.logo" alt="">
+                <div class="sf-lg"><img class="sf-logo" crossorigin="anonymous" :src="r.logo" alt=""><template x-if="r.badge"><img class="sf-badge" crossorigin="anonymous" :src="r.badge" alt=""></template></div>
                 <div style="min-width: 0">
                   <div class="sf-name" x-text="r.name"></div>
                   <div class="sf-line"><template x-for="(p, j) in r.pills" :key="j"><span class="sf-pill" :style="p.style" x-text="p.txt"></span></template><span class="sf-meta" x-text="r.sub"></span></div>
                 </div>
-                <div class="sf-track" :class="r.mid && 'mid'"><template x-for="(g, j) in r.segs" :key="'g' + j"><i :style="g"></i></template><template x-for="(m, j) in r.marks" :key="'m' + j"><b :class="m.cls" :style="m.style"></b></template></div>
+                <div class="sf-track" x-show="!r.nt" :class="r.mid && 'mid'"><template x-for="(g, j) in r.segs" :key="'g' + j"><i :style="g"></i></template><template x-for="(m, j) in r.marks" :key="'m' + j"><b :class="m.cls" :style="m.style"></b></template></div>
                 <div class="sf-val" :style="`color: ${r.color}`" x-text="r.txt"></div>
               </div>
             </template>
@@ -6480,9 +6483,9 @@
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
 <script src="js/viz.js?v=14f381eba8"></script>
-<script src="js/takeaways.js?v=c2c88d1865"></script>
+<script src="js/takeaways.js?v=816ee767fa"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
-<script src="js/share.js?v=664911403b"></script>
+<script src="js/share.js?v=b93eb547a8"></script>
 <script src="js/power.js?v=6582a75b9c"></script>
 <script src="js/scale.js?v=96e1341974"></script>
 <script src="js/app.js?v=6e990a1373"></script>
