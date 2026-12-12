@@ -3749,7 +3749,7 @@
         <!-- team chart -->
         <div class="card">
           <div class="flex items-start justify-between gap-2"><div class="font-medium text-sm mb-0.5">Waiver points vs the league</div><div class="flex gap-1 shrink-0 -mt-1"><button class="btn-ghost !text-ink font-semibold" @click="shareLeague('waivers')">Share</button><button class="btn-ghost !text-ink font-semibold" x-show="Object.keys(DR?.got_away || {}).length" @click="shareLeague('gotaway')" title="The league's biggest drops that went on to produce, as an image">Share got away</button></div></div>
-          <div class="sub mb-1">Points above replacement that counted in the lineup from pickups, compared with the league average.</div>
+          <div class="sub mb-1">Points above replacement that counted in the lineup from pickups, compared with the league average. These points were real, but a good pickup year hasn&rsquo;t predicted another one.</div>
           <div class="rr-list wide">
             <template x-for="r in vzWaivers" :key="r.team_id">
               <a class="rr" :href="vzHref(r.team_id)">
@@ -4179,6 +4179,7 @@
             <div>
               <h2 class="text-lg font-extrabold tracking-tight">Title odds</h2>
               <div class="text-[12.5px] text-muted" x-text="`Chance to win the championship. Arrows: change ${raceMoveTxt}, in percentage points.`"></div>
+              <div class="text-[12.5px] text-ink2 mt-0.5 max-w-2xl" x-show="titleCaveat" x-text="titleCaveat"></div>
             </div>
             <button class="btn-ghost !text-ink font-semibold" @click="shareStart({ kind: 'board', slug: 'title-odds', title: 'Title odds' })">Share</button>
           </div>
@@ -4224,6 +4225,7 @@
           <h2 class="text-xl font-extrabold tracking-tight flex items-center gap-2">Playoff picture
             <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How the odds work">i</button><span class="pop" x-show="o" x-text="glossary.odds"></span></span></h2>
           <div class="text-[12.5px] text-muted">Chance of finishing at each seed, and how each team&rsquo;s playoff odds have moved.</div>
+          <div class="text-[12.5px] text-ink2 mt-0.5 max-w-2xl" x-show="oddsTrackRecord" x-text="`Track record: ${oddsTrackRecord}`"></div>
         </div>
         <div class="flex items-center gap-3">
           <div class="text-[12.5px] text-muted" x-show="odds" x-text="`${fmt.n(odds?.sims)} simulated seasons`"></div>
@@ -4296,7 +4298,7 @@
               </div>
             </template>
           </div>
-          <p class="text-[12.5px]">Playoff and bye odds beat the baseline. Title odds don't yet: there are only four past champions to test against, so treat title % as rough.</p>
+          <p class="text-[12.5px]" x-text="`So ${oddsTrackRecord}`"></p>
         </div>
       </details>
     </section>
@@ -4892,7 +4894,7 @@
                     <div class="sticky left-0 p-3 md:p-4 max-w-[92vw] md:max-w-[760px]" x-data="{ B: exBreak(r) }">
                       <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                         <div class="font-bold text-[14px]" x-text="`${r.name} · ${fmt.seasonLabel(r.season)}${r.complete ? '' : ' (so far)'}`"></div>
-                        <div class="text-[12.5px] text-ink2"><span x-text="`Record ${exRecord(r)}`"></span><span x-show="B.fair != null" x-text="` · luck-free ≈ ${fmt.n(B.fair, 1)} wins`"></span>
+                        <div class="text-[12.5px] text-ink2"><span x-text="`Record ${exRecord(r)}`"></span><span x-show="B.fair != null" x-text="` · ${fmt.n(B.fair, 1)} wins with the measured luck removed`"></span>
                           <b class="ml-1" :class="(B.luck || 0) >= 0 ? 'up' : 'down'" x-show="B.luck != null" x-text="`(${fmt.signed(B.luck, 1)} W of luck)`"></b></div>
                       </div>
                       <div class="grid md:grid-cols-2 gap-4 mt-3">
@@ -5843,7 +5845,7 @@
         </div>
         <div class="text-[14px] font-medium text-ink mb-3" x-text="stickyHeadline"></div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
-          <template x-for="b in [['skill', 'Skill: repeats', '--good', '✔'], ['partly', 'Partly skill', '--ink2', '~'], ['luck', 'Luck: resets', '--muted', '✖']]" :key="b[0]">
+          <template x-for="b in [['skill', 'Skill: repeats', '--good', '✔'], ['partly', 'Partly skill', '--ink2', '~'], ['luck', 'Resets each year', '--muted', '✖']]" :key="b[0]">
             <div class="rounded-lg p-2.5" style="background: var(--wash)">
               <div class="text-[12.5px] font-bold mb-1" :style="`color: var(${b[2]})`" x-text="`${b[3]} ${b[1]}`"></div>
               <template x-for="x in stickyBucket(b[0])" :key="x.key">
@@ -6255,6 +6257,7 @@
                 </div>
               </div>
             </template>
+            <div style="font-size: 22px; color: var(--ink2); line-height: 1.35" x-show="titleCaveat">Rough guide: in past seasons, title odds did no better than treating every team as equally strong.</div>
           </div>
         </template>
         <!-- odds race chart -->
@@ -6501,13 +6504,13 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=016b3cf792"></script>
-<script src="js/core.js?v=bc859fe164"></script>
+<script src="js/core.js?v=3903c05f3a"></script>
 <script src="js/legacy.js?v=b630601262"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
 <script src="js/league.js?v=c530c7f057"></script>
-<script src="js/history.js?v=66f72d1c61"></script>
-<script src="js/odds.js?v=e5300c4f44"></script>
+<script src="js/history.js?v=cbea9e385d"></script>
+<script src="js/odds.js?v=9c439c229f"></script>
 <script src="js/injuries.js?v=7207da1b9a"></script>
 <script src="js/waivers.js?v=b84722164b"></script>
 <script src="js/trades.js?v=6be376ef78"></script>

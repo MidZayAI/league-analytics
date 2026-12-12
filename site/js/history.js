@@ -213,7 +213,7 @@ window.Ranks = {
     const list = (xs) => { const n = xs.map((x) => x.label); return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`; };
     const sk = this.stickyBucket('skill'), lk = this.stickyBucket('luck');
     return (sk.length ? `${list(sk)} repeat${sk.length === 1 ? 's' : ''} year to year: that’s skill or habit.` : 'Nothing clearly repeats year to year yet.')
-      + (lk.length ? ` ${list(lk.slice(0, 5))} reset${lk.length === 1 ? 's' : ''} each season: mostly luck.` : '');
+      + (lk.length ? ` ${list(lk.slice(0, 5))} reset${lk.length === 1 ? 's' : ''} each season: one good year says little about the next.` : '');
   },
   stickyChart() {
     void this.themeTick;

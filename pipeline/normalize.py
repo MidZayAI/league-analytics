@@ -242,13 +242,42 @@ def build_season(season):
     return tables
 
 
+# Weeks where ESPN's official score was corrected by the league but its daily lineups weren't. Without these the
+# week breakdown can't add up to the score, and lineup, cap and unused-game stats judge games that didn't happen
+# that way. credit = benched games the score includes ({player_id: starting slot}), bench = starters with no game
+# who make room, drop = counted games the score leaves out (the game past the cap).
+LINEUP_FIXES = {
+    (2023, 6, 4): {"sp": 42, "drop": [3064514]},    # 34 games on a 33 cap: Randle 39 taken off (1262 -> 1223)
+    (2023, 16, 5): {"sp": 112, "drop": [4278104]},  # 39 games on a 38 cap: Porter Jr. 29 taken off (1657 -> 1628)
+    (2026, 18, 4): {"sp": 127, "bench": [4684740],  # five benched games credited: +175 (935 -> 1110)
+                    "credit": {4869342: 0, 3147657: 1, 3059319: 2, 4396971: 3, 4431680: 4}},
+}
+
+
+def apply_lineup_fixes(season, t):
+    d, m = t["daily"], t["matchups"]
+    for (s, mp, tid), fx in LINEUP_FIXES.items():
+        if s != season:
+            continue
+        day = (d.sp == fx["sp"]) & (d.team_id == tid)
+        for pid, slot in fx.get("credit", {}).items():
+            d.loc[day & (d.player_id == pid), ["slot", "started", "counted"]] = [slot, True, True]
+        d.loc[day & d.player_id.isin(fx.get("bench", [])), ["slot", "started", "counted"]] = [BENCH, False, False]
+        d.loc[day & d.player_id.isin(fx.get("drop", [])), "counted"] = False
+        dg = len(fx.get("credit", {})) - len(fx.get("drop", []))
+        m.loc[(m.mp == mp) & (m.team_id == tid), "gp"] += dg
+        m.loc[(m.mp == mp) & (m.opp_id == tid), "opp_gp"] += dg
+    d[["started", "counted"]] = d[["started", "counted"]].astype(bool)
+    return t
+
+
 def load_season(season, rebuild=False):
     path = TIDY / f"{season}.pkl"
     if not rebuild and path.exists():
         tables = pd.read_pickle(path)
         if tables.get("version") == TIDY_VERSION:
-            return add_effort(apply_cap_overrides(season, tables))
-    return add_effort(apply_cap_overrides(season, build_season(season)))
+            return add_effort(apply_lineup_fixes(season, apply_cap_overrides(season, tables)))
+    return add_effort(apply_lineup_fixes(season, apply_cap_overrides(season, build_season(season))))
 
 
 CAP_OVERRIDES = ROOT / "config" / "cap_overrides.json"

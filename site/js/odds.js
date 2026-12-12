@@ -13,6 +13,19 @@ window.Odds = {
     const r = await fetch('data/odds_backtest.json', { cache: 'no-cache' }).catch(() => null);
     if (r?.ok) this.oddsBacktest = rawData(await r.json());
   },
+  // how the playoff / bye / title odds did in the replay vs treating every team as equal (> 0 = better; Brier, share of error removed)
+  oddsSkill(k) { const b = this.oddsBacktest; return b?.brier?.[k] == null || !b.brier_baseline?.[k] ? null : 1 - b.brier[k] / b.brier_baseline[k]; },
+  oddsSkillWord(k) { const s = this.oddsSkill(k); return s == null ? '' : s >= 0.05 ? 'clearly better' : s > 0.01 ? 'slightly better' : 'no better'; },
+  get titleCaveat() {
+    const s = this.oddsSkill('title'), n = this.oddsBacktest?.seasons?.length; if (s == null || s > 0.01) return '';
+    return `Rough guide: over the ${n} past seasons we can test, title odds did no better than treating every team as equally strong from each week on.`;
+  },
+  get oddsTrackRecord() {
+    if (!this.oddsBacktest) return '';
+    const L = { playoff: 'playoff odds did', bye: 'bye odds', title: 'title odds' };
+    const s = ['playoff', 'bye', 'title'].map((k) => `${L[k]} ${this.oddsSkillWord(k)}`).join(', ');
+    return `against treating every team as equally strong, ${s}. Only ${this.oddsBacktest.seasons.length} finished seasons can be tested, so treat title % as rough.`;
+  },
   get oddsCols() {
     return [
       { key: 'proj_w', label: 'Proj W', dir: 1, get: (r) => r.proj_w },
