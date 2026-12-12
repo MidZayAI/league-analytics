@@ -87,7 +87,7 @@ window.Power = {
     const n = w.now, pc = (x) => `${Math.round((x || 0) * 100)}%`;
     return `Each ingredient is a gap to the league average in points a week; the score adds them up. Weights from ${w.n || 'past'} team-weeks of league history: `
       + `scoring ${pc(n.scoring)}, manager ${pc(n.manager)}, talent & health ${pc(n.talent)}, form ${pc(n.form)}, schedule in full.`
-      + (w.r2 ? ` It explains ${pc(w.r2)} of how teams scored over the next 4 weeks (the old blend: ${pc(w.r2_old)}).` : '');
+      + (w.r2 ? ` Tested on seasons it wasn't fitted on, it explains ${pc(w.r2)} of how teams scored over the next 4 weeks${w.r2 - w.r2_old < 0.02 ? `, about the same as a simple roster + scoring blend (${pc(w.r2_old)}); the extra ingredients mostly show why a team ranks where it does` : ` (a simple roster + scoring blend: ${pc(w.r2_old)})`}.` : '');
   },
   pwSpark(t) {
     const pts = (t.trend || []).map((x) => x[1]);

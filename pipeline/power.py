@@ -151,19 +151,22 @@ def dead_spots(players, free_agents, cap):
 
 
 PARTS = ("talent", "health", "scoring", "form", "manager", "schedule")
-TALENT_FLOOR = 0.25  # history only has a weak week-start projection to test talent with; live projections
-                     # (model + Sleeper + lines) are better, so talent never counts for less than this
+TALENT_FLOOR = 0.25  # a safety net only: the fit gives talent about 0.28 on its own. Live projections (model +
+                     # Sleeper + lines) beat the week-start ones it is fitted on, so it never counts for less
+W_BEFORE_FIX = {"talent": 0.25, "health": 0.25, "scoring": 0.331, "form": 0.121, "manager": 0.391, "schedule": 1.0}
+#                    the weights behind history snapshots saved before they stored their own (to 2026-12-12)
 
 
 def fit_weights():
     """Regress each team's next-4-week points per game (x cap) on talent, scoring to date, last 3 weeks and
     Decisions vs typical to date, all as deviations from that week's league average, over every finished
-    regular-season team-week from week 3 (season_{year}.json). Also scores the old blend for comparison."""
+    regular-season team-week from week 3 (season_{year}.json). r2 is measured on held-out seasons (each season
+    predicted with weights fitted on the others, talent floor included), for this model and the old blend."""
     import pandas as pd
     A = []
     for f in sorted(DATA.glob("season_*.json")):
         w = pd.DataFrame(json.loads(f.read_text(encoding="utf-8"))["weeks"])
-        if w.empty or "e0x" not in w or "dvt" not in w:
+        if w.empty or "e0" not in w or "dvt" not in w:
             continue
         w = w[~w.playoff.astype(bool) & w.result.notna()].copy()
         A.append(w.assign(season=int(f.stem.split("_")[1])))
@@ -176,7 +179,9 @@ def fit_weights():
     r3 = lambda c: g[c].transform(lambda x: x.rolling(3, min_periods=1).sum())
     w["form"] = r3("pts") / r3("gp").clip(lower=1) * C
     w["manager"] = g.dvt.transform(lambda x: x.expanding().mean())
-    w["talent"] = (w.e0x / w.cap.clip(lower=1) * C).groupby([w.season, w.team_id]).shift(-1)  # next week's start
+    # next week's pregame expectation (known before it starts). Not e0x: that adds back the games the team went on
+    # to leave empty that week, which is hindsight and made teams that waste games look more talented
+    w["talent"] = (w.e0 / w.cap.clip(lower=1) * C).groupby([w.season, w.team_id]).shift(-1)
     nx = lambda c: g[c].transform(lambda x: x[::-1].rolling(4, min_periods=2).sum()[::-1].shift(-1))
     w["fut"] = nx("pts") / nx("gp").clip(lower=1) * C
     w["n"] = g.cumcount() + 1
@@ -187,16 +192,27 @@ def fit_weights():
         return None
     for c in K + ["fut"]:
         d[c] = d[c] - d.groupby(["season", "mp"])[c].transform("mean")
-    X = d[K].values
-    b, *_ = np.linalg.lstsq(X, d.fut.values, rcond=None)
-    r2 = lambda pred: float(1 - ((d.fut - pred) ** 2).mean() / d.fut.var())
-    wo = 0.5 * d.n / (d.n + 4)
-    old = (1 - wo) * d.talent + wo * d.scoring
-    k = float(np.dot(old, d.fut) / np.dot(old, old))  # the old blend at its best scale
-    out = {"weights": {c: round(float(x), 3) for c, x in zip(K, b)}, "r2": round(r2(X @ b), 3),
-           "r2_old": round(r2(k * old), 3), "n": int(len(d))}
+    y, season = d.fut.values.astype(float), d.season.values
+    X = d[K].values.astype(float)
+    wo = (0.5 * d.n / (d.n + 4)).values
+    old = ((1 - wo) * d.talent + wo * d.scoring).values[:, None]  # the old blend, at its best scale
+    lsq = lambda A_, y_: np.linalg.lstsq(A_, y_, rcond=None)[0]
+
+    def held_out(A_, floor=False):
+        pred = np.zeros(len(y))
+        for s_ in np.unique(season):
+            te = season == s_
+            c = lsq(A_[~te], y[~te])
+            if floor:  # score the weights the page really uses
+                c = np.maximum(c, 0.0)
+                c[0] = max(c[0], TALENT_FLOOR)
+            pred[te] = A_[te] @ c
+        return round(float(1 - ((y - pred) ** 2).mean() / y.var()), 3)
+    b = lsq(X, y)
+    out = {"weights": {c: round(float(x), 3) for c, x in zip(K, b)}, "r2": held_out(X, floor=True),
+           "r2_old": held_out(old), "n": int(len(d))}
     print(f"power weights (league history, {out['n']} team-weeks): " + ", ".join(f"{c} {v:+.2f}" for c, v in out["weights"].items())
-          + f"; explains {out['r2']:.0%} of the next 4 weeks vs {out['r2_old']:.0%} for the old blend")
+          + f"; explains {out['r2']:.0%} of the next 4 weeks in held-out seasons vs {out['r2_old']:.0%} for the old blend")
     return out
 
 
@@ -321,7 +337,7 @@ def build():
         v["mgmt"]["rank"] = len(order) - i
 
     notes(teams, n_weeks)
-    history(teams)
+    history(teams, wpart)
     out = {"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "season": CURRENT,
            "cap_avg": cap, "weeks_played": n_weeks, "results_weight": round(w_res, 3), "week_cv": cv,
            "model": {**(fit or {}), "now": {k: round(v, 3) for k, v in wpart.items()}, "base": round(base, 1)},
@@ -366,12 +382,12 @@ def notes(teams, n_weeks):
         v["strengths"], v["weaknesses"] = good[:2], bad[:2]
 
 
-def history(teams):
+def history(teams, weights):
     """One snapshot per day (a rerun the same day replaces it): rank and score for movement and trends."""
     snaps = json.loads(HIST.read_text(encoding="utf-8")) if HIST.exists() else []
     from zoneinfo import ZoneInfo
     day = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
-    point = {"date": day, "teams": {t: {"rank": v["ranks"]["power"], "power": v["power"],
+    point = {"date": day, "weights": {k: round(v, 3) for k, v in weights.items()}, "teams": {t: {"rank": v["ranks"]["power"], "power": v["power"],
                                         "rank_playoff": v["ranks"]["playoff"], "parts": v.get("parts")} for t, v in teams.items()}}
     if snaps and snaps[-1]["date"] == day:
         snaps[-1] = point
@@ -392,9 +408,14 @@ def history(teams):
         op = ro.get("parts")
         v["moved"] = None
         if op and v.get("parts"):
+            # put last week's ingredients on today's weights, so a refit never reads as a team moving
+            was = ref.get("weights") or W_BEFORE_FIX
+            new = {k: (op.get(k) or 0.0) * (weights[k] / was[k] if was.get(k) else 1.0) for k in PARTS}
+            before = ro.get("power", v["power"]) + sum(new.values()) - sum((op.get(k) or 0.0) for k in PARTS)
+            op = new
             ch = sorted(((k, v["parts"][k] - (op.get(k) or 0.0)) for k in PARTS), key=lambda x: -abs(x[1]))
             v["moved"] = {"since": ref["date"], "rank": ro.get("rank"), "by": [[k, round(x, 1)] for k, x in ch[:2] if abs(x) >= 1.0],
-                          "pts": round(v["power"] - ro.get("power", v["power"]), 1)}
+                          "pts": round(v["power"] - before, 1)}
 
 
 if __name__ == "__main__":
