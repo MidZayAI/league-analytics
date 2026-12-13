@@ -42,6 +42,7 @@ def games(t, pool, today):
     log = json.loads(gameproj.LOG.read_text(encoding="utf-8")) if gameproj.LOG.exists() else {}
     date_of = {int(s): d.isoformat() for s, d in zip(t["calendar"].sp, t["calendar"].date)}
     owned = {(int(p), date_of.get(int(s))) for p, s in zip(t["daily"].player_id, t["daily"].sp)}
+    rostered_to = max((d for _, d in owned if d), default="")  # later days have no rosters yet: can't tell who was free
     week_of = {date_of[sp]: int(c.mp) for c in t["caps"].itertuples() for sp in range(int(c.sp_start), int(c.sp_end) + 1) if sp in date_of}
     rows = []
     for aid, a in logs.items():
@@ -49,7 +50,7 @@ def games(t, pool, today):
         for _, day, _, mins, fp in sorted(a["games"], key=lambda g: g[1]):
             if not mins or mins <= 0:
                 continue
-            row = (log.get(day) or {}).get(str(aid)) if day < today else None
+            row = (log.get(day) or {}).get(str(aid)) if day < today and day <= rostered_to else None
             if row is not None and row[1] is not None and before and gameproj.fresh(row, day):
                 free = (int(aid), day) not in owned
                 sleeper, mk = row[1], row[2]
@@ -84,7 +85,7 @@ def closest(d, sources, rng):
     miss = {s: (d.fp - d[s]).abs().to_numpy() for s in sources}
     best = min(sources, key=lambda s: miss[s].mean())
     out = []
-    for s in sources:
+    for s in sorted(sources, key=lambda s: (miss[s].mean(), s != best)):  # ranked before rounding: best first
         gap = miss[s] - miss[best]
         ci = [0.0, 0.0] if s == best else _boot(gap, d.aid.to_numpy(), rng)
         out.append({"k": s, "miss": round(float(miss[s].mean()), 2), "rmse": round(float(np.sqrt(((d.fp - d[s]) ** 2).mean())), 2),
@@ -94,7 +95,7 @@ def closest(d, sources, rng):
     for mp, g in d.dropna(subset=["mp"]).groupby("mp"):
         if len(g) >= MIN_GAMES:
             weeks.append({"mp": int(mp), "n": len(g), **{s: round(float((g.fp - g[s]).abs().mean()), 2) for s in sources}})
-    return {"n": len(d), "players": int(d.aid.nunique()), "rows": sorted(out, key=lambda r: r["miss"]), "weeks": weeks}
+    return {"n": len(d), "players": int(d.aid.nunique()), "rows": out, "weeks": weeks}
 
 
 def picks(d, sources, rng):
@@ -108,13 +109,13 @@ def picks(d, sources, rng):
     daily = {s: g.groupby("day").fp.mean() for s, g in got.items()}
     best = max(sources, key=lambda s: daily[s].mean())
     out = []
-    for s in sources:
+    for s in sorted(sources, key=lambda s: (-daily[s].mean(), s != best)):
         gap = (daily[best] - daily[s]).to_numpy()
         ci = [0.0, 0.0] if s == best else _boot(gap, np.arange(len(gap)), rng)
         out.append({"k": s, "got": round(float(daily[s].mean()), 1), "said": round(float(got[s].groupby("day")[s].mean().mean()), 1),
                     "gap": round(float(gap.mean()), 2), "ci": ci, "tied": s != best and ci[0] <= 0})
     return {"days": int(d.day.nunique()), "top": TOP, "pool": round(len(d) / d.day.nunique(), 1), "base": round(base, 1),
-            "rows": sorted(out, key=lambda r: -r["got"])}
+            "rows": out}
 
 
 def build(t, pool, today):
