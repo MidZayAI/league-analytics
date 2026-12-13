@@ -23,6 +23,7 @@ OUT = ROOT / "site" / "data" / "waivers.json"
 SNAP = ROOT / "data" / "history" / f"waivers_{CURRENT}.json"
 CANDIDATES = 200   # free agents scored (by projection / season average)
 SHOWN = 60
+SRC_SHOWN = 30     # best by each single source, for the page's source switch
 STASH_SHOWN = 10
 LONG_SHOWN = 60
 MIN_PLAYS = 1.0   # expected games played in the window to be ranked normally
@@ -38,41 +39,60 @@ def windows(t, mp, sp_now):
     return weeks
 
 
+SOURCES = ("model", "sleeper", "market")  # the per-game sources behind the blend
+
+
+def _mean(v):
+    return round(sum(v) / len(v), 1) if v else None
+
+
 def score(proj, aid, p, weeks, t, sp_now, starts, now, record=False):
-    """Per-week {games, plays, pts, fpg} and the overall fpg for one player."""
+    """One player's games still to come: per window (today / this / next week / both) the blend's
+    {games, plays, pts, fpg} and each source's own average per game (src), plus the overall numbers.
+    "lines" = how many of those games have a betting line (books post about a day ahead)."""
     pro = p.get("pro")
-    out = {"mu": round(proj.model(aid), 1)}
-    healthy = 0.0
-    sl_vals, mk_vals, best_boost = [], [], (0.0, None)
-    tot_val = tot_play = 0.0
+    rows = []  # (week, scoring period, projection)
     for wk, sps in weeks.items():
-        pts = games = plays = 0.0
         for sp in sps:
             if pro not in t["pro_games"].get(sp, ()) or (sp == sp_now and starts.get((pro, sp), 0) <= now):
                 continue
-            g = proj.game(aid, pro, sp, record=record)
-            if g["parts"]["sleeper"] is not None:
-                sl_vals.append(g["parts"]["sleeper"])
-            if g["parts"]["market"] is not None:
-                mk_vals.append(g["parts"]["market"])
-            if g["boost"] > best_boost[0]:
-                best_boost = (g["boost"], g["why"])
-            pts += g["p"] * g["fp"]
-            plays += g["p"]
-            healthy += g["healthy"]
-            games += 1
+            rows.append((wk, sp, proj.game(aid, pro, sp, record=record)))
+
+    def window(games):
         # with a weekly games cap, a pickup's value is points per game played, not total volume
-        out[wk] = {"games": int(games), "plays": round(plays, 1), "pts": round(pts, 1),
-                   "fpg": round(pts / plays, 1) if plays > 0.05 else None}
-        tot_val, tot_play = tot_val + pts, tot_play + plays
-    out["fpg"] = round(tot_val / tot_play, 1) if tot_play > 0.05 else None
-    out["plays"] = round(tot_play, 1)
-    out["share"] = round(tot_play / healthy, 2) if healthy else 0.0  # of the games he'd play if healthy
-    out["sleeper"] = round(sum(sl_vals) / len(sl_vals), 1) if sl_vals else None
-    out["market"] = round(sum(mk_vals) / len(mk_vals), 1) if mk_vals else None
-    out["boost"] = round(best_boost[0], 1) if best_boost[0] >= 0.5 else None
-    out["why"] = best_boost[1] if best_boost[0] >= 0.5 else None
+        pts, plays = sum(g["p"] * g["fp"] for g in games), sum(g["p"] for g in games)
+        vals = {k: [g["parts"][k] for g in games if g["parts"][k] is not None] for k in SOURCES}
+        return {"games": len(games), "plays": round(plays, 1), "pts": round(pts, 1),
+                "fpg": round(pts / plays, 1) if plays > 0.05 else None,
+                "src": {k: _mean(v) for k, v in vals.items()}, "lines": len(vals["market"])}
+
+    out = {"mu": round(proj.model(aid), 1)}
+    for wk in weeks:
+        out[wk] = window([g for w, _, g in rows if w == wk])
+    out["today"] = window([g for _, sp, g in rows if sp == sp_now])
+    out["both"] = window([g for _, _, g in rows])
+    out["fpg"], out["plays"] = out["both"]["fpg"], out["both"]["plays"]
+    healthy = sum(g["healthy"] for _, _, g in rows)
+    out["share"] = round(sum(g["p"] for _, _, g in rows) / healthy, 2) if healthy else 0.0  # of the games he'd play if healthy
+    out["sleeper"], out["market"] = out["both"]["src"]["sleeper"], out["both"]["src"]["market"]
+    best = max((g for _, _, g in rows), key=lambda g: g["boost"], default=None)
+    big = best is not None and best["boost"] >= 0.5
+    out["boost"], out["why"] = (round(best["boost"], 1), best["why"]) if big else (None, None)
     return out
+
+
+def shown(rows):
+    """The players the page needs: the best by our blend, plus the best by each single source in each
+    window, so switching the source re-ranks a full list."""
+    ok = [r for r in rows if not r["stash"]]
+    keep = {r["id"] for r in ok[:SHOWN]}
+    for wk in ("today", "this", "next", "both"):
+        for get in [lambda r: r[wk]["fpg"]] + [lambda r, k=k: r[wk]["src"][k] for k in SOURCES]:
+            have = [r for r in ok if wk in r and r[wk]["games"] and get(r) is not None]
+            keep |= {r["id"] for r in sorted(have, key=get, reverse=True)[:SRC_SHOWN]}
+    for k in ("espn", "avg"):
+        keep |= {r["id"] for r in sorted((r for r in ok if r[k] is not None), key=lambda r: -r[k])[:SRC_SHOWN]}
+    return [r for r in ok if r["id"] in keep] + [r for r in rows if r["stash"]][:STASH_SHOWN]
 
 
 def build(pool, abbrev, proj, t, mp, sp_now, starts, now, roster, lt=None):
@@ -100,7 +120,7 @@ def build(pool, abbrev, proj, t, mp, sp_now, starts, now, roster, lt=None):
                 "espn": round(p["proj"], 1) if p.get("proj") else None,
                 "avg": round(p["avg"], 1) if p.get("avg") else None, "n": int(p.get("n") or 0),
                 "l15": round(p["l15"], 1) if p.get("l15") else None,
-                "outlook": p.get("outlook"), "total": round(tot, 1), "lt": lt.get(aid), **s}
+                "outlook": p.get("outlook"), "min": round(p["min"], 0) if p.get("min") else None, "total": round(tot, 1), "lt": lt.get(aid), **s}
 
     rows = [row(aid, p) for aid, p in free[:CANDIDATES]]
     # rank by projected points per game played; injured stash candidates (likely to miss many of their
@@ -110,7 +130,7 @@ def build(pool, abbrev, proj, t, mp, sp_now, starts, now, roster, lt=None):
     rows.sort(key=lambda r: (r["stash"], -(r["fpg"] or 0)))
 
     # each league team's weakest healthy players (lowest projected FP per game), for "upgrade over your worst"
-    weakest = {}
+    weakest, squads = {}, {}
     for aid, (tid, slot) in rostered.items():
         p = pool.get(aid)
         if not p or slot == IR_SLOT or not p.get("pro"):
@@ -118,6 +138,9 @@ def build(pool, abbrev, proj, t, mp, sp_now, starts, now, roster, lt=None):
         s = score(proj, aid, p, weeks, t, sp_now, starts, now)
         if s["plays"] < MIN_PLAYS or s["fpg"] is None:
             continue  # injured or no games: not who you'd drop for a per-game upgrade comparison
+        squads.setdefault(tid, []).append({"id": aid, "name": p["name"], "espn": round(p["proj"], 1) if p.get("proj") else None,
+                                           "avg": round(p["avg"], 1) if p.get("avg") else None,
+                                           **{w: {"fpg": s[w]["fpg"], "src": s[w]["src"]} for w in ("this", "next", "both") if w in s}})
         weakest.setdefault(tid, []).append({"id": aid, "name": p["name"], "fpg": s["fpg"],
                                             "this": s.get("this", {}).get("fpg"), "next": s.get("next", {}).get("fpg")})
     for tid in weakest:
@@ -136,7 +159,7 @@ def build(pool, abbrev, proj, t, mp, sp_now, starts, now, roster, lt=None):
                      for w, sps in weeks.items()},
            "sleeper_ok": bool(proj.sleeper), "sleeper_match": round(match, 3), "weights": proj.weights,
            "lines": sum(len(v) for v in proj.props.values()),
-           "players": [r for r in rows if not r["stash"]][:SHOWN] + [r for r in rows if r["stash"]][:STASH_SHOWN],
+           "players": shown(rows), "squads": squads,
            "weakest": weakest, "longterm": longlist,
            "weakest_lt": {tid: sorted(({"id": a, "name": pool[a]["name"], "ros": lt[a]["ros"]} for a, (t2, sl) in rostered.items()
                                         if t2 == tid and sl != IR_SLOT and a in lt and a in pool), key=lambda r: r["ros"])[:3]

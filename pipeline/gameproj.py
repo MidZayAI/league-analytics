@@ -55,7 +55,7 @@ PLAY_COEF = (-0.656, 0.927, 0.061, 1.377, -0.394)
 
 def form_fp(games, prev):
     """Our formula before any injury boost. games: this season's [(minutes, fp)] oldest first;
-    prev: (fp per game, minutes per game) last season, or None without 10+ games. None with no history."""
+    prev: (fp per game, minutes per game) in his latest earlier season with 10+ games, or None. None with no history."""
     if not games and not prev:
         return None
     m = np.array([g[0] for g in games], float)
@@ -99,10 +99,11 @@ class GameProjector:
         self.games = {int(a): [(g[3], g[4]) for g in sorted(v["games"], key=lambda g: g[1]) if g[3] and g[3] > 0]
                       for a, v in nba_logs.load(CURRENT).items()}
         self.prev = {}
-        for a, v in nba_logs.load(CURRENT - 1).items():
-            g = [(x[3], x[4]) for x in v["games"] if x[3] and x[3] > 0]
-            if len(g) >= 10:
-                self.prev[int(a)] = (float(np.mean([x[1] for x in g])), float(np.mean([x[0] for x in g])))
+        for season in (CURRENT - 2, CURRENT - 1):  # last season, or the one before if he missed it
+            for a, v in nba_logs.load(season).items():
+                g = [(x[3], x[4]) for x in v["games"] if x[3] and x[3] > 0]
+                if len(g) >= 10:
+                    self.prev[int(a)] = (float(np.mean([x[1] for x in g])), float(np.mean([x[0] for x in g])))
 
     def model(self, aid):
         """Our formula for this player, with no injury boost."""
