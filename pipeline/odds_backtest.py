@@ -1,8 +1,9 @@
 """Backtest playoff / bye / title odds on completed seasons and tune the season-drift parameter.
 
-Usage: python pipeline/odds_backtest.py
+Usage: python pipeline/odds_backtest.py [--keep-params]
 Writes site/data/odds_backtest.json (accuracy + weekly odds per past season) and adds
-week_cv / odds_drift to pipeline/model_params.json.
+week_cv / odds_drift to pipeline/model_params.json. With --keep-params it scores the saved
+parameters as they are: no tuning, and model_params.json (which the live odds read) is untouched.
 
 From the start of every regular-season week we forecast with only what was known then
 (results so far, that day's rosters, player history) and compare with what happened.
@@ -111,8 +112,15 @@ def main():
     tables = {s: load_season(s) for s in seasons}
     model = HistoryModel(tables)
     bt = [s for s in seasons if s - 1 in tables and tables[s]["complete"]]
-    week_cv = fit_week_cv(bt)
-    print(f"week-to-week cv (fitted): {week_cv:.3f}")
+    keep = "--keep-params" in sys.argv
+    if keep:
+        saved = json.loads(PARAMS_FILE.read_text(encoding="utf-8"))
+        kept = {k: saved[k] for k in ("week_cv", "odds_drift", "odds_shrink")}
+        week_cv = kept["week_cv"]
+        print(f"keeping saved params: {kept}")
+    else:
+        week_cv = fit_week_cv(bt)
+        print(f"week-to-week cv (fitted): {week_cv:.3f}")
 
     if "--injuries" in sys.argv:  # compare injury components at the saved (tuned) params
         saved = json.loads(PARAMS_FILE.read_text(encoding="utf-8"))
@@ -153,16 +161,19 @@ def main():
                 h["bye"].append(round(r["bye"], 4)); h["title"].append(round(r["title"], 4))
         return rows, hist
 
-    results = []
-    for d in DRIFTS:
-        for lam in SHRINKS:
-            params = {"week_cv": week_cv, "odds_drift": d, "odds_shrink": lam}
-            rows, _ = run(params)
-            b = {k: brier(rows, k) for k in ("playoff", "bye", "title")}
-            results.append((b["playoff"] + b["bye"] + b["title"], d, lam, b))
-            print(f"  drift {d:<5} shrink {lam:<4} brier playoff {b['playoff']:.4f}  bye {b['bye']:.4f}  title {b['title']:.4f}")
-    _, best, best_lam, _ = min(results, key=lambda r: r[0])
-    params = {"week_cv": week_cv, "odds_drift": best, "odds_shrink": best_lam}
+    if keep:
+        params = kept
+    else:
+        results = []
+        for d in DRIFTS:
+            for lam in SHRINKS:
+                params = {"week_cv": week_cv, "odds_drift": d, "odds_shrink": lam}
+                rows, _ = run(params)
+                b = {k: brier(rows, k) for k in ("playoff", "bye", "title")}
+                results.append((b["playoff"] + b["bye"] + b["title"], d, lam, b))
+                print(f"  drift {d:<5} shrink {lam:<4} brier playoff {b['playoff']:.4f}  bye {b['bye']:.4f}  title {b['title']:.4f}")
+        _, best, best_lam, _ = min(results, key=lambda r: r[0])
+        params = {"week_cv": week_cv, "odds_drift": best, "odds_shrink": best_lam}
     rows, hist = run(params)
     base_rows, _ = run({"week_cv": week_cv, "odds_drift": 0.0}, equal=True)
 
@@ -186,10 +197,11 @@ def main():
         "history": hist,
     }
     OUT.write_text(json.dumps(report, separators=(",", ":")), encoding="utf-8")
-    saved = json.loads(PARAMS_FILE.read_text(encoding="utf-8")) if PARAMS_FILE.exists() else {}
-    saved.update(params)
-    PARAMS_FILE.write_text(json.dumps(saved, indent=2), encoding="utf-8")
-    print(f"best drift {best}, shrink {best_lam}: brier {report['brier']} vs equal-strength baseline {report['brier_baseline']}  [{time.time() - t0:.0f}s]")
+    if not keep:
+        saved = json.loads(PARAMS_FILE.read_text(encoding="utf-8")) if PARAMS_FILE.exists() else {}
+        saved.update(params)
+        PARAMS_FILE.write_text(json.dumps(saved, indent=2), encoding="utf-8")
+    print(f"drift {params['odds_drift']}, shrink {params['odds_shrink']}: brier {report['brier']} vs equal-strength baseline {report['brier_baseline']}  [{time.time() - t0:.0f}s]")
     for c in cal:
         print(f"   predicted {c['p_mean']:.2f} -> made playoffs {c['made']:.2f}  (n={c['n']})")
 
