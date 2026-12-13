@@ -37,7 +37,7 @@ from season_sim import league_format  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 TIDY = ROOT / "data" / "tidy"
 OUT = ROOT / "site" / "data" / "health.json"
-VERSION = "v1"
+VERSION = "v2"  # v2: new history projections
 FIRST_SEASON = 2023        # sit rates need two prior seasons of logs
 LONG_RUN = 3               # straight missed team games that make an absence "long"
 SHRINK_K = 25              # team-games of league-average sit rate blended into each player's own rate

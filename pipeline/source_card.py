@@ -38,7 +38,7 @@ BOOT = 2000
 def games(t, pool, today):
     """One row per graded player-game: every source's pre-game number and the actual points."""
     logs = nba_logs.load(CURRENT)
-    prev = gameproj.prev_rates()
+    prev = gameproj.prev_rates(gameproj.CURRENT)
     log = json.loads(gameproj.LOG.read_text(encoding="utf-8")) if gameproj.LOG.exists() else {}
     date_of = {int(s): d.isoformat() for s, d in zip(t["calendar"].sp, t["calendar"].date)}
     owned = {(int(p), date_of.get(int(s))) for p, s in zip(t["daily"].player_id, t["daily"].sp)}

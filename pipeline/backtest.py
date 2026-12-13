@@ -166,7 +166,8 @@ def main():
         top = min(b for b, _ in results)
         best = min((r for r in results if r[0] <= top + BRIER_TOL), key=lambda r: (r[1]["k"], -r[1]["r"]))[1]
         print(f"best brier {top:.4f}; most responsive within {BRIER_TOL}: {best}")
-        PARAMS_FILE.write_text(json.dumps(best, indent=2), encoding="utf-8")
+        saved = json.loads(PARAMS_FILE.read_text(encoding="utf-8")) if PARAMS_FILE.exists() else {}
+        PARAMS_FILE.write_text(json.dumps({**saved, **best}, indent=2), encoding="utf-8")  # keep the other fits
 
     df = evaluate(states, model, best, sims=3000)
     rep = report(df, best, model)

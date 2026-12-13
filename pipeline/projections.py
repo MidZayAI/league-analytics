@@ -1,5 +1,9 @@
-"""Per-player projections for the matchup predictor.
+"""Per-player projections for the matchup predictor and every "vs projection" stat.
 
+HistoryModel averages two estimates, then re-centers them (RECENTER, fit by history_fit.py on the other
+seasons). The average beat either one alone in every season 2021-22 to 2026-27:
+  1. the mean below, from the league's own data
+  2. form.form_fp: recent minutes x scoring rate, from NBA game logs
 mean points per game = season-to-date average shrunk toward a prior (ESPN projection live,
 last season's average in the backtest), then blended with the last-15-day average.
 chance of playing    = recent games played / NBA team games, shrunk toward a base rate,
@@ -12,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import form
 from normalize import RAW
 
 # Defaults; pipeline/backtest.py writes tuned values to model_params.json
@@ -19,6 +24,8 @@ PARAMS = {"k": 10.0, "r": 0.25, "p_base": 0.80, "p_k": 4.0, "team_sd": 0.0}
 _tuned = Path(__file__).resolve().parent / "model_params.json"
 if _tuned.exists():
     PARAMS.update(json.loads(_tuned.read_text(encoding="utf-8")))
+# season -> [intercept, slope, games played (per 20, up to 20)]; "default" for a season still being played
+RECENTER = PARAMS.pop("recenter", {"default": [0.0, 1.0, 0.0]})
 STATUS_PLAY = {"OUT": 0.0, "INJURY_RESERVE": 0.0, "SUSPENSION": 0.0, "DAY_TO_DAY": 0.5}
 OUT_RETURN = 0.15  # chance an OUT player is back for a game 3+ days away
 # Players with a preseason rank but no usable last season (mostly rookies) scored ~7% below what
@@ -104,6 +111,9 @@ class HistoryModel:
         # last season's FP/g for every NBA player (ESPN public game logs, this league's scoring),
         # whether or not anyone in the league rostered him: the main prior
         self.nba_prev = {s: nba_prior(s - 1) for s in tables_by_season}
+        self._logs = {s: form.season_games(s) for s in tables_by_season}
+        self._log_prev = {s: form.prev_rates(s) for s in tables_by_season}
+        self._dates = {s: {int(r.sp): r.date.isoformat() for r in t["calendar"].itertuples()} for s, t in tables_by_season.items()}
 
     def _fit_rank_prior(self):
         """points per game ~ a + b*ln(preseason rank), fit on players whose last season we know."""
@@ -124,6 +134,16 @@ class HistoryModel:
             return pd.Series(np.nan, index=ids)
         r = ranks.reindex(ids)
         return np.maximum(self.repl, NO_HISTORY_FACTOR * np.polyval(self.rank_fit, np.log(r.clip(upper=400))))
+
+    def _form(self, season, day):
+        """form_fp and games played for every player with NBA logs, using only games before `day`. No estimate for
+        a player with no earlier season until he has 10 games: a preseason rank says more than the formula does."""
+        before, prev, rows = self._dates[season].get(int(day), "9999"), self._log_prev[season], {}
+        for aid, games in self._logs[season].items():
+            g = [(mins, fp) for d, mins, fp in games if d < before]
+            x = form.form_fp(g, prev.get(aid)) if aid in prev or len(g) >= 10 else None
+            rows[aid] = (np.nan if x is None else x, len(g))
+        return pd.DataFrame.from_dict(rows, orient="index", columns=["form", "log_n"])
 
     def raw_state(self, season, day):
         """Unblended stats for every player seen this season, as of the start of `day`."""
@@ -150,14 +170,21 @@ class HistoryModel:
         ranked = self.ranks.get(season, pd.Series(dtype=float)).index
         out = out.reindex(out.index.union(ranked))
         out["rank_prior"] = self.rank_prior(season, out.index)
+        out = out.join(self._form(season, day), how="outer")
+        out["season"] = season
         return out.fillna({"n": 0, "n15": 0, "opps": 0, "played": 0})
 
-    def finish(self, raw, player_ids, params=PARAMS):
+    def finish(self, raw, player_ids, params=PARAMS, recenter=True):
         """Apply the model to raw state for these players -> DataFrame mu, sd, p (index player_id)."""
         r = raw.reindex(player_ids)
         r = r.fillna({"n": 0, "n15": 0, "opps": 0, "played": 0})
         prior = r["prior"].fillna(r["rank_prior"]).fillna(self.repl)
         mu = blend_mean(prior, r["mean"], r["n"], r["mean15"], r["n15"], params["k"], params["r"])
+        mu = np.where(r["form"].notna(), (mu + r["form"].fillna(0.0)) / 2, mu)
+        if recenter:
+            season = raw["season"].iloc[0] if len(raw) else None
+            a, b, c = RECENTER.get(str(season), RECENTER["default"])
+            mu = a + b * mu + c * np.minimum(r["log_n"].fillna(r["n"]), 20) / 20
         return pd.DataFrame({"mu": mu, "sd": spread(mu, self.cv),
                              "p": play_prob(r["played"], r["opps"], params["p_base"], params["p_k"])},
                             index=player_ids)

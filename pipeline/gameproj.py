@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import market  # noqa: E402
 import nba_logs  # noqa: E402
 import pool as player_pool  # noqa: E402
+from form import NEW_MIN, NEW_RATE, form_fp, prev_rates  # noqa: E402,F401  (source_card.py reads them here)
 from espn_client import ROOT  # noqa: E402
 
 CURRENT = int(os.environ.get("SEASON", 2027))
@@ -37,49 +38,18 @@ BLEND = ROOT / "data" / "history" / f"blend_{CURRENT}.json"
 DEFAULT = {"market": [0.15, 0.10, 0.75], "nomarket": [0.5, 0.5]}  # [model, sleeper(, market)]
 # (best model share without a line: 0.39 on 2025-26, 0.51 on 2026-27, 0.69 on the week-ahead waiver lists)
 # weights of the formula used up to Dec 12, 2026 (log rows with 3 numbers): those games keep them
+REBUILT = ROOT / "data" / "history" / f"gameproj_rebuilt_{CURRENT}.json"  # those games redone (rebuild_log.py)
 OLD_WEIGHTS = {"market": [0.183, 0.085, 0.732], "nomarket": [0.69, 0.31]}
 SHRINK_N = 1500
 PROP_DAYS = 2  # sportsbooks post lines about a day ahead
 
 
-# our formula, fit on 2025-26 (see the module docstring)
-RATE_K = 250.0      # minutes of last season's scoring rate mixed into this season's
-MIN_K, MIN_CAP = 0.5, 6   # weight of last season's minutes vs this season's games (capped)
-MIN_HALF = 3.0      # recent minutes: a game's weight halves every 3 games
-NEW_RATE, NEW_MIN = 0.9, 12.0  # players with no real last season
-FORM_COEF = (-0.106, 0.813, 0.156)  # intercept, rate x minutes, season average
+# fit on 2025-26 (see the module docstring); the formula itself is in form.py
 NO_SLEEPER = 0.7    # Sleeper lists the day but not him: such players score ~30% under the formula
 FA_LINE = (1.331, 0.919)  # free agents' week-ahead games vs the blend: picked from 200, the top ones run hot
 # chance a healthy player plays: 1, minutes to 20 (/10), minutes past 20 (/10), share of games played, log(games ahead)
 MAX_AHEAD = 5  # "games ahead" was only tested within a week; season-long odds use this many at most
 PLAY_COEF = (-0.656, 0.927, 0.061, 1.377, -0.394)
-
-
-def form_fp(games, prev):
-    """Our formula before any injury boost. games: this season's [(minutes, fp)] oldest first;
-    prev: (fp per game, minutes per game) in his latest earlier season with 10+ games, or None. None with no history."""
-    if not games and not prev:
-        return None
-    m = np.array([g[0] for g in games], float)
-    f = np.array([g[1] for g in games], float)
-    rate0, min0 = (prev[0] / prev[1], prev[1]) if prev else (NEW_RATE, NEW_MIN)
-    rate = (f.sum() + RATE_K * rate0) / (m.sum() + RATE_K)
-    n = min(len(m), MIN_CAP)
-    recent = float(np.average(m, weights=0.5 ** (np.arange(len(m))[::-1] / MIN_HALF))) if len(m) else 0.0
-    form = rate * (MIN_K * min0 + n * recent) / (MIN_K + n)
-    a, b, c = FORM_COEF
-    return max(0.0, a + b * form + c * (float(f.mean()) if len(f) else form))
-
-
-def prev_rates():
-    """{player: (fp, minutes) per game} last season, or the season before if he missed it (10+ games)."""
-    out = {}
-    for season in (CURRENT - 2, CURRENT - 1):
-        for a, v in nba_logs.load(season).items():
-            g = [(x[3], x[4]) for x in v["games"] if x[3] and x[3] > 0]
-            if len(g) >= 10:
-                out[int(a)] = (float(np.mean([x[1] for x in g])), float(np.mean([x[0] for x in g])))
-    return out
 
 
 def healthy_play(minutes, share, h):
@@ -112,7 +82,7 @@ class GameProjector:
         self.sleeper_days = {d for d, n in count.items() if n >= 30}
         self.games = {int(a): [(g[3], g[4]) for g in sorted(v["games"], key=lambda g: g[1]) if g[3] and g[3] > 0]
                       for a, v in nba_logs.load(CURRENT).items()}
-        self.prev = prev_rates()
+        self.prev = prev_rates(CURRENT)
 
     def model(self, aid):
         """Our formula for this player, with no injury boost."""

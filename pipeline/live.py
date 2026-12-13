@@ -377,7 +377,7 @@ def main():
     raw_state = model.raw_state(CURRENT, sp_now)
     P = pj.PARAMS
     exp_ctx = expected.SeasonContext(CURRENT, t, model)
-    game_mu = expected.logged_game_mu(dates)  # each game's pre-game projection (lines + Sleeper + model)
+    game_mu = expected.logged_game_mu(dates, t["daily"])  # each game's pre-game projection (lines + Sleeper + model)
     hist_weeks = []
     for s_ in range(CURRENT - 5, CURRENT):
         f_ = ROOT / "site" / "data" / f"season_{s_}.json"

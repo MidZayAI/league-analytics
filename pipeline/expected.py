@@ -79,7 +79,7 @@ class SeasonContext:
 LOG_PARTS = {}  # (player_id, sp) -> (model, sleeper, line FP, source) for logged games
 
 
-def logged_game_mu(dates):
+def logged_game_mu(dates, daily):
     """{(player_id, sp): pre-game projection} from the per-game log (data/history/gameproj_{season}.json):
     the blend of our model, Sleeper and the DraftKings line as it stood before tip-off.
     dates: {sp: date}. Logged numbers are frozen at tip-off, so nothing uses hindsight."""
@@ -88,9 +88,17 @@ def logged_game_mu(dates):
     if not gameproj.LOG.exists():
         return {}
     log = json.loads(gameproj.LOG.read_text(encoding="utf-8"))
+    redone = json.loads(gameproj.REBUILT.read_text(encoding="utf-8")) if gameproj.REBUILT.exists() else {}
+
+    def numbers(day, aid, row):
+        """(fp, model, sleeper, market): games logged under the old formula use their redone numbers."""
+        r = (redone.get(day) or {}).get(aid) if len(row) <= 3 else None
+        return (r[3], r[0], r[1], r[2]) if r else gameproj.logged_fp(row)
     sp_of = {d.isoformat(): sp for sp, d in dates.items()}
     # calibrate: the blend runs a little hot vs what players actually scored in the games they played,
-    # so scale it so logged projections match actual points league-wide (keeps "vs projection" centered)
+    # so scale it so logged projections match actual points league-wide (keeps "vs projection" centered).
+    # Rostered players only: free agents run further under their projection and would drag everyone's down
+    rostered = set(zip(daily.player_id.astype(int), daily.sp.astype(int)))
     import nba_logs
     actual = {}
     for aid, a in nba_logs.load(gameproj.CURRENT).items():
@@ -101,9 +109,9 @@ def logged_game_mu(dates):
     for day, players in log.items():
         for aid, row in players.items():
             y = actual.get((aid, day))
-            if y is not None:
+            if y is not None and (int(aid), sp_of.get(day)) in rostered:
                 num += y
-                den += gameproj.logged_fp(row)[0]
+                den += numbers(day, aid, row)[0]
     k = num / den if den > 1000 else 1.0
     out = {}
     for day, players in log.items():
@@ -111,7 +119,7 @@ def logged_game_mu(dates):
         if sp is None:
             continue
         for aid, row in players.items():
-            fp, model, sleeper, mk = gameproj.logged_fp(row)
+            fp, model, sleeper, mk = numbers(day, aid, row)
             out[(int(aid), sp)] = max(fp * k, 1.0)
             LOG_PARTS[(int(aid), sp)] = (round(float(model), 1), None if sleeper is None else round(float(sleeper), 1),
                                          None if mk is None else round(float(mk), 1),

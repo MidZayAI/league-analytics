@@ -101,13 +101,13 @@ def coach_cached(season, t):
 
 
 def expected_cached(season, t, model):
-    path = TIDY / f"expected_v8_{season}.pkl"  # v8: + per-game projection rows; proven talent; unused games
+    path = TIDY / f"expected_v9_{season}.pkl"  # v9: projections = average of two formulas, re-centered (history_fit.py)
     if season != CURRENT and path.exists():
         e, games = pd.read_pickle(path)
         expected.GAMES[season] = games
         return e
     dates = dict(zip(t["calendar"].sp, t["calendar"].date))
-    gm = expected.logged_game_mu(dates) if season == CURRENT else {}
+    gm = expected.logged_game_mu(dates, t["daily"]) if season == CURRENT else {}
     # replacement level (best free agents) per matchup week: values pickups and unused cap games
     try:
         import draft as draft_mod
@@ -124,13 +124,13 @@ def expected_cached(season, t, model):
 def difficulty_cached(season, t, model):
     """Decision difficulty per finished team-week (difficulty.py); past seasons cached."""
     import difficulty
-    path = TIDY / f"difficulty_v2_{season}.pkl"
+    path = TIDY / f"difficulty_v3_{season}.pkl"
     if season != CURRENT and path.exists():
         return pd.read_pickle(path)
     gm = {}
     if season == CURRENT:
         dates = dict(zip(t["calendar"].sp, t["calendar"].date))
-        gm = expected.logged_game_mu(dates)
+        gm = expected.logged_game_mu(dates, t["daily"])
     d = difficulty.season_difficulty(season, t, model, game_mu=gm)
     pd.to_pickle(d, path)
     return d
