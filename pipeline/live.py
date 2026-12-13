@@ -212,7 +212,17 @@ def write_injuries(avail, roster, abbrev, sp_now):
           f"{sum(1 for p in players for h in p['helps'] if h['role'])} role-based beneficiaries")
 
 
-def write_odds(t, mp, sp_now, team_out, cur_draws, names, rng, avail, ros=None):
+# Fixed random draws: the same inputs give the same odds on every refresh, so a move means something changed.
+# Each team has its own stream, so one team's news doesn't reshuffle another's.
+SEED = 20261213
+EXP_SEEDS = 4  # expected weekly scores: averaged over this many runs, so the fixed draws carry little error of their own
+
+
+def fixed_rng(*key):
+    return np.random.default_rng([SEED, *(int(k) for k in key)])
+
+
+def write_odds(t, mp, sp_now, team_out, cur_draws, names, avail, ros=None, proj=None):
     """Season simulation from now: playoff / bye / title odds, stakes, rooting guide, clinch flags.
     Weeks after the current one value each player at his rest-of-season FP/g (longterm.py: tested
     better than the per-game blend over a season) when known; next week also keeps teammate boosts.
@@ -231,7 +241,8 @@ def write_odds(t, mp, sp_now, team_out, cur_draws, names, rng, avail, ros=None):
     next_end = int(caps.loc[mp + 1].sp_end) if mp + 1 in caps.index else 0
 
     def value(pl, sp, h):
-        p = avail.p_play(pl["pid"], pl["base"], pl["inj"], pl["pro"], sp)
+        base = proj.play_base(pl["pid"], pl["pro"], sp) if proj else pl["base"]
+        p = avail.p_play(pl["pid"], base, pl["inj"], pl["pro"], sp)
         base_mu = ros.get(pl["pid"], pl["mu"])
         if sp <= next_end:  # short-term teammate boosts only matter for the next week
             return p, base_mu + avail.boost(pl["pid"], pl["pro"], sp)[0]
@@ -243,8 +254,11 @@ def write_odds(t, mp, sp_now, team_out, cur_draws, names, rng, avail, ros=None):
     ctx = season_sim.Context(teams, done, future, later, [r for r in rounds if r in caps.index], caps, t["pro_games"],
                              sp_now, n_po, params, SIMS, value,
                              current={"mp": mp, "draws": cur_draws} if cur_draws else None, stakes_mp=stakes_mp)
-    exp = ctx.expected(players, seed=int(rng.integers(1 << 30)))
-    by_team = ctx.run(exp, seed=int(rng.integers(1 << 30)))
+    exp = {}
+    for tid, plist in players.items():
+        runs = [ctx.expected({tid: plist}, seed=[SEED, int(tid), i]) for i in range(EXP_SEEDS)]
+        exp.update({k: float(np.mean([r[k] for r in runs])) for k in runs[0]})
+    by_team = ctx.run(exp, seed=SEED)
     res = [by_team[tid] for tid in teams]
 
     wins_now = {tid: 0 for tid in teams}
@@ -406,7 +420,6 @@ def main():
                                       model.repl, sleeper)
     daily = t["daily"]
     names = dict(zip(t["teams"].team_id, t["teams"].name))
-    rng = np.random.default_rng()
 
     team_out = {}
     for team in roster["teams"]:
@@ -429,6 +442,8 @@ def main():
             base = float(pj.play_prob(hist.played if hist is not None else 0,
                                       hist.opps if hist is not None else 0, P["p_base"], P["p_k"]))
             inj = pl.get("injuryStatus") or "ACTIVE"
+            if proj:
+                proj.hist_base[pid] = base  # play_base() averages it with the role-based chance
 
             days = []
             for sp in week:
@@ -457,7 +472,7 @@ def main():
                                  "pts": pts if gp else None, "counted": bool(counted and gp)})
                 elif has_game:
                     if proj and pid in pool:  # this game's blend: our model + Sleeper + betting lines + boost
-                        g = proj.game(pid, pro, sp, base, inj, record=True)
+                        g = proj.game(pid, pro, sp, None, inj, record=True)
                         p, b, why, g_mu = g["p"], g["boost"], g["why"], g["fp"]
                     else:
                         p = avail.p_play(pid, base, inj, pro, sp)
@@ -492,6 +507,7 @@ def main():
             gp_used = ((live.get("statBySlot") or {}).get("15") or {}).get("value") or 0
             cur = s.get("totalPointsLive", s.get("totalPoints")) or 0.0
             rem_cap = max(int(cap_row.cap - gp_used), 0)
+            rng = fixed_rng(mp, tid)
             sims, start_p, games = simulate_team(team_out[tid]["cands"], rem_cap, SIMS, rng, P.get("team_sd", 0.0))
             # rest of games already under way: already counted against the cap, so just add their points
             for rem, rsd in team_out[tid]["in_progress"]:
@@ -505,7 +521,7 @@ def main():
             final = cur + sims
             # finished days + today's games that are already final (in-progress games stay out)
             final_today = {pro for pro, g in games_now.items() if g["state"] == "post"}
-            res = expected.week_breakdown(exp_ctx, tid, int(mp), week, int(cap_row.cap), rng,
+            res = expected.week_breakdown(exp_ctx, tid, int(mp), week, int(cap_row.cap), fixed_rng(mp, tid, 1),
                                           done_days + [sp_now], (sp_now, final_today), game_mu=game_mu, cv=model.cv,
                                           repl=repl_now, final=False)
             so_far = None
@@ -596,8 +612,8 @@ def main():
             lt = longterm.live(dates[sp_now].isoformat(), avail.feed, avail.state.evidence)
         except Exception as e:
             print(f"longterm skipped: {e}")
-    ctx, players, exp = write_odds(t, int(mp), sp_now, team_out, cur_draws, names, rng, avail,
-                                   {pid: v["ros"] for pid, v in lt.items()})
+    ctx, players, exp = write_odds(t, int(mp), sp_now, team_out, cur_draws, names, avail,
+                                   {pid: v["ros"] for pid, v in lt.items()}, proj)
     write_injuries(avail, roster, abbrev, sp_now)
     # a bye week has nothing to play for: advice and the preview are for the next week with games
     bye_week = out["bye_week"]

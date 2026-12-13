@@ -5607,22 +5607,7 @@
               <div class="rounded-lg py-2" style="background: var(--wash)"><div class="label">Average miss</div><div class="font-bold" x-text="`${fmt.n(pjS?.overall?.mae, 1)} FP`"></div></div>
             </div>
             <div class="chart h-56" x-chart="pjChart()"></div>
-            <div x-show="projData?.sources && pjSeason === String(meta?.current_season)">
-              <div class="label mb-1">Since betting lines (Oct 29, 2026): which source was closest?</div>
-              <table class="tbl"><thead><tr><th>Source</th><th class="num">Avg miss</th><th class="num">Bias</th><th class="num">Beat %</th><th class="num">Games</th></tr></thead>
-                <tbody>
-                  <template x-for="k in ['blend', 'line', 'model', 'sleeper']" :key="k">
-                    <tr :class="k === 'blend' && 'font-bold'">
-                      <td x-text="{ blend: 'Site projection (blend)', line: 'DraftKings props', model: 'Our model', sleeper: 'Sleeper' }[k]"></td>
-                      <td class="num" x-text="fmt.n(projData.sources[k]?.mae, 2)"></td>
-                      <td class="num" x-text="fmt.signed(projData.sources[k]?.bias, 1)"></td>
-                      <td class="num" x-text="fmt.pct(projData.sources[k]?.beat, 0)"></td>
-                      <td class="num text-muted" x-text="fmt.n(projData.sources[k]?.n)"></td>
-                    </tr>
-                  </template>
-                </tbody></table>
-              <div class="text-[12.5px] text-muted mt-1">Bias = actual minus projected (+ means players scored more than projected).</div>
-            </div>
+            <div class="text-[13px] text-muted" x-show="pjSeason === String(meta?.current_season)">Which source is closest, Vegas, Sleeper, ESPN or our model? <a href="#/moves/sources" class="font-semibold hover:underline" style="color: var(--s1)">Projection report card →</a></div>
             <div>
               <div class="label mb-1">By team: games that counted vs their projection</div>
               <div class="grid sm:grid-cols-2 gap-x-6">

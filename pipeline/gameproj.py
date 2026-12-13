@@ -51,6 +51,7 @@ FORM_COEF = (-0.106, 0.813, 0.156)  # intercept, rate x minutes, season average
 NO_SLEEPER = 0.7    # Sleeper lists the day but not him: such players score ~30% under the formula
 FA_LINE = (1.331, 0.919)  # free agents' week-ahead games vs the blend: picked from 200, the top ones run hot
 # chance a healthy player plays: 1, minutes to 20 (/10), minutes past 20 (/10), share of games played, log(games ahead)
+MAX_AHEAD = 5  # "games ahead" was only tested within a week; season-long odds use this many at most
 PLAY_COEF = (-0.656, 0.927, 0.061, 1.377, -0.394)
 
 
@@ -102,6 +103,7 @@ class GameProjector:
         market.SHOOT_PER_PT = market.shooting_ratio(self.sleeper)
         self.weights = load_weights()
         self._model, self.logged = {}, {}
+        self.hist_base = {}  # rostered player -> play chance from his last two weeks on a league roster (live.py fills it)
         # days Sleeper has really posted (a player missing from one of those isn't expected to do much)
         count = {}
         for games in self.sleeper.values():
@@ -138,9 +140,15 @@ class GameProjector:
         return bool(self.avail._status(aid, (self.pool.get(aid) or {}).get("inj"))[0] or self.sleeper_inj.get(aid))
 
     def play_base(self, aid, pro, sp):
-        """Chance he plays if healthy, from his minutes and how often he has played."""
-        st = self.avail.state
-        return healthy_play(st.mins.get(aid, 0.0), 1 - st.sit_base(aid), self.avail.game_no.get((pro, sp), 1))
+        """Chance he plays if healthy, from his minutes and how often he has played. Rostered players: averaged
+        with his last two weeks on a league roster, which beat either alone in every season 2022-23 to 2026-27
+        (32,089 games, Brier .1229 vs .1252 for the two weeks alone); only the two weeks until he has played 3 games."""
+        st, h, hist = self.avail.state, self.avail.game_no.get((pro, sp), 1), self.hist_base.get(aid)
+        if hist is None:
+            return healthy_play(st.mins.get(aid, 0.0), 1 - st.sit_base(aid), h)
+        if len(self.games.get(aid) or []) < 3:
+            return hist
+        return (hist + healthy_play(st.mins.get(aid, 0.0), 1 - st.sit_base(aid), min(h, MAX_AHEAD))) / 2
 
     def game(self, aid, pro, sp, base=None, tag=None, record=False):
         """{fp, p, parts, boost, why} for this player's game on scoring period sp."""
