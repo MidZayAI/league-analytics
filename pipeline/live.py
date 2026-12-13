@@ -105,6 +105,10 @@ class InjuryAvailability:
             self.state = injuries.InjuryState(CURRENT, today, pool=pool)
             cache.parent.mkdir(parents=True, exist_ok=True)
             pd.to_pickle(self.state, cache)
+        # the state stops at yesterday's games: whoever already played today isn't in a miss streak any more
+        for aid, a in nba_logs.load(CURRENT).items():
+            if any(g[1] >= today and g[3] and g[3] > 0 for g in a["games"][-3:]):
+                self.state.streak[int(aid)] = 0
         try:
             self.feed = nba_logs.injury_feed()
         except Exception:

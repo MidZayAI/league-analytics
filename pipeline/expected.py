@@ -81,14 +81,13 @@ LOG_PARTS = {}  # (player_id, sp) -> (model, sleeper, line FP, source) for logge
 
 def logged_game_mu(dates):
     """{(player_id, sp): pre-game projection} from the per-game log (data/history/gameproj_{season}.json):
-    the blend of our model, Sleeper and the DraftKings line, with the weights fit to graded games.
+    the blend of our model, Sleeper and the DraftKings line as it stood before tip-off.
     dates: {sp: date}. Logged numbers are frozen at tip-off, so nothing uses hindsight."""
     import json
     import gameproj
     if not gameproj.LOG.exists():
         return {}
     log = json.loads(gameproj.LOG.read_text(encoding="utf-8"))
-    w = gameproj.load_weights()
     sp_of = {d.isoformat(): sp for sp, d in dates.items()}
     # calibrate: the blend runs a little hot vs what players actually scored in the games they played,
     # so scale it so logged projections match actual points league-wide (keeps "vs projection" centered)
@@ -98,27 +97,22 @@ def logged_game_mu(dates):
         for _, day, _, mins, fp in a["games"]:
             if mins and mins > 0:
                 actual[(aid, day)] = fp
-    def blend(model, sleeper, mk):
-        if mk is not None and sleeper is not None:
-            return float(np.dot(w["market"], [model, sleeper, mk]))
-        if sleeper is not None:
-            return float(np.dot(w["nomarket"], [model, sleeper]))
-        return float(model)
     num = den = 0.0
     for day, players in log.items():
-        for aid, (model, sleeper, mk) in players.items():
+        for aid, row in players.items():
             y = actual.get((aid, day))
             if y is not None:
                 num += y
-                den += blend(model, sleeper, mk)
+                den += gameproj.logged_fp(row)[0]
     k = num / den if den > 1000 else 1.0
     out = {}
     for day, players in log.items():
         sp = sp_of.get(day)
         if sp is None:
             continue
-        for aid, (model, sleeper, mk) in players.items():
-            out[(int(aid), sp)] = max(blend(model, sleeper, mk) * k, 1.0)
+        for aid, row in players.items():
+            fp, model, sleeper, mk = gameproj.logged_fp(row)
+            out[(int(aid), sp)] = max(fp * k, 1.0)
             LOG_PARTS[(int(aid), sp)] = (round(float(model), 1), None if sleeper is None else round(float(sleeper), 1),
                                          None if mk is None else round(float(mk), 1),
                                          "L" if mk is not None and sleeper is not None else "S" if sleeper is not None else "M")

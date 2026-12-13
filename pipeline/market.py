@@ -96,6 +96,26 @@ def _erfinv(y):
     return x
 
 
+ARCHIVE = ROOT / "data" / "history" / "lines"
+
+
+def archive(props):
+    """Keep our own copy of the day's lines, one small file per game day (ESPN drops old ones):
+    {athlete id: {stat: [opening line, last line, expected value]}}. Games under way keep their last pre-game numbers."""
+    by_day = {}
+    for aid, days in props.items():
+        for day, g in days.items():
+            lines = g.get("_lines") or {}
+            by_day.setdefault(day, {})[str(aid)] = {k: [*(lines.get(k) or [None, None]), v] for k, v in g.items() if not k.startswith("_")}
+    ARCHIVE.mkdir(parents=True, exist_ok=True)
+    for day, players in by_day.items():
+        f = ARCHIVE / f"{day}.json"
+        old = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+        new = {**old, **players}
+        if new != old:
+            f.write_text(json.dumps(new, separators=(",", ":"), sort_keys=True), encoding="utf-8")
+
+
 def fetched_at():
     """When the cached lines were pulled (epoch seconds), or None."""
     if CACHE.exists():
@@ -155,6 +175,10 @@ def fetch_props(dates, force=False):
     CACHE.parent.mkdir(parents=True, exist_ok=True)
     CACHE.write_text(json.dumps({"_fetched": time.time(), "dates": list(dates), "props": out}, separators=(",", ":")),
                      encoding="utf-8")
+    try:
+        archive(out)
+    except OSError as e:  # the archive is a nice-to-have
+        print(f"market: lines not archived ({e})")
     return out
 
 

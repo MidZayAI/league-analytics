@@ -1,8 +1,8 @@
 """Waiver wire: the best free agents for the games still to come, in the league's scoring.
 
 Every upcoming NBA game (not yet started) in the rest of this matchup week and next week is valued
-with the shared per-game projection (gameproj.py: our model + Sleeper's game projection + DraftKings
-player props when posted, + injured-teammate boost), times the chance he plays.
+with the shared per-game projection (gameproj.py: our model, Sleeper's game projection and DraftKings
+player props when posted), times the chance he plays.
 Ranked by projected points per game played (the weekly games cap makes per-game quality what matters).
 Writes site/data/waivers.json; the first run of each week also stores a snapshot in
 data/history/waivers_{season}.json so the rankings can be checked against what happened.
@@ -26,7 +26,7 @@ SHOWN = 60
 STASH_SHOWN = 10
 LONG_SHOWN = 60
 MIN_PLAYS = 1.0   # expected games played in the window to be ranked normally
-AVAILABLE_SHARE = 0.6  # expected to play at least this share of his games, or he's listed as a stash
+AVAILABLE_SHARE = 0.7  # expected to play this share of the games a healthy player would, or he's listed as a stash
 IR_SLOT = 13
 
 
@@ -41,7 +41,8 @@ def windows(t, mp, sp_now):
 def score(proj, aid, p, weeks, t, sp_now, starts, now, record=False):
     """Per-week {games, plays, pts, fpg} and the overall fpg for one player."""
     pro = p.get("pro")
-    out = {"mu": round(proj.mu(aid), 1)}
+    out = {"mu": round(proj.model(aid), 1)}
+    healthy = 0.0
     sl_vals, mk_vals, best_boost = [], [], (0.0, None)
     tot_val = tot_play = 0.0
     for wk, sps in weeks.items():
@@ -58,6 +59,7 @@ def score(proj, aid, p, weeks, t, sp_now, starts, now, record=False):
                 best_boost = (g["boost"], g["why"])
             pts += g["p"] * g["fp"]
             plays += g["p"]
+            healthy += g["healthy"]
             games += 1
         # with a weekly games cap, a pickup's value is points per game played, not total volume
         out[wk] = {"games": int(games), "plays": round(plays, 1), "pts": round(pts, 1),
@@ -65,6 +67,7 @@ def score(proj, aid, p, weeks, t, sp_now, starts, now, record=False):
         tot_val, tot_play = tot_val + pts, tot_play + plays
     out["fpg"] = round(tot_val / tot_play, 1) if tot_play > 0.05 else None
     out["plays"] = round(tot_play, 1)
+    out["share"] = round(tot_play / healthy, 2) if healthy else 0.0  # of the games he'd play if healthy
     out["sleeper"] = round(sum(sl_vals) / len(sl_vals), 1) if sl_vals else None
     out["market"] = round(sum(mk_vals) / len(mk_vals), 1) if mk_vals else None
     out["boost"] = round(best_boost[0], 1) if best_boost[0] >= 0.5 else None
@@ -79,7 +82,7 @@ def build(pool, abbrev, proj, t, mp, sp_now, starts, now, roster, lt=None):
     rostered = {e["playerId"]: (tm["id"], e.get("lineupSlotId")) for tm in roster["teams"] for e in tm["roster"]["entries"]}
 
     free = [(a, p) for a, p in pool.items() if p.get("on_team", 0) == 0 and a not in rostered and p.get("pro")]
-    free.sort(key=lambda x: -max(x[1].get("sl") or 0, x[1].get("proj") or 0, x[1].get("avg") or 0, x[1].get("l15") or 0))
+    free.sort(key=lambda x: -max(proj.mu(x[0]), x[1].get("sl") or 0, x[1].get("avg") or 0, x[1].get("l15") or 0))
     # long-term: rest-of-season FP/g + upside (longterm.py), for everyone who has played this season
     if lt is None:
         try:
@@ -103,8 +106,7 @@ def build(pool, abbrev, proj, t, mp, sp_now, starts, now, roster, lt=None):
     # rank by projected points per game played; injured stash candidates (likely to miss many of their
     # games in the window) come after everyone who should actually be playing
     for r in rows:
-        games = sum(r.get(w, {}).get("games", 0) for w in weeks)
-        r["stash"] = r["plays"] < MIN_PLAYS or r["plays"] < AVAILABLE_SHARE * games
+        r["stash"] = r["plays"] < MIN_PLAYS or r["share"] < AVAILABLE_SHARE
     rows.sort(key=lambda r: (r["stash"], -(r["fpg"] or 0)))
 
     # each league team's weakest healthy players (lowest projected FP per game), for "upgrade over your worst"
@@ -144,7 +146,7 @@ def build(pool, abbrev, proj, t, mp, sp_now, starts, now, roster, lt=None):
         score(proj, r["id"], pool[r["id"]], weeks, t, sp_now, starts, now, record=True)
     snaps = json.loads(SNAP.read_text(encoding="utf-8")) if SNAP.exists() else {}
     if str(mp) not in snaps:  # first look at the week, before its games: the honest forecast to grade later
-        snaps[str(mp)] = {"ts": now, "players": [{k: r.get(k) for k in ("id", "mu", "sleeper", "espn", "fpg", "this", "next")}
+        snaps[str(mp)] = {"ts": now, "players": [{k: r.get(k) for k in ("id", "mu", "sleeper", "market", "espn", "avg", "fpg", "this", "next")}
                                                   for r in rows[:50]]}
         SNAP.parent.mkdir(parents=True, exist_ok=True)
         SNAP.write_text(json.dumps(snaps, separators=(",", ":")), encoding="utf-8")
