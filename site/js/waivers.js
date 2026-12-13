@@ -13,11 +13,11 @@ const WV_LIVE = ['market', 'sleeper', 'model']; // per-game sources: the ones dr
 const WV_SPLIT = 6; // FP between the highest and lowest live source before we call it a split
 
 window.Waivers = {
-  waivers: null, today: null, wvWin: 'both', wvSrc: 'blend', wvPos: 'All', wvTeam: '', wvOpen: null, wvMore: false, wvByeSet: false, wvTab: 'pickups',
+  waivers: null, today: null, srcCard: null, scWho: 'free', wvWin: 'both', wvSrc: 'blend', wvPos: 'All', wvTeam: '', wvOpen: null, wvMore: false, wvByeSet: false, wvTab: 'pickups',
 
   async loadWaivers() {
     const get = (f) => fetch(`data/${f}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json().then(rawData) : null)).catch(() => null);
-    [this.waivers, this.today] = await Promise.all([get('waivers.json'), get('today.json')]);
+    [this.waivers, this.today, this.srcCard] = await Promise.all([get('waivers.json'), get('today.json'), get('source_card.json')]);
   },
 
   // ---- the two switches ----
@@ -171,6 +171,47 @@ window.Waivers = {
       });
   },
   wvGoBest(id) { this.wvTab = 'pickups'; this.wvWin = this.wvBestWin; this.wvSrc = 'blend'; this.wvPos = 'All'; this.wvOpen = id; },
+
+  // ---- report card: how close each source has been (pipeline/source_card.py) ----
+  scVerdict(r, i) {
+    return i === 0 ? { txt: 'Best', tone: 'good' } : r.tied ? { txt: 'Too close to call', tone: '' } : { txt: 'Worse', tone: 'bad' };
+  },
+  scRows(list, f) {
+    const top = Math.max(0.01, ...list.map((r) => Math.abs(f(r))));
+    return list.map((r, i) => ({ ...r, ...WV_SRC.find((s) => s.k === r.k), v: f(r), w: `${Math.round((Math.max(0, f(r)) / top) * 100)}%`, verdict: this.scVerdict(r, i) }));
+  },
+  get scMiss() { const c = this.srcCard?.[this.scWho]?.line; return c ? this.scRows(c.rows, (r) => r.gap) : []; },
+  get scNoLine() { const c = this.srcCard?.[this.scWho]?.none; return c ? this.scRows(c.rows, (r) => r.gap) : []; },
+  get scPicks() { const p = this.srcCard?.picks; return p ? this.scRows(p.rows, (r) => r.got - p.base) : []; },
+  get scWeeks() {
+    const c = this.srcCard?.[this.scWho]?.line;
+    if (!c) return [];
+    return c.weeks.map((w) => {
+      const vals = WV_SRC.map((s) => w[s.k]), best = Math.min(...vals);
+      return { mp: w.mp, n: w.n, cells: WV_SRC.map((s) => ({ k: s.k, v: w[s.k], best: w[s.k] <= best + 0.005 })) };
+    });
+  },
+  scNames(rows) { const n = rows.map((r) => (r.k === 'blend' ? 'our blend' : r.k === 'model' ? 'our stats model' : r.k === 'avg' ? 'the season average' : r.label)); return n.length < 2 ? n[0] || '' : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`; },
+  get scTake() {
+    const R = this.scMiss;
+    if (!R.length) return '';
+    const top = R.filter((r, i) => i === 0 || r.tied), worst = R[R.length - 1], s = this.scNames(top);
+    return `${s[0].toUpperCase()}${s.slice(1)} ${top.length > 1 ? 'have been closest; the gap between them is too small to call' : 'has been closest'}. `
+      + (worst.tied ? '' : `${worst.label} has been furthest off, by ${fmt.n(worst.gap, 1)} more points a game.`);
+  },
+  get scPickTake() {
+    const P = this.scPicks, p = this.srcCard?.picks;
+    if (!P.length) return '';
+    const hot = P.slice().sort((a, b) => (b.said - b.got) - (a.said - a.got))[0];
+    return `Trusting ${this.scNames([P[0]])} got ${fmt.n(P[0].got, 1)} a game, against ${fmt.n(p.base, 1)} for a typical option. ${hot.label} oversold its picks most: ${fmt.n(hot.said, 1)} promised, ${fmt.n(hot.got, 1)} scored.`;
+  },
+  // one line under the source switch
+  get scHint() {
+    const c = this.srcCard?.free?.line;
+    if (!c) return '';
+    const s = this.scNames(this.scRows(c.rows, (r) => r.gap).filter((r, i) => i === 0 || r.tied));
+    return `Closest on free agents so far: ${s}`;
+  },
 
   tipTime(iso) { return iso ? new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : ''; },
   get wvTeams() {

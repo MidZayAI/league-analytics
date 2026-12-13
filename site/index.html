@@ -376,6 +376,8 @@
   .wv-strip .band { top: 5px; height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 16%, transparent); }
   .wv-strip .dot { top: 4px; width: 10px; height: 10px; margin-left: -5px; border-radius: 99px; box-shadow: 0 0 0 2px var(--surface); }
   .wv-strip .tick { top: 1px; width: 3px; height: 16px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--surface); }
+  .sc-row { display: grid; grid-template-columns: minmax(0, 1fr) 56px 64px; gap: 12px; align-items: center; padding: 8px 0; }
+  @media (min-width: 640px) { .sc-row { grid-template-columns: 150px minmax(0, 1fr) 56px 64px; } }
   .wv-tab:hover { color: var(--ink); } .wv-tab.active { color: var(--ink); border-bottom-color: var(--s1); }
   .ex-x { font-size: 13px; line-height: 1; color: var(--muted); padding: 0 3px; }
   .ex-x:hover { color: var(--bad); }
@@ -1051,7 +1053,7 @@
       </div>
 
       <div class="flex gap-1.5 overflow-x-auto pb-1 border-b" style="border-color: var(--grid)" x-show="waivers || stData">
-        <template x-for="t in [['pickups', 'Pickups'], ['openings', `Injury openings${injOpenings.length ? ' · ' + injOpenings.length : ''}`], ['stream', 'Stream or keep'], ['injuries', 'Injury report']]" :key="t[0]">
+        <template x-for="t in [['pickups', 'Pickups'], ['openings', `Injury openings${injOpenings.length ? ' · ' + injOpenings.length : ''}`], ['stream', 'Stream or keep'], ['injuries', 'Injury report'], ['card', 'Report card']]" :key="t[0]">
           <button class="wv-tab" :class="wvTab === t[0] && 'active'" @click="wvTab = t[0]; if (t[0] === 'injuries') injOpen = true" x-text="t[1]"></button>
         </template>
       </div>
@@ -1094,6 +1096,67 @@
       </div>
 
       <div class="card text-sm text-ink2" x-show="wvTab === 'openings' && !injOpenings.length">No free agent gains much from an injury right now.</div>
+      <!-- report card: how close each source has been, on the same games -->
+      <template x-if="wvTab === 'card'">
+      <div class="space-y-3">
+        <div class="card text-sm text-ink2" x-show="!scMiss.length">Not enough graded games yet.</div>
+        <div class="card" x-show="scMiss.length">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="min-w-0"><h3 class="flex items-center gap-1.5">Which source is closest?
+              <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop="o = !o" @click.outside="o = false" aria-label="How sources are graded">i</button><span class="pop" x-show="o" x-text="glossary.sourcecard"></span></span></h3>
+              <div class="sub" x-text="`Average miss per game, same ${fmt.n(srcCard?.[scWho]?.line?.n)} games for all · through ${fmt.date(srcCard?.to)}`"></div></div>
+            <div class="seg"><button :class="scWho === 'free' && 'active'" @click="scWho = 'free'">Free agents</button><button :class="scWho === 'all' && 'active'" @click="scWho = 'all'">Everyone</button></div>
+          </div>
+          <div class="font-semibold text-[14px] my-2.5" x-text="scTake"></div>
+          <div class="sc-row label"><span>Source</span><span class="hidden sm:block">Extra miss vs the best</span><span class="text-right">Miss</span><span class="text-right">Tilt</span></div>
+          <template x-for="r in scMiss" :key="scWho + r.k">
+            <div class="sc-row border-t" style="border-color: var(--grid)">
+              <span class="min-w-0"><span class="block font-semibold text-[14px]" x-text="r.label"></span><span class="stat-pill" :class="r.verdict.tone" x-text="r.verdict.txt"></span></span>
+              <span class="hidden sm:flex items-center gap-2"><span class="flex-1 h-2.5 rounded-full overflow-hidden" style="background: var(--wash)"><span class="block h-full rounded-full" :style="`width: ${r.w}; background: ${r.tied ? 'var(--data-2)' : 'var(--bad)'}`"></span></span>
+                <span class="w-28 text-[12px] text-muted tabular-nums" x-text="r.gap < 0.005 && !r.tied ? '–' : `+${fmt.n(r.gap, 2)} (${fmt.signed(r.ci[0], 1)} to ${fmt.signed(r.ci[1], 1)})`"></span></span>
+              <span class="text-right font-bold tabular-nums" x-text="fmt.n(r.miss, 1)"></span>
+              <span class="text-right text-[13px] tabular-nums text-ink2" x-text="Math.abs(r.tilt) < 0.25 ? 'even' : `${fmt.n(Math.abs(r.tilt), 1)} ${r.tilt < 0 ? 'high' : 'low'}`"></span>
+            </div>
+          </template>
+          <div class="text-[12.5px] text-muted mt-2">One NBA game swings a lot, so every source misses by about 10 points. Tilt = how far it runs too high or too low on average.</div>
+        </div>
+
+        <div class="card" x-show="scPicks.length">
+          <h3 x-text="`If you took each source’s top ${srcCard?.picks?.top} free agents every day`"></h3>
+          <div class="sub" x-text="`${srcCard?.picks?.days} days, choosing from the same players each day (about ${fmt.n(srcCard?.picks?.pool, 0)}, all with a betting line)`"></div>
+          <div class="font-semibold text-[14px] my-2.5" x-text="scPickTake"></div>
+          <div class="sc-row label"><span>Source</span><span class="hidden sm:block">Above a typical free agent</span><span class="text-right">Scored</span><span class="text-right">Said</span></div>
+          <template x-for="r in scPicks" :key="'p' + r.k">
+            <div class="sc-row border-t" style="border-color: var(--grid)">
+              <span class="min-w-0"><span class="block font-semibold text-[14px]" x-text="r.label"></span><span class="stat-pill" :class="r.verdict.tone" x-text="r.verdict.txt"></span></span>
+              <span class="hidden sm:flex items-center gap-2"><span class="flex-1 h-2.5 rounded-full overflow-hidden" style="background: var(--wash)"><span class="block h-full rounded-full" :style="`width: ${r.w}; background: var(--good)`"></span></span>
+                <span class="w-28 text-[12px] text-muted tabular-nums" x-text="fmt.signed(r.v, 1)"></span></span>
+              <span class="text-right font-bold tabular-nums" x-text="fmt.n(r.got, 1)"></span>
+              <span class="text-right text-[13px] tabular-nums text-ink2" x-text="fmt.n(r.said, 1)"></span>
+            </div>
+          </template>
+        </div>
+
+        <div class="card !px-0" x-show="scWeeks.length">
+          <div class="px-4"><h3>Week by week</h3><div class="sub">Average miss each week. Green = closest that week. Single weeks are noisy; the totals above matter more.</div></div>
+          <div class="overflow-x-auto mt-2"><table class="tbl w-full">
+            <thead><tr><th class="!pl-4">Week</th><template x-for="s in wvSources" :key="s.k"><th class="num !text-right" x-text="{ blend: 'Blend', model: 'Stats', avg: 'Avg' }[s.k] || s.label"></th></template></tr></thead>
+            <tbody><template x-for="w in scWeeks" :key="scWho + w.mp"><tr><td class="!pl-4" x-text="w.mp"></td>
+              <template x-for="c in w.cells" :key="c.k"><td class="num tabular-nums" :class="c.best && 'font-bold'" :style="c.best ? 'background: color-mix(in srgb, var(--good) 22%, transparent)' : ''" x-text="fmt.n(c.v, 1)"></td></template></tr></template></tbody>
+          </table></div>
+        </div>
+
+        <div class="card" x-show="scNoLine.length">
+          <h3>Games without a betting line</h3>
+          <div class="sub" x-text="`${fmt.n(srcCard?.[scWho]?.none?.n)} games, mostly deeper bench players`"></div>
+          <template x-for="r in scNoLine" :key="'n' + scWho + r.k">
+            <div class="flex items-center gap-2 py-1.5 border-t text-[14px]" style="border-color: var(--grid)"><span class="flex-1" x-text="r.label"></span><span class="stat-pill" :class="r.verdict.tone" x-text="r.verdict.txt"></span><span class="w-12 text-right font-bold tabular-nums" x-text="fmt.n(r.miss, 1)"></span></div>
+          </template>
+        </div>
+        <div class="text-[12.5px] text-muted" x-show="srcCard && !scNoLine.length">Games without a betting line are graded too, once there are 100 of them with numbers saved within a day of the game.</div>
+      </div>
+      </template>
+
       <!-- pickups: one list, two switches (when, and whose projection) -->
       <div x-show="waivers && wvTab === 'pickups'" class="space-y-3">
         <div class="flex gap-1.5 overflow-x-auto pb-0.5">
@@ -1105,7 +1168,7 @@
           </select>
         </div>
         <div class="card !p-3 space-y-2">
-          <div class="flex items-center gap-1.5 overflow-x-auto">
+          <div class="flex flex-wrap items-center gap-1.5">
             <span class="label shrink-0 mr-1">Rank by</span>
             <template x-for="s in wvSources" :key="s.k">
               <button class="wv-src" :class="wvSrc === s.k && 'active'" :disabled="s.off" :title="s.off ? 'Only covers upcoming games' : ''" :aria-pressed="wvSrc === s.k" @click="wvSetSrc(s.k)">
@@ -1113,6 +1176,7 @@
             </template>
           </div>
           <div class="text-[12.5px] text-muted" x-text="wvSrcNote"></div>
+          <button class="text-[12.5px] text-left text-ink2 hover:underline" x-show="scHint" @click="wvTab = 'card'"><span x-text="scHint"></span> <span style="color: var(--s1)">Report card &rarr;</span></button>
         </div>
 
         <!-- today: start/sit for the chosen team -->
@@ -6400,7 +6464,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=016b3cf792"></script>
-<script src="js/core.js?v=c998015529"></script>
+<script src="js/core.js?v=bc5fe28b92"></script>
 <script src="js/legacy.js?v=b630601262"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
@@ -6408,7 +6472,7 @@
 <script src="js/history.js?v=cbea9e385d"></script>
 <script src="js/odds.js?v=9c439c229f"></script>
 <script src="js/injuries.js?v=7207da1b9a"></script>
-<script src="js/waivers.js?v=21153d652d"></script>
+<script src="js/waivers.js?v=886ce672b6"></script>
 <script src="js/trades.js?v=6be376ef78"></script>
 <script src="js/draft.js?v=4b0e80ba25"></script>
 <script src="js/swings.js?v=52f2022e27"></script>

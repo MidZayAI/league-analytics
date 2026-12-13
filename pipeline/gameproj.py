@@ -34,7 +34,8 @@ from espn_client import ROOT  # noqa: E402
 CURRENT = int(os.environ.get("SEASON", 2027))
 LOG = ROOT / "data" / "history" / f"gameproj_{CURRENT}.json"
 BLEND = ROOT / "data" / "history" / f"blend_{CURRENT}.json"
-DEFAULT = {"market": [0.15, 0.10, 0.75], "nomarket": [0.39, 0.61]}  # [model, sleeper(, market)]
+DEFAULT = {"market": [0.15, 0.10, 0.75], "nomarket": [0.5, 0.5]}  # [model, sleeper(, market)]
+# (best model share without a line: 0.39 on 2025-26, 0.51 on 2026-27, 0.69 on the week-ahead waiver lists)
 # weights of the formula used up to Dec 12, 2026 (log rows with 3 numbers): those games keep them
 OLD_WEIGHTS = {"market": [0.183, 0.085, 0.732], "nomarket": [0.69, 0.31]}
 SHRINK_N = 1500
@@ -69,6 +70,17 @@ def form_fp(games, prev):
     return max(0.0, a + b * form + c * (float(f.mean()) if len(f) else form))
 
 
+def prev_rates():
+    """{player: (fp, minutes) per game} last season, or the season before if he missed it (10+ games)."""
+    out = {}
+    for season in (CURRENT - 2, CURRENT - 1):
+        for a, v in nba_logs.load(season).items():
+            g = [(x[3], x[4]) for x in v["games"] if x[3] and x[3] > 0]
+            if len(g) >= 10:
+                out[int(a)] = (float(np.mean([x[1] for x in g])), float(np.mean([x[0] for x in g])))
+    return out
+
+
 def healthy_play(minutes, share, h):
     """Chance a healthy player plays his team's game h games from now."""
     m = min(max(minutes, 0.0), 36.0)
@@ -98,12 +110,7 @@ class GameProjector:
         self.sleeper_days = {d for d, n in count.items() if n >= 30}
         self.games = {int(a): [(g[3], g[4]) for g in sorted(v["games"], key=lambda g: g[1]) if g[3] and g[3] > 0]
                       for a, v in nba_logs.load(CURRENT).items()}
-        self.prev = {}
-        for season in (CURRENT - 2, CURRENT - 1):  # last season, or the one before if he missed it
-            for a, v in nba_logs.load(season).items():
-                g = [(x[3], x[4]) for x in v["games"] if x[3] and x[3] > 0]
-                if len(g) >= 10:
-                    self.prev[int(a)] = (float(np.mean([x[1] for x in g])), float(np.mean([x[0] for x in g])))
+        self.prev = prev_rates()
 
     def model(self, aid):
         """Our formula for this player, with no injury boost."""
@@ -153,7 +160,7 @@ class GameProjector:
         if sl and sl.get("min") == 0:
             p *= 0.25  # Sleeper doesn't expect him to play
         if record:
-            self.logged[(aid, day)] = [round(model, 2), sleeper, mk, round(fp, 2), round(p, 2)]
+            self.logged[(aid, day)] = [round(model, 2), sleeper, mk, round(fp, 2), round(p, 2), date.today().isoformat()]
         return {"fp": fp, "p": p, "healthy": healthy, "parts": {"model": round(model, 1), "sleeper": sleeper, "market": mk},
                 "boost": b, "why": why}
 
@@ -178,6 +185,15 @@ def blend(weights, model, sleeper, mk):
         w = weights["nomarket"]
         return float(w[0] * model + w[1] * sleeper)
     return float(model)
+
+
+def fresh(row, day):
+    """Was this log row written within a day of the game? A player who dropped off the lists keeps his
+    last, days-old numbers, and grading those would punish Sleeper for news it has since priced in.
+    A betting line only exists a day ahead, so a row with one is fresh by definition."""
+    if row[2] is not None:
+        return True
+    return len(row) > 5 and (date.fromisoformat(day) - date.fromisoformat(row[5])).days <= 1
 
 
 def logged_fp(row):
@@ -222,7 +238,7 @@ def grade(today=None, verbose=True):
         if day >= today:
             continue
         for aid, row in players.items():
-            if len(row) < 4:
+            if len(row) < 4 or not fresh(row, day):
                 continue  # the old formula's numbers say nothing about the new one's weight
             model, sleeper, mk = row[:3]
             y = actual.get((aid, day))

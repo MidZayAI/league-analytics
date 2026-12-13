@@ -658,6 +658,13 @@ def main():
                 traceback.print_exc()
                 print(f"stream live skipped: {e}")
         proj.save_log()
+        try:  # how close each projection source has been; never fails the refresh
+            import source_card
+            source_card.build(t, pool, dates[sp_now].isoformat())
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            print(f"source card skipped: {e}")
     try:  # power rankings + management (reads the files written above); never fails the refresh
         import power
         power.build()

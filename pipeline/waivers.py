@@ -23,6 +23,7 @@ OUT = ROOT / "site" / "data" / "waivers.json"
 SNAP = ROOT / "data" / "history" / f"waivers_{CURRENT}.json"
 CANDIDATES = 200   # free agents scored (by projection / season average)
 SHOWN = 60
+SNAP_ROWS = 120    # kept in the weekly snapshot: deep enough for every source to have its own top 10
 SRC_SHOWN = 30     # best by each single source, for the page's source switch
 STASH_SHOWN = 10
 LONG_SHOWN = 60
@@ -165,12 +166,15 @@ def build(pool, abbrev, proj, t, mp, sp_now, starts, now, roster, lt=None):
                                         if t2 == tid and sl != IR_SLOT and a in lt and a in pool), key=lambda r: r["ros"])[:3]
                           for tid in {t2 for t2, _ in rostered.values()}}}
     OUT.write_text(json.dumps(out, default=float, separators=(",", ":")), encoding="utf-8")
-    for r in out["players"]:  # log the shown free agents' pre-game numbers for grading the blend
-        score(proj, r["id"], pool[r["id"]], weeks, t, sp_now, starts, now, record=True)
+    # log every candidate's pre-game numbers for grading the sources: today's and tomorrow's games only,
+    # so nobody who drops out of the candidates is graded on days-old numbers
+    soon = {w: [sp for sp in sps if sp <= sp_now + 1] for w, sps in weeks.items()}
+    for aid, p in free[:CANDIDATES]:
+        score(proj, aid, p, soon, t, sp_now, starts, now, record=True)
     snaps = json.loads(SNAP.read_text(encoding="utf-8")) if SNAP.exists() else {}
     if str(mp) not in snaps:  # first look at the week, before its games: the honest forecast to grade later
         snaps[str(mp)] = {"ts": now, "players": [{k: r.get(k) for k in ("id", "mu", "sleeper", "market", "espn", "avg", "fpg", "this", "next")}
-                                                  for r in rows[:50]]}
+                                                  for r in rows[:SNAP_ROWS]]}
         SNAP.parent.mkdir(parents=True, exist_ok=True)
         SNAP.write_text(json.dumps(snaps, separators=(",", ":")), encoding="utf-8")
     top = ", ".join(f"{r['name']} {r['fpg']}/g" for r in rows[:5])
