@@ -14,13 +14,12 @@ import time
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import injuries  # noqa: E402
 import season_sim as ss  # noqa: E402
 from espn_client import ROOT  # noqa: E402
-from normalize import TIDY, cached_seasons, load_season  # noqa: E402
+from normalize import cached_seasons, load_season  # noqa: E402
 from projections import HistoryModel  # noqa: E402
 
 PARAMS_FILE = Path(__file__).resolve().parent / "model_params.json"
@@ -30,20 +29,24 @@ SHRINKS = [0.4, 0.6, 0.8, 1.0]
 SIMS = 3000
 
 
-def fit_week_cv(seasons):
-    """Spread of actual weekly scores around the pregame expectation (7-day regular weeks)."""
+def fit_week_cv(seasons, tables, model):
+    """Spread of actual weekly scores around the pregame expectation (7-day regular weeks).
+    Leaves out teams that stopped managing (build.py's inactive rule): their zero-point weeks aren't
+    scoring luck, and six of them in 2023-24 alone pushed the fit from 0.106 to 0.152."""
+    from build import INACTIVE_UNUSED, INACTIVE_WEEKS, expected_cached  # the pipeline's own cache, built when missing
     ratios = []
     for s in seasons:
-        path = TIDY / f"expected_{s}.pkl"
-        if not path.exists():
-            continue
-        w, _ = pd.read_pickle(path)
-        t = load_season(s)
+        t = tables[s]
+        w, _ = expected_cached(s, t, model)
         caps = t["caps"].set_index("mp")
         reg = set(t["matchups"][~t["matchups"].playoff].mp)
+        bad = (w.mp.isin(reg) & (w.unused_games >= INACTIVE_UNUSED)).groupby(w.team_id).sum()
+        w = w[~w.team_id.isin(bad[bad >= INACTIVE_WEEKS].index)]
         w = w[w.mp.isin(reg) & (w.e0 > 0) & w.mp.map(lambda m: caps.loc[m].days <= 7)]
         ratios += list(w.actual / w.e0 - 1)
-    return float(np.std(ratios)) if ratios else ss.DEFAULTS["week_cv"]
+    if not ratios:
+        raise RuntimeError("no finished weeks to fit week_cv on")
+    return float(np.std(ratios))
 
 
 def season_games(t, reg_mps):
@@ -119,7 +122,7 @@ def main():
         week_cv = kept["week_cv"]
         print(f"keeping saved params: {kept}")
     else:
-        week_cv = fit_week_cv(bt)
+        week_cv = fit_week_cv(bt, tables, model)
         print(f"week-to-week cv (fitted): {week_cv:.3f}")
 
     if "--injuries" in sys.argv:  # compare injury components at the saved (tuned) params
