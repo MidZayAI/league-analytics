@@ -284,13 +284,23 @@
   .sf-wp i { display: block; height: 100%; }
   .sf-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
   .sf-tags span { font-size: 22px; font-weight: 700; padding: 8px 18px; border-radius: 99px; background: var(--surface); color: var(--ink2); }
-  .sf-game { flex: 1; border-radius: 22px; background: var(--surface); padding: 0 26px; display: flex; flex-direction: column; justify-content: center; gap: 8px; min-height: 0; }
-  .sf-gl { display: grid; grid-template-columns: 64px minmax(0, 1fr) 140px 24px 140px minmax(0, 1fr) 64px; align-items: center; gap: 16px; }
-  .sf-game .sf-logo { width: 64px; height: 64px; border-radius: 16px; }
-  .sf-game .sf-name { font-size: 28px; } .sf-game .sf-name.r { text-align: right; }
-  .sf-gp { font-size: 46px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-  .sf-gv { text-align: center; color: var(--muted); font-size: 28px; }
-  .sf-game .lose { color: var(--muted); }
+  .sf-game { flex: 1; border-radius: 22px; background: var(--surface); padding: 0 28px; display: flex; flex-direction: column; justify-content: center; gap: 14px; min-height: 0; }
+  .sf-gl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+  .sf-gs { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 20px; min-width: 0; }
+  .sf-gs.r { grid-template-columns: minmax(0, 1fr) auto; text-align: right; } .sf-gs.r .sf-logo { order: 2; }
+  .sf-game .sf-logo { width: 96px; height: 96px; border-radius: 22px; }
+  .sf-gn { font-size: calc(31px * var(--fit, 1)); line-height: 42px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sf-gp { font-size: 56px; line-height: 1.05; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+  .sf-gp small { font-size: 22px; font-weight: 700; letter-spacing: 0; color: var(--muted); margin-left: 10px; }
+  .sf-gx { font-size: 21px; line-height: 1.3; color: var(--muted); white-space: nowrap; }
+  .sf-gs.lose .sf-gn, .sf-gs.lose .sf-gp, .sf-gb .lose { color: var(--ink2); }
+  .sf-gb { display: grid; grid-template-columns: 62px minmax(0, 1fr) 62px; align-items: center; gap: 14px; font-size: 25px; font-variant-numeric: tabular-nums; }
+  .sf-gb .sf-wp { height: 14px; }
+  .sf-gi { text-align: center; font-size: 23px; font-weight: 600; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sf-post .sf-game.tight { gap: 8px; } .sf-post .tight .sf-logo { width: 78px; height: 78px; } .sf-post .tight .sf-gp { font-size: 44px; } .sf-post .tight .sf-gn { line-height: 38px; }
+  .sf-story .sf-game { gap: 26px; } .sf-story .sf-game .sf-logo { width: 120px; height: 120px; }
+  .sf-story .sf-gp { font-size: 74px; } .sf-story .sf-gx { font-size: 22px; } .sf-story .sf-gb { font-size: 29px; } .sf-story .sf-gb .sf-wp { height: 18px; }
+  .sf-story .sf-gi { font-size: 26px; }
   .sf-trade { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; flex: 1; min-height: 0; }
   .sf-tside { padding: 24px 26px; gap: 14px; }
   .sf-grade { font-size: 44px; font-weight: 900; }
@@ -645,7 +655,7 @@
           <div class="text-[12.5px] text-ink2" x-text="weekHeader?.dates"></div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <button class="btn-ghost !text-ink font-semibold" x-show="!isNextWeek && (isLiveWeek ? live?.matchups?.length : weekGames.length)" @click="shareWeek()">Share week</button>
+          <button class="btn-ghost !text-ink font-semibold" x-show="previewGames.length || (isLiveWeek ? live?.matchups?.length : weekGames.length)" @click="shareWeek()">Share week</button>
           <a x-show="live?.active && !isLiveWeek" :href="`#/live/${live?.season}/${live?.mp}`" class="chip accent font-semibold !text-[12.5px] !py-1"><span class="live-dot pulse"></span>Back to live week</a>
           <span class="chip !text-[12.5px] !py-1" x-show="!isNextWeek && history?.luck_scale?.length"><span>Luck in wins</span>
             <span class="info-wrap" x-data="{ o: false }"><button class="info" @click.stop.prevent="o = !o" @click.outside="o = false" aria-label="How luck converts to wins">i</button><span class="pop" style="position: fixed; top: 110px; left: 50%; width: min(320px, 90vw)" x-show="o" @click.stop>
@@ -6101,14 +6111,32 @@
         <template x-if="share?.kind === 'week'">
           <div class="contents">
             <div class="sf-tier" x-text="share?.tag"></div>
-            <template x-for="(g, i) in share?.games || []" :key="i">
-              <div class="sf-game">
+            <template x-for="(g, i) in share?.games || []" :key="`${share?.head}${share?.sub}${i}`">
+              <div class="sf-game" :class="(share?.games?.length || 0) > 4 && 'tight'">
                 <div class="sf-gl">
-                  <img class="sf-logo" crossorigin="anonymous" :src="g.a.logo" alt=""><div class="sf-name" :class="!g.a.win && 'lose'" x-text="g.a.name"></div><div class="sf-gp" style="text-align: right" :class="!g.a.win && 'lose'" x-text="g.a.pts"></div>
-                  <div class="sf-gv">–</div>
-                  <div class="sf-gp" :class="!g.b.win && 'lose'" x-text="g.b.pts"></div><div class="sf-name r" :class="!g.b.win && 'lose'" x-text="g.b.name"></div><img class="sf-logo" crossorigin="anonymous" :src="g.b.logo" alt="">
+                  <div class="sf-gs" :class="!g.a.up && 'lose'">
+                    <img class="sf-logo" crossorigin="anonymous" :src="g.a.logo" alt="">
+                    <div style="min-width: 0">
+                      <div class="sf-gn" :style="`--fit: ${g.a.fit}`" x-text="g.a.name"></div>
+                      <div class="sf-gp"><span x-text="g.a.big"></span><small x-show="g.a.label" x-text="g.a.label"></small></div>
+                      <div class="sf-gx" x-text="g.a.sub"></div>
+                    </div>
+                  </div>
+                  <div class="sf-gs r" :class="!g.b.up && 'lose'">
+                    <img class="sf-logo" crossorigin="anonymous" :src="g.b.logo" alt="">
+                    <div style="min-width: 0">
+                      <div class="sf-gn" :style="`--fit: ${g.b.fit}`" x-text="g.b.name"></div>
+                      <div class="sf-gp"><span x-text="g.b.big"></span><small x-show="g.b.label" x-text="g.b.label"></small></div>
+                      <div class="sf-gx" x-text="g.b.sub"></div>
+                    </div>
+                  </div>
                 </div>
-                <div class="sf-meta" style="text-align: center" x-text="g.info"></div>
+                <template x-if="g.bar"><div class="sf-gb">
+                  <b :class="g.bar.p[0] < g.bar.p[1] && 'lose'" x-text="g.bar.p[0] + '%'"></b>
+                  <div class="sf-wp"><i :style="`width: ${g.bar.w}%; background: ${g.bar.c[0]}`"></i><i :style="`flex: 1; background: ${g.bar.c[1]}`"></i></div>
+                  <b style="text-align: right" :class="g.bar.p[1] < g.bar.p[0] && 'lose'" x-text="g.bar.p[1] + '%'"></b>
+                </div></template>
+                <div class="sf-gi" x-show="g.info" x-text="g.info"></div>
               </div>
             </template>
           </div>
@@ -6469,7 +6497,7 @@
 <script src="js/viz.js?v=14f381eba8"></script>
 <script src="js/takeaways.js?v=695e0359ff"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
-<script src="js/share.js?v=17b3331dee"></script>
+<script src="js/share.js?v=c076cc61ac"></script>
 <script src="js/power.js?v=bf9d969ecf"></script>
 <script src="js/scale.js?v=96e1341974"></script>
 <script src="js/app.js?v=6e990a1373"></script>

@@ -250,21 +250,34 @@ window.Share = {
     this.shareStart({ kind: 'duel', page: 'matchup', slug: `${fmt.seasonLabel(S)}-wk${this.weekSel}`, title: 'Matchup',
       head: `Week ${this.weekSel}`, sub: `${fmt.seasonLabel(S)} season · ${this.wkDates(this.weekSel)}`, ...o });
   },
+  // Before the first game: projected scores. During the week: the score, with where it's headed. After: the score vs the projection.
   shareWeek() {
-    const S = this.season, mp = this.weekSel, sd = (x, pts, win) => ({ logo: this.logoOf(x.team_id, S), name: this.tname(x.team_id) || x.name, pts: fmt.n(pts), win });
-    let games, tag;
-    if (this.isLiveWeek) {
-      tag = `Live · ${this.liveDayLabel}`;
-      games = (this.live?.matchups || []).map((m) => ({ a: sd(m.home, m.home.pts, m.home.pts >= m.away.pts), b: sd(m.away, m.away.pts, m.away.pts > m.home.pts),
-        info: `win chance ${fmt.pct(m.home.win_prob, 0)} – ${fmt.pct(m.away.win_prob, 0)}` }));
+    const S = this.season, P = this.previewGames, next = P.length > 0, mp = next ? this.nextWeek.mp : this.weekSel;
+    const side = (x, big, label, sub, up) => { const name = this.tname(x.team_id) || x.name || '';
+      return { logo: this.logoOf(x.team_id, S), name, fit: Math.min(1, 16.5 / Math.max(1, name.length)), big: fmt.n(big), label, sub, up }; };
+    const bar = (m) => { const p = Math.round(m.home.win_prob * 100);  // the two sides always add to 100
+      return { p: [p, 100 - p], w: m.home.win_prob * 100, c: [this.teamColor(m.home.team_id, S), this.teamColor(m.away.team_id, S)] }; };
+    let games, tag, head;
+    if (next || this.isLiveWeek) {
+      const M = next ? P : this.live?.matchups || [];
+      const on = !next && M.some((m) => m.home.pts || m.away.pts || m.home.gp_used || m.away.gp_used);
+      head = on ? `Week ${mp} scoreboard` : `Week ${mp} projections`;
+      tag = `${on ? `Live \u00b7 ${this.liveDayLabel}` : 'Projected final scores'} \u00b7 bar = win chance`;
+      games = M.map((m) => {
+        const sd = (x, y) => (on
+          ? side(x, x.pts, '', `headed for ${fmt.n(x.proj)} \u00b7 ${x.rem_cap} game${x.rem_cap === 1 ? '' : 's'} left`, x.pts === y.pts ? x.proj >= y.proj : x.pts > y.pts)
+          : side(x, x.proj, 'proj', x.p10 != null ? `likely ${fmt.n(x.p10)}\u2013${fmt.n(x.p90)}` : `${x.games} games for ${this.nextWeek.cap} spots`, x.proj >= y.proj));
+        return { a: sd(m.home, m.away), b: sd(m.away, m.home), bar: bar(m) };
+      });
     } else {
-      tag = 'Final';
-      games = this.gamesFor(mp).map((g) => ({ a: sd(g.a, g.a.pts, true), b: sd(g.b, g.b.pts, false),
-        info: [`won by ${fmt.n(Math.abs(g.a.pts - g.b.pts))}`, ...g.tags.map((t) => t.label)].join(' · ') }));
+      head = `Week ${mp} results`; tag = 'Final';
+      const sd = (x, up) => side(x, x.pts, '', x.e0 ? `projected ${fmt.n(x.e0)}` : '', up);
+      games = this.gamesFor(mp).map((g) => ({ a: sd(g.a, true), b: sd(g.b, false),
+        info: [`Won by ${fmt.n(Math.abs(g.a.pts - g.b.pts))}`, ...g.tags.map((t) => t.label)].join(' \u00b7 ') }));
     }
     if (!games.length) return;
     this.shareStart({ kind: 'week', page: 'week', slug: `${fmt.seasonLabel(S)}-wk${mp}`, title: `Week ${mp}`,
-      head: `Week ${mp} results`, sub: `${fmt.seasonLabel(S)} season · ${this.wkDates(mp)}`, tag, games });
+      head, sub: `${fmt.seasonLabel(S)} season \u00b7 ${this.wkDates(mp)}`, tag, games });
   },
   // ---------- moves: one trade's verdict card
   shareTrade(tr) {
