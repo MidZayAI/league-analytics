@@ -273,6 +273,11 @@
   .sf-side .sf-meta { font-size: 23px; }
   .sf-score { font-size: 96px; font-weight: 900; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
   .sf-side.lose .sf-score, .sf-side.lose .sf-name { color: var(--muted); }
+  .sf-dt { min-width: 0; } .sf-dt .k { font-size: 18px; } .sf-dt.r { text-align: right; } .sf-dt.r .sf-pl { flex-direction: row-reverse; }
+  .sf-dt .sf-pl b { font-size: 30px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .sf-story .sf-duel { gap: 52px; } .sf-story .sf-side .sf-logo { width: 150px; height: 150px; } .sf-story .sf-side .sf-score { font-size: 124px; }
+  .sf-story .sf-side .sf-meta { font-size: 28px; } .sf-story .sf-dt .sf-pl { margin-top: 24px; } .sf-story .sf-dt .sf-pl img { width: 84px; height: 64px; } .sf-story .sf-dt .k { font-size: 21px; }
+  .sf-post .sf-duel:has(.sf-dt .sf-pl) { gap: 26px; } .sf-post .sf-duel:has(.sf-dt .sf-pl) .sf-side { gap: 8px; }
   .sf-wf { width: 100%; display: flex; flex-direction: column; gap: 9px; margin-top: 14px; text-align: left; }
   .sf-wf > div { display: grid; grid-template-columns: 150px minmax(0, 1fr) 80px; align-items: center; gap: 12px; font-size: 19px; color: var(--ink2); }
   .sf-wf .t { position: relative; height: 14px; } .sf-wf i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--muted); }
@@ -6088,7 +6093,7 @@
                 <template x-for="(d, i) in share?.sides || []" :key="i">
                   <div class="sf-side" :class="[i === 1 && 'r', !d.win && 'lose']">
                     <img class="sf-logo" crossorigin="anonymous" :src="d.logo" alt="">
-                    <div class="sf-name" x-text="d.name"></div>
+                    <div class="sf-name" :style="`font-size: ${36 * d.fit}px; line-height: 44px`" x-text="d.name"></div>
                     <div class="sf-score" x-text="d.score"></div>
                     <template x-for="(t, j) in d?.stats || []" :key="j"><div class="sf-meta" x-text="t"></div></template>
                     <div x-show="d.pill"><span class="sf-pill" :style="d.pill?.style" x-text="d.pill?.txt"></span></div>
@@ -6096,10 +6101,18 @@
                   </div>
                 </template>
               </div>
+              <div class="sf-duel-g" x-show="share?.sides?.[0]?.top">
+                <template x-for="(d, i) in share?.sides || []" :key="'t' + i">
+                  <div class="sf-dt" :class="i === 1 && 'r'">
+                    <div class="k">Top projected</div>
+                    <template x-for="(q, j) in d?.top || []" :key="j"><div class="sf-pl"><img crossorigin="anonymous" :src="q.hs" alt=""><div style="min-width: 0; flex: 1"><div class="n" :style="`font-size: ${25 * q.fit}px; line-height: 32px`" x-text="q.name"></div><div class="s" x-text="q.sub"></div></div><b x-text="q.val"></b></div></template>
+                  </div>
+                </template>
+              </div>
               <template x-if="share?.wp">
                 <div>
-                  <div class="sf-wpl"><span x-text="fmt.pct(share.wp[0], 0)"></span><span>win chance</span><span x-text="fmt.pct(share.wp[1], 0)"></span></div>
-                  <div class="sf-wp"><i :style="`width: ${share.wp[0] * 100}%; background: ${share.wpc[0]}`"></i><i :style="`width: ${share.wp[1] * 100}%; background: ${share.wpc[1]}`"></i></div>
+                  <div class="sf-wpl"><span x-text="share?.wpt?.[0]"></span><span>win chance</span><span x-text="share?.wpt?.[1]"></span></div>
+                  <div class="sf-wp"><i :style="`width: ${(share?.wp?.[0] || 0) * 100}%; background: ${share?.wpc?.[0]}`"></i><i :style="`flex: 1; background: ${share?.wpc?.[1]}`"></i></div>
                 </div>
               </template>
             </div>
@@ -6497,7 +6510,7 @@
 <script src="js/viz.js?v=14f381eba8"></script>
 <script src="js/takeaways.js?v=695e0359ff"></script>
 <script src="js/health.js?v=57c0640ec0"></script>
-<script src="js/share.js?v=c076cc61ac"></script>
+<script src="js/share.js?v=38d5542f45"></script>
 <script src="js/power.js?v=bf9d969ecf"></script>
 <script src="js/scale.js?v=96e1341974"></script>
 <script src="js/app.js?v=6e990a1373"></script>

@@ -232,13 +232,20 @@ window.Share = {
     const L = this.h2hLive, P = this.h2hPast, S = this.season;
     if (!L && !P) return;
     const wf = (bd) => (bd ? this.vzWaterfall(bd).map((r) => ({ label: r.label, txt: r.txt, kind: r.kind, bar: r.bar })) : []);
-    const side = (x, win, score, stats, pill) => ({ logo: this.logoOf(x.team_id, S), name: this.tname(x.team_id) || x.name, win, score: fmt.n(score), stats: stats.filter(Boolean), pill,
+    const side = (x, win, score, stats, pill) => ({ logo: this.logoOf(x.team_id, S), name: this.tname(x.team_id) || x.name, fit: Math.min(1, 19 / Math.max(1, (this.tname(x.team_id) || x.name || '').length)), win, score: fmt.n(score), stats: stats.filter(Boolean), pill,
       wf: wf(L ? (x.expected_so_far?.games_used || x.expected_so_far?.in_progress ? x.expected_so_far : null) : x.missed ? x : null) });
     let o;
     if (L) {
-      const sd = (x, y) => side(x, x.pts >= y.pts, x.pts, [`proj ${fmt.n(x.proj)} (${fmt.n(x.p10)}–${fmt.n(x.p90)})`, `${fmt.n(x.gp_used)}/${x.cap} games · ${x.rem_cap} left`],
-        this.luckChip(x.expected_so_far?.luck_w, x.expected_so_far?.pct?.luck, true));
-      o = { tag: `Live · ${this.liveDayLabel}`, sides: [sd(L.home, L.away), sd(L.away, L.home)],
+      // nothing played yet: lead with the projected score, not 0 - 0
+      const on = [L.home, L.away].some((x) => x.pts || x.gp_used), p = Math.round(L.home.win_prob * 100);
+      // each player's games this week x his chance to play, for the top projected players
+      const load = (x) => (x.players || []).map((q) => { const g = (q.days || []).filter((d) => d.state === 'game');
+        return { hs: this.headshot(q.id), name: q.name, n: g.length, v: g.reduce((t, d) => t + d.p * d.fp, 0) }; });
+      const top = (x) => load(x).sort((a, b) => b.v - a.v).slice(0, 4).map((q) => ({ ...q, sub: `${q.n} game${q.n === 1 ? '' : 's'}`, fit: Math.min(1, 17 / Math.max(1, String(q.name).length)), val: fmt.n(q.v) }));
+      const sd = (x, y) => (!on ? { ...side(x, x.proj >= y.proj, x.proj, [`likely ${fmt.n(x.p10)}\u2013${fmt.n(x.p90)}`, `${load(x).reduce((t, q) => t + q.n, 0)} games for ${x.cap} spots`]), top: top(x) }
+        : side(x, x.pts === y.pts ? x.proj >= y.proj : x.pts > y.pts, x.pts, [`proj ${fmt.n(x.proj)} (${fmt.n(x.p10)}–${fmt.n(x.p90)})`, `${fmt.n(x.gp_used)}/${x.cap} games · ${x.rem_cap} left`],
+        this.luckChip(x.expected_so_far?.luck_w, x.expected_so_far?.pct?.luck, true)));
+      o = { tag: on ? `Live · ${this.liveDayLabel}` : 'Projected final score', wpt: [`${p}%`, `${100 - p}%`], sides: [sd(L.home, L.away), sd(L.away, L.home)],
         wp: [L.home.win_prob, L.away.win_prob], wpc: [this.teamColor(L.home.team_id, S), this.teamColor(L.away.team_id, S)], note: this.favoredWhy(L), tags: [] };
     } else {
       const pg = (x) => this.pregameP(S, x.mp, x.team_id);
@@ -323,7 +330,8 @@ window.Share = {
       if (!el) throw new Error('Nothing to render');
       await Promise.all([...el.querySelectorAll('img')].map((i) => (i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; }))));
       const [width, height] = this.shareDims;
-      const opts = { width, height, pixelRatio: 1, style: { position: 'static', left: '0', top: '0', margin: '0' } };
+      // includeQueryParams: player photos differ only after the '?', and its image cache ignores that part by default
+      const opts = { width, height, pixelRatio: 1, includeQueryParams: true, style: { position: 'static', left: '0', top: '0', margin: '0' } };
       // render a clean copy: Alpine's :attr / @event attributes are invalid XML inside the SVG html-to-image builds
       const copy = el.cloneNode(true);
       copy.removeAttribute('id');
