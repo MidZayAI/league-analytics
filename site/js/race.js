@@ -236,7 +236,15 @@ window.Race = {
     };
   },
   async racePrep(fmt) { this.raceChartImg = await this.raceChartImage(fmt); },
-  raceChart() { const o = this.raceChartOption(); return o ? { option: o } : null; },
+  raceChart() {
+    const o = this.raceChartOption();
+    if (!o) return null;
+    const weeks = this.raceChartWeeks();
+    const i = weeks.indexOf(this.ywWeek);
+    if (i >= 0) o.series[0].markLine = { silent: true, symbol: 'none', animation: false, label: { show: false }, lineStyle: { color: TOK('--ink'), width: 1.5, type: 'solid', opacity: 0.6 }, data: [{ xAxis: i }] };
+    return { option: o, pick: (n) => { if (this.ywWeekList.length && weeks[n] != null) this.ywPickWeek(weeks[n]); } };
+  },
+  raceChartWeeks() { return [...new Set(this.raceLines().flatMap((l) => l.pts.map((p) => p[0])))].sort((a, b) => a - b); },
   // renders the chart to a PNG data URL at share size (canvas, dark palette, CORS-loaded logos)
   async raceChartImage(fmt) {
     const W = 952, H = fmt === 'story' ? 1080 : 700;

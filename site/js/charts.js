@@ -106,12 +106,19 @@ document.addEventListener('alpine:init', () => {
   // x-chart="spec()" renders spec.option; re-runs whenever reactive inputs change
   Alpine.directive('chart', (el, { expression }, { effect, evaluateLater, cleanup }) => {
     const get = evaluateLater(expression);
-    let chart = null;
+    let chart = null, picked = null;
     const ro = new ResizeObserver(() => chart && chart.resize());
     ro.observe(el);
     effect(() => get((spec) => {
       if (!spec) return;
-      if (!chart) chart = echarts.init(el, null, { renderer: 'svg' });
+      if (!chart) {
+        chart = echarts.init(el, null, { renderer: 'svg' });
+        // spec.pick(i): a click anywhere in the plot picks the nearest x category
+        chart.getZr().on('click', (e) => {
+          if (picked && chart.containPixel({ gridIndex: 0 }, [e.offsetX, e.offsetY])) picked(chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX));
+        });
+      }
+      picked = spec.pick || null;
       chart.setOption(spec.option, true);
     }));
     cleanup(() => { ro.disconnect(); chart && chart.dispose(); });

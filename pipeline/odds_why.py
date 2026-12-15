@@ -23,6 +23,7 @@ import hashlib
 import itertools
 import json
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -49,7 +50,7 @@ def model_version():
 
 
 # ---------- saved states
-def make_state(ctx, players, odds, names, info, healthy_p):
+def make_state(ctx, players, odds, names, info, healthy_p, exp=None):
     """Everything the odds were built from, small enough to keep. players: the season sim's rosters."""
     reg_sps = {mp: [sp for sp in range(int(ctx.caps.loc[mp].sp_start), int(ctx.caps.loc[mp].sp_end) + 1)] for mp in ctx.later}
     game_no = {}
@@ -80,7 +81,8 @@ def make_state(ctx, players, odds, names, info, healthy_p):
                                                    for t, v in ctx.current["draws"].items()}}
     return {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "mp": int(odds["mp"]), "ver": model_version(),
             "odds": {str(t["team_id"]): round(t["title"], 4) for t in odds["teams"]},
-            "names": {str(t): names.get(t) for t in players}, "rosters": rosters, "players": P, "cur": cur}
+            "names": {str(t): names.get(t) for t in players}, "rosters": rosters, "players": P, "cur": cur,
+            "exp": {str(t): {str(mp): round(v, 1) for (u, mp), v in (exp or {}).items() if u == t} for t in players}}
 
 
 def save_state(st):
@@ -440,7 +442,8 @@ def changes(ctx, old, new, exp, scorer, seed=SEED, sims=SIMS):
 
 
 def movers(old, new, t, kind, caps_weeks, n=3):
-    """The players behind a team's change, biggest first: [{id, name, v (points a week), ...}]."""
+    """The players behind a team's change, biggest first: [{id, name, v (points a week), ...}], and how many there
+    were in all as [up, down] ([added, gone] for moves)."""
     O, N = old["players"], new["players"]
     r0, r1 = old["rosters"].get(str(t), []), new["rosters"].get(str(t), [])
     out = []
@@ -452,8 +455,8 @@ def movers(old, new, t, kind, caps_weeks, n=3):
             if pid not in r1:
                 out.append({"id": pid, "name": O[str(pid)]["n"], "v": -O[str(pid)]["mu"], "how": "gone", "trade": str(pid) in N})
         out.sort(key=lambda x: -abs(x["v"]))
-        add, gone = [x for x in out if x["how"] == "added"][:n], [x for x in out if x["how"] == "gone"][:n]
-        return add + gone
+        add, gone = [x for x in out if x["how"] == "added"], [x for x in out if x["how"] == "gone"]
+        return add[:n] + gone[:n], [len(add), len(gone)]
     for pid in r1:
         o, p = O.get(str(pid)), N[str(pid)]
         if not o or not p["p"]:
@@ -469,7 +472,7 @@ def movers(old, new, t, kind, caps_weeks, n=3):
             v, x = 3.4 * pn * (p["mu"] - o["mu"]), {"mu0": o["mu"], "mu1": p["mu"]}
         if abs(v) >= 2:
             out.append({"id": pid, "name": p["n"], "v": round(float(v), 1), **x})
-    return sorted(out, key=lambda x: -abs(x["v"]))[:n]
+    return sorted(out, key=lambda x: -abs(x["v"]))[:n], [sum(x["v"] > 0 for x in out), sum(x["v"] < 0 for x in out)]
 
 
 def story(ctx, old, new, exp, scorer):
@@ -494,9 +497,9 @@ def story(ctx, old, new, exp, scorer):
             t = r["key"]
             on = tuple(k == r["kind"] for k in KINDS)
             wi = [k for k, mp in enumerate(range(old["mp"], old["mp"] + len(c["strength"](t, on)))) if mp in wk]
-            row = {"k": "update" if upd and r["kind"] != "moves" else r["kind"], "t": t,
+            row = {"k": r["kind"], "u": int(upd and r["kind"] != "moves"), "t": t,
                    "ppw": round(float((c["strength"](t, on) - c["strength"](t, (False,) * 3))[wi].mean()), 1) if wi else 0.0,
-                   "who": movers(old, new, t, r["kind"], wk)}
+                   **dict(zip(("who", "n"), movers(old, new, t, r["kind"], wk)))}
         causes.append(row)
         eff.append(r["d"])
     eff = np.array(eff) if eff else np.zeros((0, len(teams)))
@@ -524,12 +527,80 @@ def fill_estimates(old, new):
     return old
 
 
+# ---------- finished weeks
+WEEKS_OUT = ROOT / "site" / "data" / "odds_why_weeks.json"
+WEEKS_VER = 1
+
+
+def past_ctx(ctx, mp):
+    """The season as it stood on the last day of week mp."""
+    allg = [(m, a, b) for (a, b, _, _), m in zip(ctx.done, ctx.done_mp)] + list(ctx.future)
+    before = [(g, m) for g, m in zip(ctx.done, ctx.done_mp) if m < mp]
+    weeks = sorted({m for m, _, _ in allg if m > mp}) + [r for r in ctx.rounds]
+    return SimpleNamespace(teams=ctx.teams, done=[g for g, _ in before], done_mp=[m for _, m in before],
+                           future=[g for g in allg if g[0] >= mp], later=weeks, rounds=ctx.rounds, caps=ctx.caps, games=ctx.games,
+                           n_playoff=ctx.n_playoff, params=ctx.params)
+
+
+def flat_chance(st, weeks):
+    """A state rebuilt from git: the same average chance to play every week (only the average was saved)."""
+    for p in st["players"].values():
+        if "p_avg" in p and not p["p"]:
+            p["p"] = {str(w): p["p_avg"] for w in weeks}
+    return st
+
+
+def week_story(ctx, old, new, scorer):
+    """What moved the odds during one finished week: from the end of the week before to its last refresh."""
+    c = past_ctx(ctx, new["mp"])
+    if new.get("est"):
+        flat_chance(new, c.later)
+    if old.get("est"):
+        old["last_reg"] = max([m for m, _, _ in ctx.future] + list(ctx.done_mp))
+        old = flat_chance(old, c.later) if new.get("est") else fill_estimates(old, new)
+    exp = {}
+    for t in c.teams:
+        if new.get("exp"):
+            exp.update({(t, int(m)): v for m, v in new["exp"][str(t)].items()})
+            continue
+        rows = [(pid, p["pro"], player_week(p, 0), p["mu"]) for pid, p in ((q, new["players"][str(q)]) for q in new["rosters"][str(t)])]
+        mine = {m: scorer.score(rows, m) for m in c.later}
+        reg = [v for m, v in mine.items() if m not in c.rounds]
+        shift = new["weekly"][str(t)] - float(np.mean(reg)) if reg else 0.0  # level the site showed that day
+        exp.update({(t, m): v + shift for m, v in mine.items()})
+    s = story(c, old, new, exp, scorer)
+    final = {(m, a, b): (pa, pb) for (a, b, pa, pb), m in zip(ctx.done, ctx.done_mp)}
+    for x in s["causes"]:  # on its last day the week's games are over: show the result, not the forecast
+        if x["k"] == "game" and (x["mp"], x["a"], x["b"]) in final:
+            x["pts"] = [round(v, 1) for v in final[(x["mp"], x["a"], x["b"])]]
+            x.pop("live", None)
+    return s | {"est": bool(old.get("est") or new.get("est"))}
+
+
+def build_weeks(ctx, mp, scorer, season):
+    """Adds every finished week that has saved states at both ends and isn't in the file yet."""
+    d = json.loads(WEEKS_OUT.read_text(encoding="utf-8")) if WEEKS_OUT.exists() else {}
+    if d.get("ver") != WEEKS_VER or d.get("season") != season:
+        d = {"ver": WEEKS_VER, "season": season, "weeks": {}}
+    for w in range(2, mp):
+        if str(w) in d["weeks"]:
+            continue
+        old, new = load_week(w - 1), load_week(w)
+        if old and new:
+            d["weeks"][str(w)] = week_story(ctx, old, new, scorer)
+            o = max(abs(v["other"]) for v in d["weeks"][str(w)]["teams"].values())
+            print(f"odds why: week {w} explained, everything else up to {100 * o:.1f}")
+    WEEKS_OUT.write_text(json.dumps(d, separators=(",", ":"), default=float), encoding="utf-8")
+    return sorted(int(w) for w in d["weeks"])
+
+
 def build(ctx, players, exp, odds, names, info, healthy_p, mp):
     """Saves this refresh's state and writes the explanation file. ctx needs done_mp (the week of each done game)."""
     if not ctx.future:  # playoffs: the bracket is being played, so "what moved the odds" is the games themselves
+        build_weeks(ctx, mp, Scorer(ctx.caps, ctx.games), odds["season"])
         print("odds why: regular season over, nothing to explain")
         return None
-    st = make_state(ctx, players, odds, names, info, healthy_p)
+    st = make_state(ctx, players, odds, names, info, healthy_p, exp)
     now = datetime.fromisoformat(st["ts"])
     scorer = Scorer(ctx.caps, ctx.games)
     eng = Engine(ctx, mp)
@@ -549,8 +620,9 @@ def build(ctx, players, exp, odds, names, info, healthy_p, mp):
             old["last_reg"] = max(m for m, _, _ in ctx.future)
             old = fill_estimates(old, st)
             out["since"][key] = story(ctx, old, st, exp, scorer)
-    OUT.write_text(json.dumps(out, separators=(",", ":"), default=float), encoding="utf-8")
     save_state(st)
+    out["weeks"] = build_weeks(ctx, mp, scorer, odds["season"])
+    OUT.write_text(json.dumps(out, separators=(",", ":"), default=float), encoding="utf-8")
     w = out["since"].get("week")
     print("odds why: " + ", ".join(f"{names.get(t)} {' '.join(f'{k} {100 * v:+.1f}' for k, v in why[str(t)].items())}" for t in eng.teams)
           + (f" | since week {w['mp']}: {len(w['causes'])} causes, other up to {100 * max(abs(v['other']) for v in w['teams'].values()):.1f}" if w else ""))

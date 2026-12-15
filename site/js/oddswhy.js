@@ -9,13 +9,42 @@ const YW_PARTS = [
   { k: 'week', label: 'This week’s game', tip: 'How this week’s matchup is going compared with an average week for this team.' },
 ];
 const YW_MIN = 0.01;    // a total move smaller than this (1 point) is not a story
+const YW_GAP = 0.015;   // a rebuilt week that leaves more than this unexplained says so instead of guessing
 const YW_CAUSE = 0.004; // a cause must be worth this much to be named (random-draw noise is about 0.0005, at most 0.0035)
 
 window.OddsWhy = {
   ywData: null, ywOpen: null, ywSince: 'week', ywTeamOpen: false,
+  ywPast: null, ywWeek: null, ywWeekOpen: null, // finished weeks (odds_why_weeks.json), the week picked on the chart, the team opened in it
   async ywLoad() {
     const r = await fetch('data/odds_why.json', { cache: 'no-cache' }).catch(() => null);
     this.ywData = r?.ok ? rawData(await r.json()) : null;
+  },
+  // ---------- finished weeks: tap one on the odds race chart
+  get ywWeekList() { return this.ywOk ? this.ywData.weeks || [] : []; },
+  async ywPickWeek(w) {
+    this.ywWeekOpen = null;
+    if (w === this.ywWeek || w === this.odds?.mp) { this.ywWeek = null; return; }
+    if (!this.ywPast && this.ywWeekList.length) {
+      const r = await fetch('data/odds_why_weeks.json', { cache: 'no-cache' }).catch(() => null);
+      const d = r?.ok ? await r.json().catch(() => null) : null;
+      if (d?.season === this.ywData?.season) this.ywPast = rawData(d.weeks);
+    }
+    this.ywWeek = w;
+  },
+  ywStory(key) { return !this.ywOk ? null : /^w\d+$/.test(key) ? this.ywPast?.[key.slice(1)] : this.ywData.since[key]; },
+  // the picked week: every team, biggest move first
+  get ywWeekRows() {
+    const w = this.ywWeek, S = w != null && this.ywStory(`w${w}`);
+    if (!S) return [];
+    return this.ywData.teams.map((tid) => { const m = this.ywMoves(tid, `w${w}`); return { tid, name: this.raceName(tid), ...m, why: this.ywShort(m) }; })
+      .sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  },
+  get ywWeekNote() {
+    const w = this.ywWeek, S = w != null && this.ywStory(`w${w}`);
+    if (!S) return w == null ? '' : w === 0 ? 'This is where every team started, so there is nothing to explain yet.'
+      : `Week ${w} can’t be explained: the site wasn’t saving rosters early enough to compare with the week before.`;
+    return (S.est ? 'Estimate, rebuilt from data saved at the time.' : 'From the site’s own saved data.')
+      + (S.update ? ' The site’s projection formulas also changed this week, and that moved some numbers.' : '');
   },
   // only explain the odds on screen: same season and week
   get ywOk() { return !!this.ywData && this.ywData.season === this.odds?.season && this.ywData.mp === this.odds?.mp; },
@@ -59,19 +88,30 @@ window.OddsWhy = {
   ywWhat(c, n = 1) {
     const sign = Math.sign(c.ppw) || 1;
     let who = c.who || [];
-    if (c.k === 'moves') { const add = who.filter((w) => w.how === 'added'), gone = who.filter((w) => w.how === 'gone'); who = n > 1 ? who : [(sign > 0 ? add[0] || gone[0] : gone[0] || add[0])].filter(Boolean); }
+    if (c.k === 'moves' && n > 1) { // "added A, B and 1 more; dropped C"
+      const part = (how, verb, total) => { const L = who.filter((w) => w.how === how).slice(0, 2); const x = (total || 0) - L.length; return L.length ? `${verb} ${L.map((w) => w.name).join(x > 0 ? ', ' : ' and ')}${x > 0 ? ` and ${x} more` : ''}` : ''; };
+      const t = [part('added', 'added', c.n?.[0]), part('gone', who.some((w) => w.how === 'gone' && w.trade) ? 'lost' : 'dropped', c.n?.[1])].filter(Boolean).join('; ');
+      if (t) return t;
+    }
+    if (c.k === 'moves') { const add = who.filter((w) => w.how === 'added'), gone = who.filter((w) => w.how === 'gone'); who = [(sign > 0 ? add[0] || gone[0] : gone[0] || add[0])].filter(Boolean); }
     else who = who.filter((w) => Math.sign(w.v) === sign).slice(0, n);
     // the one-line version names the biggest player and counts the rest, so the number isn't pinned on one man
-    const more = n === 1 && c.k !== 'moves' ? (c.who || []).filter((w) => Math.sign(w.v) === sign).length - 1 : 0;
+    const all = (c.n || [0, 0])[(c.k === 'moves' ? who[0]?.how === 'added' : sign > 0) ? 0 : 1];
+    const more = who.length ? all - who.length : 0;
+    if (c.k === 'proj' && who.length > 1) {
+      const N = who.map((w) => w.name), v = sign > 0 ? 'better' : 'worse';
+      return `${more > 0 ? `${N.join(', ')} and ${more} more` : `${N.slice(0, -1).join(', ')} and ${N[N.length - 1]}`} project ${v}`;
+    }
     if (who.length) return who.map((w) => this.ywPlayer(c, w)).join(', ') + (more > 0 ? ` and ${more} more` : '');
     return { moves: 'roster moves', avail: sign > 0 ? 'better health' : 'worse health', proj: sign > 0 ? 'players projecting better' : 'players projecting worse', update: 'site update to projections' }[c.k];
   },
-  ywGame(c, tid, full = false) {
+  ywGame(c, tid, full = false, wk = null) { // wk: the week already named by the sentence around it
     const nm = (t) => this.raceName(t), mine = c.a === tid || c.b === tid, o = c.a === tid ? c.b : c.a;
     if (c.pts) {
+      const at = c.mp === wk ? '' : ` in week ${c.mp}`;
       const [pa, pb] = c.pts, me = c.a === tid ? pa : pb, op = c.a === tid ? pb : pa;
-      if (mine) return `${me >= op ? 'beat' : 'lost to'} ${nm(o)} in week ${c.mp}`;
-      return `${nm(pa >= pb ? c.a : c.b)} beat ${nm(pa >= pb ? c.b : c.a)} in week ${c.mp}`;
+      if (mine) return `${me >= op ? 'beat' : 'lost to'} ${nm(o)}${at}`;
+      return `${nm(pa >= pb ? c.a : c.b)} beat ${nm(pa >= pb ? c.b : c.a)}${at}`;
     }
     const [la, lb] = c.live, me = c.a === tid ? la : lb, op = c.a === tid ? lb : la;
     if (mine) return `${me >= op ? 'ahead of' : 'behind'} ${nm(o)} this week${full ? ` (projected ${fmt.n(me)}–${fmt.n(op)})` : ''}`;
@@ -79,22 +119,23 @@ window.OddsWhy = {
   },
   // rows for the panel: own causes on their own line, every rival rolled into one line each
   ywMoves(tid, key = this.ywSince) {
-    const S = this.ywOk && this.ywData.since[key], T = S && S.teams[String(tid)];
+    const S = this.ywStory(key), T = S && S.teams[String(tid)];
     if (!T) return null;
     const L = { moves: 'Roster moves', avail: 'Injuries and returns', proj: 'Player projections', update: 'Site update' };
-    const rows = [], rival = {};
+    const lab = (c) => (c.u && c.k === 'proj' ? 'Projections and site update' : L[c.k]);
+    const wk = /^w\d/.test(key) ? +key.slice(1) : null, rows = [], rival = {};
     let others = 0, tiny = 0;
     S.causes.forEach((c, i) => {
       const v = T.d[i];
       if ((c.t === tid || c.a === tid || c.b === tid) && Math.abs(v) < 0.0005) { tiny += v; return; } // would read as 0.0
       if (c.k === 'game') {
-        if (c.a === tid || c.b === tid) rows.push({ id: `g${i}`, kind: 'mine', label: c.pts ? `Week ${c.mp} result` : 'This week’s game', sub: this.ywCap(this.ywGame(c, tid, true)), short: this.ywGame(c, tid), v });
+        if (c.a === tid || c.b === tid) rows.push({ id: `g${i}`, kind: 'mine', label: c.pts ? `Week ${c.mp} result` : 'This week’s game', sub: this.ywCap(this.ywGame(c, tid, true, wk)), short: this.ywGame(c, tid, false, wk), v });
         else others += v;
-      } else if (c.t === tid) rows.push({ id: `${c.k}${i}`, kind: 'mine', label: L[c.k], sub: this.ywCap(this.ywWhat(c, 3)), short: this.ywWhat(c), v, ppw: c.ppw });
+      } else if (c.t === tid) rows.push({ id: `${c.k}${i}`, kind: 'mine', label: lab(c), sub: this.ywCap(this.ywWhat(c, 3)), sub2: this.ywCap(this.ywWhat(c, 2)), short: this.ywWhat(c), v, ppw: c.ppw });
       else { const q = rival[c.t] = rival[c.t] || { t: c.t, v: 0, cs: [] }; q.v += v; q.cs.push({ c, v }); }
     });
     const gs = S.causes.map((c, i) => ({ c, v: T.d[i] })).filter((x) => x.c.k === 'game' && x.c.a !== tid && x.c.b !== tid).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
-    if (gs.length) rows.push({ id: 'others', kind: 'other', label: 'Other teams’ games', sub: this.ywCap(this.ywGame(gs[0].c, tid)), short: this.ywGame(gs[0].c, tid), v: others });
+    if (gs.length) rows.push({ id: 'others', kind: 'other', label: 'Other teams’ games', sub: this.ywCap(this.ywGame(gs[0].c, tid, false, wk)), short: this.ywGame(gs[0].c, tid, false, wk), v: others });
     const rv = Object.values(rival).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
     let rest = 0;
     rv.forEach((q, n) => {
@@ -106,10 +147,10 @@ window.OddsWhy = {
     });
     if (Math.abs(rest) >= 0.0005) rows.push({ id: 'rest', kind: 'small', label: 'Smaller changes at other teams', sub: '', v: rest });
     const other = T.other + tiny;
-    if (Math.abs(other) >= 0.0005) rows.push({ id: 'other', kind: 'small', label: 'Everything else', sub: 'Time passing and simulation rounding', v: other });
+    if (Math.abs(other) >= 0.0005) rows.push({ id: 'other', kind: 'small', label: 'Everything else', sub: wk != null && S.est ? 'Simulation luck, and details that weren’t saved then' : 'Time passing and simulation rounding', v: other });
     rows.sort((a, b) => (a.kind === 'small') - (b.kind === 'small') || Math.abs(b.v) - Math.abs(a.v));
     const max = Math.max(0.01, ...rows.map((r) => Math.abs(r.v)));
-    return { from: T.from, to: T.to, v: T.to - T.from, est: S.est, update: S.update, rows: rows.map((r) => ({ ...r, w: Math.abs(r.v) / max * 50 })) };
+    return { from: T.from, to: T.to, v: T.to - T.from, gap: S.est && Math.abs(other) > YW_GAP ? other : 0, est: S.est, update: S.update, rows: rows.map((r) => ({ ...r, w: Math.abs(r.v) / max * 50 })) };
   },
   // ---------- this week: title odds with a win and with a loss, and the other games worth rooting for
   ywNext(tid) {
@@ -160,10 +201,39 @@ window.OddsWhy = {
   ywLine(tid, key = 'week') {
     const m = this.ywMoves(tid, key);
     if (!m) return '';
-    const since = key === 'day' ? 'since yesterday' : this.raceMoveTxt;
+    const since = key === 'day' ? 'since yesterday' : key === 'week' ? this.raceMoveTxt : `in week ${key.slice(1)}`;
     if (Math.abs(m.v) < YW_MIN) return `${Math.abs(m.v) < 0.005 ? 'No real change' : 'Barely moved'} ${since}.`;
-    const same = m.rows.filter((r) => r.short && Math.sign(r.v) === Math.sign(m.v) && Math.abs(r.v) >= YW_CAUSE).slice(0, 2);
     const head = `${m.v > 0 ? 'Up' : 'Down'} ${Math.abs(m.v * 100).toFixed(1)} ${since}`;
-    return same.length ? `${head}: ${same.map((r) => `${r.short} (${this.ywPts(r.v)})`).join(', ')}.` : `${head}, from many small changes.`;
+    const why = this.ywCauses(m);
+    return why ? `${head}: ${why}.` : `${head}, from many small changes.`;
+  },
+  // "Luka hurt (−1.2), behind X this week (−0.5)": the causes that point the way the odds moved
+  ywCauses(m) {
+    const t = (m?.rows || []).filter((r) => r.short && Math.sign(r.v) === Math.sign(m.v) && Math.abs(r.v) >= YW_CAUSE).slice(0, 2).map((r) => `${r.short} (${this.ywPts(r.v)})`).join(', ');
+    return m?.gap ? `${t ? `${t}; ` : ''}${this.ywPts(Math.abs(m.gap)).replace('+', '')} points unexplained` : t;
+  },
+  // the same without the number, for lists that already show it
+  ywShort(m) { return Math.abs(m.v) < YW_MIN ? (Math.abs(m.v) < 0.005 ? 'No real change' : 'Barely moved') : this.ywCap(this.ywCauses(m)) || 'Many small changes'; },
+  // ---------- share: the whole league, or one team's causes. key = 'week' (now) or 'w7'
+  ywShare(key, tid = null) {
+    const S = this.ywStory(key);
+    if (!S) return;
+    const when = key === 'week' ? this.raceMoveTxt : `in week ${key.slice(1)}`, sl = `${fmt.seasonLabel(this.raceSeason)} season`;
+    const tone = (v) => (Math.abs(v) < 0.005 ? 'var(--muted)' : v > 0 ? 'var(--good)' : 'var(--bad)');
+    const o = { kind: 'why', title: 'Why the title odds moved', slug: `title-odds-why${key === 'week' ? '' : `-wk${key.slice(1)}`}`, head: 'Why the title odds moved', sub: `${this.ywCap(when)} · ${sl}`,
+      note: S.est ? (key === 'week' ? 'Last week’s starting point is an estimate.' : 'Estimate, rebuilt from data saved at the time.') + ' Numbers are points of title odds.' : 'Numbers are points of title odds.' };
+    if (tid == null) {
+      o.teams = this.ywData.teams.map((t) => ({ t, m: this.ywMoves(t, key) })).sort((a, b) => b.m.v - a.m.v).map(({ t, m }) => ({ key: t, logo: this.raceLogo(t), tc: this.raceColor(t), name: this.raceName(t), mine: this.isMine(t, this.raceSeason),
+        line: this.ywShort(m),
+        odds: `${fmt.pct(m.from, 1)} → ${fmt.pct(m.to, 1)}`, txt: this.ywPts(m.v) || '0.0', color: tone(m.v) }));
+    } else {
+      const m = this.ywMoves(tid, key), big = m.rows.filter((r) => r.kind !== 'small' && Math.abs(r.v) >= 0.002).slice(0, 6), rest = m.v - big.reduce((a, r) => a + r.v, 0);
+      const rows = [...big, ...(Math.abs(rest) >= 0.0005 ? [{ id: 'rest', label: 'Everything else', sub: 'Smaller changes and simulation luck', v: rest }] : [])];
+      const max = Math.max(0.01, ...rows.map((r) => Math.abs(r.v)));
+      o.slug += `-${this.raceName(tid).replace(/[^a-z0-9]+/gi, '-')}`;
+      o.one = { logo: this.raceLogo(tid), tc: this.raceColor(tid), name: this.raceName(tid), from: fmt.pct(m.from, 1), to: fmt.pct(m.to, 1), txt: this.ywPts(m.v) || '0.0', color: tone(m.v),
+        rows: rows.map((r) => ({ key: r.id, label: r.label, sub: r.sub2 || r.sub, txt: this.ywPts(r.v) || '0.0', color: tone(r.v), bar: `width: ${Math.abs(r.v) / max * 50}%; ${r.v < 0 ? 'right' : 'left'}: 50%; background: ${r.v < 0 ? 'var(--bad)' : 'var(--good)'}` })) };
+    }
+    this.shareStart(o);
   },
 };
