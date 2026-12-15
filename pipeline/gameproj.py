@@ -120,6 +120,12 @@ class GameProjector:
             return hist
         return (hist + healthy_play(st.mins.get(aid, 0.0), 1 - st.sit_base(aid), min(h, MAX_AHEAD))) / 2
 
+    def play_healthy(self, aid, pro, sp):
+        """Chance he plays with no injury at all: the role-based chance alone, since a long absence drags down the
+        two-week rate play_base() mixes in."""
+        st, h = self.avail.state, self.avail.game_no.get((pro, sp), 1)
+        return max(self.play_base(aid, pro, sp), healthy_play(st.mins.get(aid, 0.0), 1 - st.sit_base(aid), min(h, MAX_AHEAD)))
+
     def game(self, aid, pro, sp, base=None, tag=None, record=False):
         """{fp, p, parts, boost, why} for this player's game on scoring period sp."""
         day = self.dates[sp].isoformat()

@@ -158,6 +158,19 @@
   .rc-logo { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; background: var(--wash); flex-shrink: 0; }
   .rc-tile { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); border-left: 5px solid var(--tc); }
   .rc-tile.mine { box-shadow: 0 0 0 2px color-mix(in srgb, var(--s1) 60%, transparent); }
+  .yw-tile { flex-direction: column; align-items: stretch; gap: 0; padding: 0; }
+  .yw-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; border-radius: 12px; }
+  .yw-head:hover { background: var(--raised); }
+  .yw-chev { color: var(--muted); font-size: 20px; line-height: 1; transition: transform .15s; } .yw-chev.open { transform: rotate(90deg); }
+  .yw-line { padding: 0 14px 12px 42px; font-size: 12.5px; line-height: 1.4; color: var(--ink2); }
+  .yw-panel { padding: 12px 14px 14px; border-top: 1px solid var(--border); }
+  .yw-cols { display: grid; gap: 22px; } @media (min-width: 900px) { .yw-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; } }
+  .yw-row { display: grid; grid-template-columns: minmax(0, 1fr) clamp(70px, 24%, 130px) 46px; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--grid); font-size: 13px; line-height: 1.3; }
+  .yw-row b { text-align: right; font-variant-numeric: tabular-nums; } .yw-row.small { color: var(--ink2); }
+  .yw-row.yw-end { grid-template-columns: minmax(0, 1fr) 0 60px; }
+  .yw-sub { display: block; font-size: 11.5px; color: var(--muted); }
+  .yw-bar { position: relative; height: 12px; } .yw-bar::before { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--axis); }
+  .yw-bar > i { position: absolute; top: 0; bottom: 0; left: 50%; border-radius: 0 4px 4px 0; background: var(--good); } .yw-bar > i.neg { left: auto; right: 50%; border-radius: 4px 0 0 4px; background: var(--bad); }
   .rc-bar { height: 5px; border-radius: 99px; background: var(--wash); overflow: hidden; }
   .rc-bar > i { display: block; height: 100%; border-radius: 99px; background: var(--tc); }
   .rc-swipe { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
@@ -4153,7 +4166,7 @@
           <div class="flex flex-wrap items-end justify-between gap-2 mb-2">
             <div>
               <h2 class="text-lg font-extrabold tracking-tight">Title odds</h2>
-              <div class="text-[12.5px] text-muted" x-text="`Chance to win the championship. Arrows: change ${raceMoveTxt}, in percentage points.`"></div>
+              <div class="text-[12.5px] text-muted" x-text="`Chance to win the championship. Arrows: change ${raceMoveTxt}, in percentage points.${ywOk ? ' Tap a team to see why.' : ''}`"></div>
               <div class="text-[12.5px] text-ink2 mt-0.5 max-w-2xl" x-show="titleCaveat" x-text="titleCaveat"></div>
             </div>
             <button class="btn-ghost !text-ink font-semibold" @click="shareStart({ kind: 'board', slug: 'title-odds', title: 'Title odds' })">Share</button>
@@ -4165,22 +4178,66 @@
                   <div class="rc-kicker !text-ink2" x-text="g.name"></div>
                   <div class="text-[11.5px] text-muted" x-text="raceTierNote[g.name]"></div>
                 </div>
-                <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                <div class="grid gap-2 lg:grid-cols-2 items-start">
                   <template x-for="r in g.rows" :key="r.team_id">
-                    <a class="rc-tile hover:bg-[var(--raised)]" :class="isMine(r.team_id, raceSeason) && 'mine'" :style="`--tc: ${raceColor(r.team_id)}`"
-                      :href="`#/team/${encodeURIComponent(team(r.team_id, raceSeason)?.owner_id || '')}`">
-                      <div class="text-[12.5px] font-bold text-muted w-4 text-center" x-text="r.rank"></div>
-                      <img class="rc-logo" :src="raceLogo(r.team_id)" alt="">
-                      <div class="min-w-0 flex-1">
-                        <div class="font-bold text-[14px] truncate" x-text="r.name"></div>
-                        <div class="text-[11.5px] text-muted" x-text="`${r.w}–${r.l} · Playoffs ${oddsPct(r.playoff, r.clinched_playoffs, r.eliminated)} · Bye ${oddsPct(r.bye, r.clinched_bye)}`"></div>
-                        <div class="rc-bar mt-1.5"><i :style="`width: ${Math.max(2, r.title / raceBoardMax * 100)}%`"></i></div>
-                      </div>
-                      <div class="text-right shrink-0">
-                        <div class="text-[22px] font-black tabular-nums leading-none" x-text="oddsPct(r.title)"></div>
-                        <div class="text-[11.5px] font-bold mt-1 tabular-nums" :style="raceArrow(r.dTitle).style" x-text="raceArrow(r.dTitle).txt"></div>
-                      </div>
-                    </a>
+                    <div class="rc-tile yw-tile" :class="[isMine(r.team_id, raceSeason) && 'mine', ywOpen === r.team_id && 'lg:col-span-2']" :style="`--tc: ${raceColor(r.team_id)}`">
+                      <button class="yw-head" @click="ywToggle(r.team_id)" :aria-expanded="ywOpen === r.team_id">
+                        <div class="text-[12.5px] font-bold text-muted w-4 text-center" x-text="r.rank"></div>
+                        <img class="rc-logo" :src="raceLogo(r.team_id)" alt="">
+                        <div class="min-w-0 flex-1">
+                          <div class="font-bold text-[14px] truncate" x-text="r.name"></div>
+                          <div class="text-[11.5px] text-muted" x-text="`${r.w}–${r.l} · Playoffs ${oddsPct(r.playoff, r.clinched_playoffs, r.eliminated)} · Bye ${oddsPct(r.bye, r.clinched_bye)}`"></div>
+                          <div class="rc-bar mt-1.5"><i :style="`width: ${Math.max(2, r.title / raceBoardMax * 100)}%`"></i></div>
+                        </div>
+                        <div class="text-right shrink-0">
+                          <div class="text-[22px] font-black tabular-nums leading-none" x-text="oddsPct(r.title)"></div>
+                          <div class="text-[11.5px] font-bold mt-1 tabular-nums" :style="raceArrow(r.dTitle).style" x-text="raceArrow(r.dTitle).txt"></div>
+                        </div>
+                        <div class="yw-chev" :class="ywOpen === r.team_id && 'open'" aria-hidden="true">&#8250;</div>
+                      </button>
+                      <div class="yw-line" x-show="ywOpen !== r.team_id && ywLine(r.team_id)" x-text="ywLine(r.team_id)"></div>
+                      <template x-if="ywOpen === r.team_id">
+                        <div class="yw-panel" x-data="{ get W() { return ywWhy(r.team_id) }, get M() { return ywMoves(r.team_id) } }">
+                          <div class="yw-cols">
+                            <div x-show="W">
+                              <div class="font-extrabold text-[15px]" x-text="`Why ${oddsPct(r.title)}`"></div>
+                              <div class="text-[12.5px] text-ink2 mb-2" x-text="W?.txt"></div>
+                              <div class="yw-row yw-end"><span>Even chance for every team</span><span></span><b x-text="fmt.pct(W?.even, 1)"></b></div>
+                              <template x-for="x in W?.rows || []" :key="x.k">
+                                <div class="yw-row">
+                                  <span><span class="font-semibold" x-text="x.label"></span><span class="yw-sub" x-text="x.tip"></span></span>
+                                  <span class="yw-bar"><i :class="x.v < 0 && 'neg'" :style="`width: ${x.w}%`"></i></span>
+                                  <b :style="ywTone(x.v)" x-text="ywPts(x.v)"></b>
+                                </div>
+                              </template>
+                              <div class="yw-row yw-end"><span class="font-bold">Title odds now</span><span></span><b x-text="fmt.pct(W?.title, 1)"></b></div>
+                            </div>
+                            <div>
+                              <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="font-extrabold text-[15px]">What changed</div>
+                                <div class="seg" x-show="ywSinceOk('day') && ywSinceOk('week')">
+                                  <button :class="ywSince === 'week' && 'active'" @click="ywSince = 'week'">Last week</button>
+                                  <button :class="ywSince === 'day' && 'active'" @click="ywSince = 'day'">Yesterday</button>
+                                </div>
+                              </div>
+                              <div class="text-[12.5px] text-ink2 mb-2" x-text="M ? `${fmt.pct(M.from, 1)} to ${fmt.pct(M.to, 1)} ${ywSinceTxt()}.${M.est ? ' Last week\u2019s starting point is an estimate.' : ''}` : 'Nothing to compare with yet. This fills in after the next week starts.'"></div>
+                              <template x-for="x in M?.rows || []" :key="x.id">
+                                <div class="yw-row" :class="x.kind === 'small' && 'small'">
+                                  <span><span class="font-semibold" x-text="x.label"></span><span class="yw-sub" x-show="x.sub" x-text="x.sub"></span></span>
+                                  <span class="yw-bar"><i :class="x.v < 0 && 'neg'" :style="`width: ${x.w}%`"></i></span>
+                                  <b :style="ywTone(x.v)" x-text="ywPts(x.v)"></b>
+                                </div>
+                              </template>
+                              <div class="yw-row yw-end" x-show="M"><span class="font-bold">Total change</span><span></span><b :style="ywTone(M?.v || 0)" x-text="ywPts(M?.v || 0)"></b></div>
+                            </div>
+                          </div>
+                          <div class="flex flex-wrap items-center justify-between gap-2 mt-3 text-[12px] text-muted">
+                            <span class="max-w-2xl">Numbers are points of title odds. Found by replaying the season with one thing changed at a time, so they explain the site&rsquo;s simulation, not what will happen.</span>
+                            <a class="font-semibold" style="color: var(--s1)" :href="`#/team/${encodeURIComponent(team(r.team_id, raceSeason)?.owner_id || '')}`">Team page &rarr;</a>
+                          </div>
+                        </div>
+                      </template>
+                    </div>
                   </template>
                 </div>
               </div>
@@ -6490,13 +6547,13 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=016b3cf792"></script>
-<script src="js/core.js?v=9e6bc3d850"></script>
+<script src="js/core.js?v=31a76987d5"></script>
 <script src="js/legacy.js?v=b630601262"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
 <script src="js/league.js?v=c530c7f057"></script>
 <script src="js/history.js?v=cbea9e385d"></script>
-<script src="js/odds.js?v=9c439c229f"></script>
+<script src="js/odds.js?v=1fe284a16d"></script>
 <script src="js/injuries.js?v=7207da1b9a"></script>
 <script src="js/waivers.js?v=886ce672b6"></script>
 <script src="js/trades.js?v=6be376ef78"></script>
@@ -6505,6 +6562,7 @@
 <script src="js/explorer.js?v=ca5ccb1e74"></script>
 <script src="js/luckstudy.js?v=73d77b532f"></script>
 <script src="js/stream.js?v=3487b4ddb5"></script>
+<script src="js/oddswhy.js?v=21e9671e22"></script>
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
 <script src="js/viz.js?v=14f381eba8"></script>
@@ -6513,7 +6571,7 @@
 <script src="js/share.js?v=38d5542f45"></script>
 <script src="js/power.js?v=bf9d969ecf"></script>
 <script src="js/scale.js?v=96e1341974"></script>
-<script src="js/app.js?v=6e990a1373"></script>
+<script src="js/app.js?v=79ca07359f"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>

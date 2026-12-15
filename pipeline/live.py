@@ -222,6 +222,14 @@ def fixed_rng(*key):
     return np.random.default_rng([SEED, *(int(k) for k in key)])
 
 
+def _done_games(t, mp):
+    """Finished regular-season games before week mp, one row per game."""
+    reg = season_sim.league_format(CURRENT, t)[0]
+    m = t["matchups"]
+    g = m[m.mp.isin(reg) & m.opp_id.notna() & (m.team_id < m.opp_id)]
+    return [r for r in g.itertuples() if r.mp < mp and r.result]
+
+
 def write_odds(t, mp, sp_now, team_out, cur_draws, names, avail, ros=None, proj=None):
     """Season simulation from now: playoff / bye / title odds, stakes, rooting guide, clinch flags.
     Weeks after the current one value each player at his rest-of-season FP/g (longterm.py: tested
@@ -231,7 +239,7 @@ def write_odds(t, mp, sp_now, team_out, cur_draws, names, avail, ros=None, proj=
     caps = t["caps"].set_index("mp")
     m = t["matchups"]
     g = m[m.mp.isin(reg) & m.opp_id.notna() & (m.team_id < m.opp_id)]
-    done = [(int(r.team_id), int(r.opp_id), float(r.pts), float(r.opp_pts)) for r in g.itertuples() if r.mp < mp and r.result]
+    done = [(int(r.team_id), int(r.opp_id), float(r.pts), float(r.opp_pts)) for r in _done_games(t, mp)]
     future = [(int(r.mp), int(r.team_id), int(r.opp_id)) for r in g.itertuples() if r.mp >= mp]
     teams = sorted(team_out)
     players = {tid: [{"pid": pid, "pro": pro, "mu": mu, "base": base, "inj": inj} for pro, mu, base, inj, pid in team_out[tid]["model_players"]]
@@ -635,6 +643,18 @@ def main():
         import traceback
         traceback.print_exc()
         print(f"rosters/trades skipped: {e}")
+    try:  # why the title odds are what they are and what changed them; never fails the refresh
+        import odds_why
+        ctx.done_mp = [int(r.mp) for r in _done_games(t, int(mp))]
+        info = {pid: {"name": (pool or {}).get(pid, {}).get("name"), "status": avail._status(pid)[0], "return": avail._status(pid)[1],
+                      "streak": int(avail.state.streak.get(pid, 0))}
+                for plist in players.values() for pid in (pl["pid"] for pl in plist)}
+        odds_why.build(ctx, players, exp, json.loads(ODDS_OUT.read_text(encoding="utf-8")), names, info,
+                       lambda pl, sp: proj.play_healthy(pl["pid"], pl["pro"], sp) if proj else pl["base"], int(mp))
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"odds why skipped: {e}")
     if proj:
         fa = []
         try:

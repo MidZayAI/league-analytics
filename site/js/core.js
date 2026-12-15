@@ -139,7 +139,7 @@ const FIND_TERMS = [
   ['Win chance', '#/live', 'winprob'], ['Projected score', '#/live', 'proj'], ['Games cap', '#/live', 'cap'],
   ['Player luck', '#/league/luck', 'playerluck'], ['Schedule luck', '#/league/luck', null, 'Wins gained or lost from who you happened to face, vs the wins your scores deserved.'], ['Total luck (wins)', '#/league/luck', 'luckhub'], ['Matchup luck', '#/league/luck', 'matchupluck'], ['Bad beat', '#/history/swings', 'badbeat'],
   ['Health luck', '#/league/health', 'health'], ['Injury outlook', '#/league/health', 'healthOutlook'], ['Injury cost', '#/league/health', 'health'],
-  ['Week breakdown (expected → scored)', '#/live', 'sofar'], ['Playoff odds', '#/league/race', 'odds'], ['Title odds', '#/league/race', 'odds'],
+  ['Week breakdown (expected → scored)', '#/live', 'sofar'], ['Playoff odds', '#/league/race', 'odds'], ['Title odds', '#/league/race', 'odds'], ['Why title odds changed', '#/league/race', 'odds'],
   ['Seed chances', '#/league/race', 'seedgrid'], ['Rooting guide', '#/teams', 'rooting'], ['Power rankings', '#/league/power', 'power'],
   ['Elo rating', '#/league/power', 'elo'], ['Expected wins', '#/league/luck/detail', null, 'Wins a team’s scores would earn against an average schedule.'],
     ['All-play record', '#/league/luck/detail', null, 'Your record if you played every team every week.'],
