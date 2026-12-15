@@ -9,6 +9,10 @@ It only explains the season simulation's odds; it never changes them.
            each game, and each team's moves, availability and projections. A cause's effect is the average of
            adding it to the old state and taking it away from the new one (exact when causes only interact in pairs).
            What is left (simulation rounding, time passing) is reported as "other", never hidden.
+  next     this week's games: the season is played with each game won by one side, then by the other. The gap is
+           far steadier than splitting the simulation by who won (random luck there is about a point of title odds).
+  healthy  each team's odds with all its injured players back at their usual chance to play from next week on, and
+           with one player back at a time.
   states   data/history/odds_state/: one file per finished week (w09.json) and one per 6 hours (d_*.json, kept
            3 days). Each holds rosters, every player's projection and weekly chance to play, the week's score
            forecast and the published odds, so a later run can compare with it.
@@ -124,9 +128,10 @@ class Engine:
         self.z = rng.standard_normal((sims, self.n, len(self.weeks)))
         self.steps = rng.standard_normal((sims, self.n, len(self.weeks)))
 
-    def title(self, E, fixed, games, clock):
+    def title(self, E, fixed, games, clock, force=None):
         """E[team, week] expected scores. fixed: finished games (a, b, pts_a, pts_b). games: (mp, a, b, forecast)
         still random; forecast = {team: (mean, sd)} for a week already under way, else None.
+        force: {(a, b): True if a wins} decides a game; the better of its two drawn scores goes to the winner.
         clock: last week that is already known, so strength drifts only after it. Returns title share per team."""
         n, sims, idx = self.n, self.sims, self.idx
         E = E.mean(axis=0) + self.lam * (E - E.mean(axis=0))
@@ -145,6 +150,9 @@ class Engine:
         for mp, a, b, fc in games:
             i, j, k = idx[a], idx[b], self.wi[mp]
             sa, sb = ((fc[t][0] + fc[t][1] * self.z[:, idx[t], k] for t in (a, b)) if fc else (S[:, i, k], S[:, j, k]))
+            if force and (a, b) in force and mp == force["mp"]:
+                hi, lo = np.maximum(sa, sb) + 1e-6, np.minimum(sa, sb)
+                sa, sb = (hi, lo) if force[(a, b)] else (lo, hi)
             aw = sa > sb
             wins[:, i] += aw
             wins[:, j] += ~aw
@@ -283,6 +291,67 @@ def why_parts(ctx, st, exp, eng, scorer):
             on = tuple(1 if z == q else v for z, v in enumerate(c))
             parts[k] += fact[s] * fact[m - s - 1] / fact[m] * (V[on] - V[c])
     return parts, E_now, E_full
+
+
+# ---------- this week's stakes and "if healthy"
+MIN_OPEN = 0.02     # a game this one-sided is treated as decided
+MIN_HURT = 4.0      # points a week a player's absence must cost to be listed
+
+
+def stakes(ctx, st, eng, E_now):
+    """Per open game of the stakes week: what it does to every team's title odds if a wins instead of b."""
+    mp = ctx.current["mp"] if ctx.current else ctx.stakes_mp
+    live = st["cur"]
+    games = [(m, a, b, {t: live["d"][str(t)] for t in (a, b)} if live and m == live["mp"] else None) for m, a, b in ctx.future]
+    clock = st["mp"] if live else st["mp"] - 1
+    out = []
+    for m, a, b, fc in games:
+        if m != mp:
+            continue
+        w, l = (eng.title(E_now, ctx.done, games, clock, {"mp": mp, (a, b): x}) for x in (True, False))
+        out.append({"mp": mp, "a": a, "b": b, "d": [round(float(x), 4) for x in w - l]})
+    return out
+
+
+def if_healthy(ctx, st, exp, eng, scorer, E_now, E_full):
+    """Per team: change in its title odds with everyone back, and with each of its costliest absentees back."""
+    live = st["cur"]
+    games = [(m, a, b, {t: live["d"][str(t)] for t in (a, b)} if live and m == live["mp"] else None) for m, a, b in ctx.future]
+    clock = st["mp"] if live else st["mp"] - 1
+    base = eng.title(E_now, ctx.done, games, clock)
+    weeks = [mp for mp in eng.weeks if (eng.teams[0], mp) in exp]
+    out = {}
+    for i, t in enumerate(eng.teams):
+        ros = [(pid, st["players"][str(pid)]) for pid in st["rosters"][str(t)]]
+
+        def score(back, mp):
+            return scorer.score([(pid, p["pro"], player_week(p, mp, "full" if pid == back else "p"), player_mu(p, mp)) for pid, p in ros], mp)
+        hurt = []
+        for pid, p in ros:
+            short = sum(player_week(p, mp, "full") - player_week(p, mp) for mp in weeks)
+            if short / max(len(weeks), 1) < 0.05:
+                continue
+            gain = np.array([max(score(pid, mp) - score(None, mp), 0.0) for mp in weeks])
+            if gain.mean() >= MIN_HURT:
+                hurt.append((float(gain.mean()), pid, p, gain))
+        hurt.sort(key=lambda x: -x[0])
+
+        def with_gain(row):
+            E = E_now.copy()
+            E[i] = row
+            return float(eng.title(E, ctx.done, games, clock)[i] - base[i])
+        who = []
+        for g, pid, p, gain in hurt[:3]:
+            row = E_now[i].copy()
+            for mp, v in zip(weeks, gain):
+                row[eng.wi[mp]] += v
+            who.append({"id": pid, "name": p["n"], "ppw": round(g, 1), "d": round(with_gain(row), 4), "st": p.get("st"), "ret": p.get("ret"), "sk": p.get("sk", 0)})
+        all_ = E_now[i].copy()
+        for mp in weeks:
+            all_[eng.wi[mp]] = E_full[i, eng.wi[mp]]
+        out[str(t)] = {"d": round(with_gain(all_), 4), "ppw": round(float(np.mean([E_full[i, eng.wi[mp]] - E_now[i, eng.wi[mp]] for mp in weeks])), 1),
+                       "who": sorted(who, key=lambda x: -x["d"])}
+    return out
 
 
 # ---------- what changed since an older state
@@ -464,7 +533,7 @@ def build(ctx, players, exp, odds, names, info, healthy_p, mp):
     now = datetime.fromisoformat(st["ts"])
     scorer = Scorer(ctx.caps, ctx.games)
     eng = Engine(ctx, mp)
-    parts, _, _ = why_parts(ctx, st, exp, eng, scorer)
+    parts, E_now, E_full = why_parts(ctx, st, exp, eng, scorer)
     even = 1 / eng.n
     why = {}
     for i, t in enumerate(eng.teams):
@@ -473,7 +542,8 @@ def build(ctx, players, exp, odds, names, info, healthy_p, mp):
         tot = sum(abs(x) for x in v.values()) or 1.0
         why[str(t)] = {k: round(x + gap * abs(x) / tot, 4) for k, x in v.items()} | {"gap": round(gap, 4)}
     bye = not ctx.current
-    out = {"season": odds["season"], "mp": mp, "updated_at": st["ts"], "even": round(even, 4), "why": why, "since": {}}
+    out = {"season": odds["season"], "mp": mp, "updated_at": st["ts"], "even": round(even, 4), "why": why, "since": {}, "teams": eng.teams,
+           "stakes": stakes(ctx, st, eng, E_now), "healthy": if_healthy(ctx, st, exp, eng, scorer, E_now, E_full)}
     for key, old in (("week", load_week(mp - (2 if bye else 1))), ("day", load_day(now))):
         if old and set(old["odds"]) == set(st["odds"]):
             old["last_reg"] = max(m for m, _, _ in ctx.future)

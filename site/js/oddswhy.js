@@ -12,13 +12,19 @@ const YW_MIN = 0.01;    // a total move smaller than this (1 point) is not a sto
 const YW_CAUSE = 0.004; // a cause must be worth this much to be named (random-draw noise is about 0.0005, at most 0.0035)
 
 window.OddsWhy = {
-  ywData: null, ywOpen: null, ywSince: 'week',
+  ywData: null, ywOpen: null, ywSince: 'week', ywTeamOpen: false,
   async ywLoad() {
     const r = await fetch('data/odds_why.json', { cache: 'no-cache' }).catch(() => null);
     this.ywData = r?.ok ? rawData(await r.json()) : null;
   },
   // only explain the odds on screen: same season and week
   get ywOk() { return !!this.ywData && this.ywData.season === this.odds?.season && this.ywData.mp === this.odds?.mp; },
+  // the panel's markup lives once in #yw-panel-tpl; every place that shows it (race page, team page) clones it and
+  // provides ywTid in scope
+  ywMount(el) {
+    const node = document.importNode(document.getElementById('yw-panel-tpl').content, true).firstElementChild;
+    Alpine.mutateDom(() => { el.appendChild(node); Alpine.initTree(node); });
+  },
   ywToggle(tid) { this.ywOpen = this.ywOpen === tid ? null : tid; },
   ywPts(v, d = 1) { const x = Math.abs(v * 100), t = x.toFixed(d); return (+t === 0 ? '' : v > 0 ? '+' : '−') + t; },
   ywTone(v) { return Math.abs(v) < 0.0005 ? 'color: var(--muted)' : `color: var(${v > 0 ? '--good' : '--bad'})`; },
@@ -45,7 +51,7 @@ window.OddsWhy = {
     if (c.k === 'moves') return w.how === 'added' ? `added ${w.name}` : w.trade ? `no longer has ${w.name}` : `dropped ${w.name}`;
     if (c.k === 'proj' || c.k === 'update') return `${w.name} projects ${w.v > 0 ? 'better' : 'worse'}`;
     const out = (s) => /OUT|INJURY|SUSP/i.test(s || ''), dtd = (s) => /DAY/i.test(s || '');
-    if (w.v > 0) return out(w.st0) && !out(w.st1) ? (dtd(w.st1) ? `${w.name} close to returning` : `${w.name} back`) : out(w.st1) ? `${w.name} closer to returning` : `${w.name} likelier to play`;
+    if (w.v > 0) return out(w.st0) && !out(w.st1) ? (dtd(w.st1) ? `${w.name} close to returning` : w.sk >= 1 ? `${w.name} cleared to play` : `${w.name} back`) : out(w.st1) ? `${w.name} closer to returning` : `${w.name} likelier to play`;
     if (out(w.st1)) return out(w.st0) ? `${w.name} out longer` : `${w.name} hurt`;
     return dtd(w.st1) ? `${w.name} banged up` : w.sk >= 1 ? `${w.name} missing games` : `${w.name} likelier to sit`;
   },
@@ -104,6 +110,50 @@ window.OddsWhy = {
     rows.sort((a, b) => (a.kind === 'small') - (b.kind === 'small') || Math.abs(b.v) - Math.abs(a.v));
     const max = Math.max(0.01, ...rows.map((r) => Math.abs(r.v)));
     return { from: T.from, to: T.to, v: T.to - T.from, est: S.est, update: S.update, rows: rows.map((r) => ({ ...r, w: Math.abs(r.v) / max * 50 })) };
+  },
+  // ---------- this week: title odds with a win and with a loss, and the other games worth rooting for
+  ywNext(tid) {
+    if (!this.ywOk || !this.ywData.stakes) return null;
+    const i = this.ywData.teams.indexOf(tid), r = this.oddsFor(tid);
+    if (i < 0 || !r) return null;
+    const mine = this.ywData.stakes.find((g) => g.a === tid || g.b === tid), p = r.stakes?.p_win;
+    let game = null;
+    if (mine && p > 0.02 && p < 0.98) {
+      const d = mine.a === tid ? mine.d[i] : -mine.d[i];
+      game = { opp: mine.a === tid ? mine.b : mine.a, p, d, win: r.title + (1 - p) * d, lose: r.title - p * d };
+    }
+    const root = this.ywData.stakes.filter((g) => g !== mine).map((g) => ({ for: g.d[i] >= 0 ? g.a : g.b, over: g.d[i] >= 0 ? g.b : g.a, d: Math.abs(g.d[i]) }))
+      .sort((x, y) => y.d - x.d);
+    return { game, root: root.filter((g) => g.d >= 0.003), most: root[0]?.d || 0 };
+  },
+  // a rooting-guide game's worth in title odds for this team (the guide itself is about playoff odds)
+  ywRootTxt(g, tid) {
+    const i = this.ywOk ? this.ywData.teams.indexOf(tid) : -1, s = i >= 0 && this.ywData.stakes?.find((x) => x.a === g.a && x.b === g.b);
+    const d = s ? (g.root_for === g.a ? 1 : -1) * s.d[i] : 0;
+    return d >= 0.005 ? `title ${this.ywPts(d)}` : 'playoff odds';
+  },
+
+  // ---------- if healthy
+  ywHealthy(tid) {
+    const h = this.ywOk && this.ywData.healthy?.[String(tid)], r = this.oddsFor(tid);
+    if (!h || !r) return null;
+    const day = (s) => new Date(`${s}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return { title: r.title + Math.max(0, h.d), d: h.d, ppw: h.ppw, who: h.who.map((w) => ({ ...w,
+      note: w.ret && new Date(`${w.ret}T23:59:00`) > new Date() ? `Expected back ${day(w.ret)}` : /OUT/i.test(w.st || '') ? 'Out' : /DAY/i.test(w.st || '') ? 'Day to day' : w.sk >= 1 ? 'Missing games lately' : 'Just back, so still less certain to play' })) };
+  },
+
+  // ---------- path: playoffs x reach the final x win it = title odds
+  ywPath(tid) {
+    const T = this.odds?.teams || [], r = this.oddsFor(tid);
+    if (!r || !T.length) return null;
+    const n = T.length, po = this.odds.n_playoff, A = [po / n, 2 / po, 0.5];
+    const P = [r.playoff, r.playoff > 0 ? r.final / r.playoff : 0, r.final > 0 ? r.title / r.final : 0];
+    const steps = [['Make the playoffs', `Top ${po} of ${n}`], ['Then reach the final', `A bye (${this.oddsPct(r.bye, r.clinched_bye)}) skips a round`], ['Then win it', 'One week, one opponent']]
+      .map(([label, sub], i) => ({ label, sub, p: P[i], avg: A[i], lr: Math.log(Math.max(P[i], 0.001) / A[i]) }));
+    const lo = [...steps].sort((a, b) => a.lr - b.lr)[0], hi = [...steps].sort((a, b) => b.lr - a.lr)[0];
+    if (lo.lr < -0.05) lo.weak = true;
+    const nm = { 'Make the playoffs': 'making the playoffs', 'Then reach the final': 'reaching the final', 'Then win it': 'winning the final' };
+    return { steps, txt: lo.weak ? `The hardest step is ${nm[lo.label]}.` : `No weak step; the biggest edge is ${nm[hi.label]}.` };
   },
   ywCap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; },
   // one line for the board: the biggest one or two causes that explain the direction

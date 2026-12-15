@@ -168,6 +168,13 @@
   .yw-row { display: grid; grid-template-columns: minmax(0, 1fr) clamp(70px, 24%, 130px) 46px; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--grid); font-size: 13px; line-height: 1.3; }
   .yw-row b { text-align: right; font-variant-numeric: tabular-nums; } .yw-row.small { color: var(--ink2); }
   .yw-row.yw-end { grid-template-columns: minmax(0, 1fr) 0 60px; }
+  .yw-3 { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); } @media (min-width: 900px) { .yw-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; } }
+  .yw-box { padding: 8px 12px; border-radius: 10px; background: var(--wash); } .yw-box b { font-size: 20px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .yw-hs { width: 34px; height: 25px; object-fit: cover; border-radius: 6px; background: var(--wash); flex-shrink: 0; }
+  .yw-step { padding: 8px 0; border-top: 1px solid var(--grid); } .yw-step.weak b { color: var(--bad); }
+  .yw-track { position: relative; height: 8px; margin: 5px 0 4px; border-radius: 99px; background: var(--wash); } .yw-track > i { display: block; height: 100%; border-radius: 99px; background: var(--s1); }
+  .yw-step.weak .yw-track > i { background: var(--bad); } .yw-track > u { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); }
+  .yw-card { padding: 0 !important; overflow: hidden; }
   .yw-sub { display: block; font-size: 11.5px; color: var(--muted); }
   .yw-bar { position: relative; height: 12px; } .yw-bar::before { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--axis); }
   .yw-bar > i { position: absolute; top: 0; bottom: 0; left: 50%; border-radius: 0 4px 4px 0; background: var(--good); } .yw-bar > i.neg { left: auto; right: 50%; border-radius: 4px 0 0 4px; background: var(--bad); }
@@ -872,6 +879,12 @@
             <a class="text-[12.5px] font-semibold" style="color: var(--s1)" href="#/league/race">Race page &rarr;</a>
           </div>
           <div class="sub mb-1" x-text="`What moved ${raceMoveTxt}, and what's next.`"></div>
+          <template x-if="ywOk && myTeamId() && ywLine(myTeamId())">
+            <a class="block py-2 border-t" style="border-color: var(--grid)" href="#/league/race" @click="ywOpen = myTeamId()">
+              <div class="label !text-[11.5px]" style="color: var(--s1)" x-text="`Your title odds \u00b7 ${oddsPct(oddsFor(myTeamId())?.title)}`"></div>
+              <div class="text-[14px] text-ink2 mt-0.5" x-text="ywLine(myTeamId())"></div>
+            </a>
+          </template>
           <template x-for="n in glanceNotes" :key="n.id">
             <div class="py-2 border-t" style="border-color: var(--grid)">
               <div class="label !text-[11.5px]" :style="raceToneStyle(n.tone)" x-text="n.kicker"></div>
@@ -2659,6 +2672,16 @@
             </template>
           </div>
           </template>
+          <template x-if="season === odds?.season && ywOk && ywWhy(T.team_id)">
+          <div class="card yw-card">
+            <button class="yw-head" @click="ywTeamOpen = !ywTeamOpen" :aria-expanded="ywTeamOpen">
+              <span class="min-w-0 flex-1"><span class="label">Why the title odds</span>
+                <span class="block text-[14px] mt-0.5" x-text="`${ywWhy(T.team_id)?.txt || ''} ${ywLine(T.team_id)}`"></span></span>
+              <span class="yw-chev" :class="ywTeamOpen && 'open'" aria-hidden="true">&#8250;</span>
+            </button>
+            <template x-if="ywTeamOpen"><div x-data="{ get ywTid() { return T?.team_id }, ywLink: false }" x-init="ywMount($el)"></div></template>
+          </div>
+          </template>
 
           <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
             <template x-for="r in teamRanks" :key="r.key">
@@ -3161,7 +3184,7 @@
                   </div>
                   <div class="text-right shrink-0">
                     <div class="text-sm font-bold up" x-text="`+${fmt.n(g.playoff_swing * 100, 0)} pts`"></div>
-                    <div class="text-[12.5px] text-muted" x-text="g.title_swing >= 0.005 ? `title +${fmt.n(g.title_swing * 100, 0)}` : 'playoff odds'"></div>
+                    <div class="text-[12.5px] text-muted" x-text="ywRootTxt(g, T.team_id)"></div>
                   </div>
                 </div>
               </template>
@@ -4197,45 +4220,7 @@
                       </button>
                       <div class="yw-line" x-show="ywOpen !== r.team_id && ywLine(r.team_id)" x-text="ywLine(r.team_id)"></div>
                       <template x-if="ywOpen === r.team_id">
-                        <div class="yw-panel" x-data="{ get W() { return ywWhy(r.team_id) }, get M() { return ywMoves(r.team_id) } }">
-                          <div class="yw-cols">
-                            <div x-show="W">
-                              <div class="font-extrabold text-[15px]" x-text="`Why ${oddsPct(r.title)}`"></div>
-                              <div class="text-[12.5px] text-ink2 mb-2" x-text="W?.txt"></div>
-                              <div class="yw-row yw-end"><span>Even chance for every team</span><span></span><b x-text="fmt.pct(W?.even, 1)"></b></div>
-                              <template x-for="x in W?.rows || []" :key="x.k">
-                                <div class="yw-row">
-                                  <span><span class="font-semibold" x-text="x.label"></span><span class="yw-sub" x-text="x.tip"></span></span>
-                                  <span class="yw-bar"><i :class="x.v < 0 && 'neg'" :style="`width: ${x.w}%`"></i></span>
-                                  <b :style="ywTone(x.v)" x-text="ywPts(x.v)"></b>
-                                </div>
-                              </template>
-                              <div class="yw-row yw-end"><span class="font-bold">Title odds now</span><span></span><b x-text="fmt.pct(W?.title, 1)"></b></div>
-                            </div>
-                            <div>
-                              <div class="flex flex-wrap items-center justify-between gap-2">
-                                <div class="font-extrabold text-[15px]">What changed</div>
-                                <div class="seg" x-show="ywSinceOk('day') && ywSinceOk('week')">
-                                  <button :class="ywSince === 'week' && 'active'" @click="ywSince = 'week'">Last week</button>
-                                  <button :class="ywSince === 'day' && 'active'" @click="ywSince = 'day'">Yesterday</button>
-                                </div>
-                              </div>
-                              <div class="text-[12.5px] text-ink2 mb-2" x-text="M ? `${fmt.pct(M.from, 1)} to ${fmt.pct(M.to, 1)} ${ywSinceTxt()}.${M.est ? ' Last week\u2019s starting point is an estimate.' : ''}` : 'Nothing to compare with yet. This fills in after the next week starts.'"></div>
-                              <template x-for="x in M?.rows || []" :key="x.id">
-                                <div class="yw-row" :class="x.kind === 'small' && 'small'">
-                                  <span><span class="font-semibold" x-text="x.label"></span><span class="yw-sub" x-show="x.sub" x-text="x.sub"></span></span>
-                                  <span class="yw-bar"><i :class="x.v < 0 && 'neg'" :style="`width: ${x.w}%`"></i></span>
-                                  <b :style="ywTone(x.v)" x-text="ywPts(x.v)"></b>
-                                </div>
-                              </template>
-                              <div class="yw-row yw-end" x-show="M"><span class="font-bold">Total change</span><span></span><b :style="ywTone(M?.v || 0)" x-text="ywPts(M?.v || 0)"></b></div>
-                            </div>
-                          </div>
-                          <div class="flex flex-wrap items-center justify-between gap-2 mt-3 text-[12px] text-muted">
-                            <span class="max-w-2xl">Numbers are points of title odds. Found by replaying the season with one thing changed at a time, so they explain the site&rsquo;s simulation, not what will happen.</span>
-                            <a class="font-semibold" style="color: var(--s1)" :href="`#/team/${encodeURIComponent(team(r.team_id, raceSeason)?.owner_id || '')}`">Team page &rarr;</a>
-                          </div>
-                        </div>
+                        <div x-data="{ get ywTid() { return r.team_id }, ywLink: true }" x-init="ywMount($el)"></div>
                       </template>
                     </div>
                   </template>
@@ -6547,6 +6532,89 @@
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script src="js/charts.js?v=016b3cf792"></script>
+<template id="yw-panel-tpl">
+<div class="yw-panel" x-data="{ get W() { return ywWhy(ywTid) }, get M() { return ywMoves(ywTid) }, get N() { return ywNext(ywTid) }, get H() { return ywHealthy(ywTid) }, get P() { return ywPath(ywTid) } }">
+  <div class="yw-cols">
+    <div x-show="W">
+      <div class="font-extrabold text-[15px]" x-text="`Why ${oddsPct(oddsFor(ywTid)?.title)}`"></div>
+      <div class="text-[12.5px] text-ink2 mb-2" x-text="W?.txt"></div>
+      <div class="yw-row yw-end"><span>Even chance for every team</span><span></span><b x-text="fmt.pct(W?.even, 1)"></b></div>
+      <template x-for="x in W?.rows || []" :key="x.k">
+        <div class="yw-row">
+          <span><span class="font-semibold" x-text="x.label"></span><span class="yw-sub" x-text="x.tip"></span></span>
+          <span class="yw-bar"><i :class="x.v < 0 && 'neg'" :style="`width: ${x.w}%`"></i></span>
+          <b :style="ywTone(x.v)" x-text="ywPts(x.v)"></b>
+        </div>
+      </template>
+      <div class="yw-row yw-end"><span class="font-bold">Title odds now</span><span></span><b x-text="fmt.pct(W?.title, 1)"></b></div>
+    </div>
+    <div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="font-extrabold text-[15px]">What changed</div>
+        <div class="seg" x-show="ywSinceOk('day') && ywSinceOk('week')">
+          <button :class="ywSince === 'week' && 'active'" @click="ywSince = 'week'">Last week</button>
+          <button :class="ywSince === 'day' && 'active'" @click="ywSince = 'day'">Yesterday</button>
+        </div>
+      </div>
+      <div class="text-[12.5px] text-ink2 mb-2" x-text="M ? `${fmt.pct(M.from, 1)} to ${fmt.pct(M.to, 1)} ${ywSinceTxt()}.${M.est ? ' Last week\u2019s starting point is an estimate.' : ''}` : 'Nothing to compare with yet. This fills in after the next week starts.'"></div>
+      <template x-for="x in M?.rows || []" :key="x.id">
+        <div class="yw-row" :class="x.kind === 'small' && 'small'">
+          <span><span class="font-semibold" x-text="x.label"></span><span class="yw-sub" x-show="x.sub" x-text="x.sub"></span></span>
+          <span class="yw-bar"><i :class="x.v < 0 && 'neg'" :style="`width: ${x.w}%`"></i></span>
+          <b :style="ywTone(x.v)" x-text="ywPts(x.v)"></b>
+        </div>
+      </template>
+      <div class="yw-row yw-end" x-show="M"><span class="font-bold">Total change</span><span></span><b :style="ywTone(M?.v || 0)" x-text="ywPts(M?.v || 0)"></b></div>
+    </div>
+  </div>
+  <div class="yw-cols yw-3">
+    <div x-show="N">
+      <div class="font-extrabold text-[15px]" x-text="`What's next: ${stakesWeekTxt}`"></div>
+      <template x-if="N?.game">
+        <div>
+          <div class="text-[12.5px] text-ink2 mb-2" x-text="`${fmt.pct(N?.game?.p, 0)} to beat ${raceName(N?.game?.opp)}. The result is worth ${ywPts(N?.game?.d || 0).replace('+', '')} points.`"></div>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="yw-box"><span class="yw-sub">With a win</span><b style="color: var(--good)" x-text="fmt.pct(N?.game?.win, 1)"></b></div>
+            <div class="yw-box"><span class="yw-sub">With a loss</span><b style="color: var(--bad)" x-text="fmt.pct(N?.game?.lose, 1)"></b></div>
+          </div>
+        </div>
+      </template>
+      <div class="text-[12.5px] text-ink2 mt-2" x-show="!N?.game">This game is all but decided.</div>
+      <div class="label mt-3 mb-0.5">Root for</div>
+      <template x-for="g in N?.root || []" :key="g.for + '-' + g.over">
+        <div class="yw-row yw-end"><span><span class="font-semibold" x-text="raceName(g.for)"></span> <span class="text-muted" x-text="`over ${raceName(g.over)}`"></span></span><span></span><b :style="ywTone(g.d)" x-text="ywPts(g.d)"></b></div>
+      </template>
+      <div class="text-[12.5px] text-muted" x-show="!N?.root?.length" x-text="`Other games barely matter for this team's title odds (${ywPts(N?.most || 0).replace('+', '')} points at most).`"></div>
+    </div>
+    <div x-show="H">
+      <div class="font-extrabold text-[15px]">If healthy</div>
+      <div class="text-[12.5px] text-ink2 mb-2" x-text="H?.who?.length ? `${fmt.pct(H?.title, 1)} with everyone back from next week, up ${ywPts(Math.max(0, H?.d || 0)).replace('+', '') || '0.0'}.` : 'Nobody important is missing. This is close to full strength.'"></div>
+      <template x-for="(w, n) in H?.who || []" :key="w.id">
+        <div class="yw-row yw-end">
+          <span class="flex items-center gap-2 min-w-0"><img class="yw-hs" :src="headshot(w.id)" alt="" loading="lazy" @error="$el.style.visibility = 'hidden'"><span class="min-w-0"><span class="font-semibold" x-text="w.name"></span><span class="yw-sub" x-text="`${w.note}${n === 0 && H?.who?.length > 1 ? ' \u00b7 costs the most' : ''}`"></span></span></span>
+          <span></span><b :style="ywTone(w.d)" x-text="ywPts(w.d)"></b>
+        </div>
+      </template>
+      <div class="yw-sub mt-1.5" x-show="H?.who?.length">Gain if only he came back. Injured players are already expected back on their dates, so this is just what the wait costs.</div>
+    </div>
+    <div x-show="P">
+      <div class="font-extrabold text-[15px]">Path to the title</div>
+      <div class="text-[12.5px] text-ink2 mb-2" x-text="P?.txt"></div>
+      <template x-for="(s, n) in P?.steps || []" :key="n">
+        <div class="yw-step" :class="s.weak && 'weak'">
+          <div class="flex items-baseline justify-between gap-2"><span class="font-semibold text-[13px]" x-text="s.label"></span><b class="tabular-nums text-[15px]" x-text="oddsPct(s.p)"></b></div>
+          <div class="yw-track"><i :style="`width: ${Math.min(100, s.p * 100)}%`"></i><u :style="`left: ${s.avg * 100}%`"></u></div>
+          <div class="yw-sub" x-text="`${s.sub} \u00b7 average team ${fmt.pct(s.avg, 0)}`"></div>
+        </div>
+      </template>
+    </div>
+  </div>
+  <div class="flex flex-wrap items-center justify-between gap-2 mt-3 text-[12px] text-muted">
+    <span class="max-w-2xl">Numbers are points of title odds. Found by replaying the season with one thing changed at a time, so they explain the site&rsquo;s simulation, not what will happen.</span>
+    <a x-show="ywLink" class="font-semibold" style="color: var(--s1)" :href="`#/team/${encodeURIComponent(team(ywTid, raceSeason)?.owner_id || '')}`">Team page &rarr;</a>
+  </div>
+</div>
+</template>
 <script src="js/core.js?v=31a76987d5"></script>
 <script src="js/legacy.js?v=b630601262"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
@@ -6562,7 +6630,7 @@
 <script src="js/explorer.js?v=ca5ccb1e74"></script>
 <script src="js/luckstudy.js?v=73d77b532f"></script>
 <script src="js/stream.js?v=3487b4ddb5"></script>
-<script src="js/oddswhy.js?v=21e9671e22"></script>
+<script src="js/oddswhy.js?v=cd0e1dd7ea"></script>
 <script src="js/race.js?v=c2c2340709"></script>
 <script src="js/luck.js?v=773bb71063"></script>
 <script src="js/viz.js?v=14f381eba8"></script>
