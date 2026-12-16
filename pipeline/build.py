@@ -1181,6 +1181,14 @@ def main():
         swings.build()
     except Exception as e:
         print(f"swings step skipped: {e}")
+    try:  # Players: every rostered player's games, form and projection luck; never fails the refresh
+        import players
+        if CURRENT in tables:
+            players.build(CURRENT, tables[CURRENT])
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"players step skipped: {e}")
 
 
 if __name__ == "__main__":

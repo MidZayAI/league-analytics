@@ -87,6 +87,7 @@ const SECTIONS = [
   { id: 'live', label: 'This week', short: 'Week', icon: 'M3 12h4l3-8 4 16 3-8h4' },
   { id: 'league', label: 'League', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
   { id: 'teams', label: 'Teams', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 9c1-4 4-6 7-6s6 2 7 6' },
+  { id: 'players', label: 'Players', icon: 'M12 2.5c.8 3.6 5.5 5.6 5.5 11a5.5 5.5 0 0 1-11 0c0-2.2 1-3.6 2.2-4.8.2 1.8.9 2.8 2 3.3.6-3.2-.6-5.6 1.3-9.5zM8 22h8' },
   { id: 'moves', label: 'Moves', icon: 'M7 4v16M7 4 3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4' },
   { id: 'history', label: 'Records', icon: 'M12 8v4l3 2M21 12a9 9 0 1 1-3-6.7M21 4v4h-4' },
 ];
@@ -126,6 +127,7 @@ const PAGE_LEDE = {
   stats: 'Every team-season in one sortable table: pick columns, filter, and compare any two.',
   coaching: 'Who gets the most out of their roster: lineup calls, points left on the bench, games cap use, and how steady or streaky each team is.',
   team: 'One team in three tabs: this season (Overview), how they manage (Manager), and their record over time (History).',
+  players: 'Everyone who has played for a league team this season: who’s best, who’s hot or cold, and who is beating his projection.',
   comps: 'Which past team-seasons each team plays most like.',
   waivers: 'Who to pick up: the best free agents for the rest of this week and beyond, the injury report, and whether to drop someone to stream, one tab each.',
   streaming: 'Is it worth dropping a player for someone with more games this week? What this league’s history says.',
@@ -153,6 +155,7 @@ const FIND_TERMS = [
   ['Trade analyzer', '#/moves/trades', 'trades'], ['Trade grades', '#/moves/trades', 'tradeGrades'], ['Draft grades', '#/moves/draft', 'draft'],
   ['Player projections', '#/moves/waivers', 'playerproj'], ['Swings & comebacks', '#/history/swings', 'swings'],
   ['Head-to-head', '#/history', null, 'Every franchise’s record against every other, all time.'], ['Record book', '#/history', null, 'League records: highest scores, biggest wins, longest streaks.'],
+  ['Hot and cold players', '#/players', null, 'The five hottest and five coldest players over their last five games, against projection.'], ['Top players', '#/players', null, 'Every player who has played for a league team, sortable by average, form, projection luck and steadiness.'],
   ['Champions', '#/history', null, 'Every season’s champion and final standings.'],
 ];
 // pages that moved in the 2026-12 reorganization: old link -> new home
@@ -228,6 +231,7 @@ window.Core = {
       if (live) this.live = live;
       this._pregame = null;
       this.meta = m;
+      if (this.plData) this.plLoad(true);
       if (followLive && this.live?.active) this.weekSel = this.live.mp;
       this.loadOdds();
       this.loadInjuries();
@@ -321,6 +325,10 @@ window.Core = {
       this.loadHealth();
       this.loadOffers();
       this.loadExplorer();
+    } else if (sec === 'players') {
+      Object.assign(this, { section: 'players', page: 'players' });
+      this.plRoute(a);
+      if (a) return;
     } else if (sec === 'stats') {
       Object.assign(this, { section: 'league', page: 'stats' });
       this.exRoute();
@@ -344,7 +352,7 @@ window.Core = {
   get finderItems() {
     const out = [];
     for (const sec of SECTIONS) {
-      const views = SUBNAV[sec.id] || [{ id: sec.id, label: sec.label, href: '#/' + sec.id, pages: [sec.id === 'teams' ? 'team' : 'matchups'] }];
+      const views = SUBNAV[sec.id] || [{ id: sec.id, label: sec.label, href: '#/' + sec.id, pages: [{ teams: 'team', players: 'players' }[sec.id] || 'matchups'] }];
       for (const v of views) {
         out.push({ kind: 'Page', label: v.label, where: sec.label, href: v.href, text: PAGE_LEDE[v.pages[0]] || '' });
         for (const x of SUBSUB[v.id] || []) {
@@ -353,6 +361,7 @@ window.Core = {
       }
     }
     for (const t of this.myTeamChoices) out.push({ kind: 'Team', label: t.name, where: 'Teams', href: `#/team/${encodeURIComponent(t.owner_id)}`, text: '' });
+    for (const p of this.plData?.players || []) out.push({ kind: 'Player', label: p.name, where: this.plTeamName(p.tid), href: `#/players/${p.id}`, text: '' });
     for (const [label, href, key, def] of FIND_TERMS) {
       const where = this.finderWhere(href);
       out.push({ kind: 'Stat', label, where, href, text: def || (key && GLOSSARY[key]) || '' });
@@ -373,7 +382,7 @@ window.Core = {
   get finderHits() {
     const q = this.finderQ.trim().toLowerCase();
     const items = this.finderItems;
-    if (!q) return items.filter((x) => x.kind !== 'Stat').slice(0, 12);
+    if (!q) return items.filter((x) => x.kind !== 'Stat' && x.kind !== 'Player').slice(0, 12);
     const words = q.split(/\s+/);
     const score = (x) => {
       const l = x.label.toLowerCase(), all = `${l} ${x.where.toLowerCase()} ${x.text.toLowerCase()}`;
@@ -382,7 +391,7 @@ window.Core = {
     };
     return items.map((x) => ({ x, s: score(x) })).filter((h) => h.s >= 0).sort((a, b) => b.s - a.s).slice(0, 12).map((h) => h.x);
   },
-  openFinder() { this.finderOpen = true; this.finderQ = ''; this.finderSel = 0; this.$nextTick(() => this.$refs.finderInput?.focus()); },
+  openFinder() { this.plLoad(); this.finderOpen = true; this.finderQ = ''; this.finderSel = 0; this.$nextTick(() => this.$refs.finderInput?.focus()); },
   finderGo(x) { if (!x) return; this.finderOpen = false; location.hash = x.href; },
   finderKey(e) {
     const n = this.finderHits.length;

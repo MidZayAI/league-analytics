@@ -276,6 +276,40 @@
   .sf-track b.tick { width: 5px; height: 32px; border-radius: 3px; background: var(--ink); }
   .sf-track b.dot { width: 22px; height: 22px; border-radius: 99px; background: var(--ink); }
   .sf-track b.ring { width: 22px; height: 22px; border-radius: 99px; border: 4px solid var(--muted); box-sizing: border-box; background: var(--page); }
+  .pl-ph { position: relative; width: 44px; height: 32px; flex-shrink: 0; display: block; }
+  .pl-ph > img:first-child { width: 44px; height: 32px; object-fit: cover; border-radius: 8px; background: var(--wash); }
+  .pl-ph .pl-bd { position: absolute; right: -5px; bottom: -4px; width: 17px; height: 17px; border-radius: 5px; object-fit: cover; box-shadow: 0 0 0 2px var(--surface); background: var(--surface); }
+  .pl-hc { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--grid); } .pl-hc:hover { background: var(--wash); }
+  .pl-strip { display: flex; align-items: flex-end; gap: 2px; height: 26px; } .pl-strip > i { flex: 1; min-width: 3px; min-height: 2px; border-radius: 2px; }
+  .pl-find { width: 176px; background-image: none; padding-right: 10px; }
+  .pl-tbl { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+  .pl-tbl th { font-size: 12px; font-weight: 600; color: var(--muted); padding: 10px 8px; text-align: left; }
+  .pl-tbl th.num { text-align: right; width: 78px; } .pl-tbl th button { font-weight: 600; white-space: nowrap; } .pl-tbl th button:hover, .pl-tbl th.on { color: var(--ink); }
+  .pl-tbl th:first-child { width: 40px; } .pl-tbl th.pl-sth { width: 104px; }
+  .pl-tbl td { padding: 8px; vertical-align: middle; } .pl-tbl tbody > tr:first-child > td { border-top: 1px solid var(--grid); }
+  .pl-tbl tbody > tr:first-child { cursor: pointer; } .pl-tbl tbody > tr:first-child:hover, .pl-tbl tbody.open { background: var(--wash); }
+  .pl-tbl tbody.mine .pl-n { color: var(--s1); font-weight: 800; } .pl-tbl td.num.on { font-weight: 800; }
+  .pl-tbl td.pl-n { text-align: right; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .pl-nm { display: flex; align-items: center; gap: 12px; min-width: 0; width: 100%; text-align: left; }
+  .pl-heat { display: inline-block; font-weight: 700; padding: 1px 7px; border-radius: 6px; white-space: nowrap; }
+  .pl-l5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin-top: 10px; }
+  .pl-l5 > div { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; font-size: 11.5px; }
+  .pl-l5 b { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; } .pl-tbl .pl-more td { padding: 4px 16px 14px 16px; }
+  @media (max-width: 1079px) { .pl-opt { display: none; } }
+  @media (max-width: 767px) { .pl-tbl th, .pl-tbl td { padding-left: 5px; padding-right: 5px; } .pl-tbl th:first-child { width: 32px; } .pl-tbl th.pl-sth { width: 62px; }
+    .pl-tbl th.num { width: 78px; } .pl-tbl th.num, .pl-tbl td.num { padding-right: 12px; } .pl-strip { gap: 1px; } .pl-nm { gap: 10px; } .pl-find { width: 100%; }
+    .pl-l5 { grid-template-columns: 1fr; gap: 0; } .pl-l5 > div { display: grid; grid-template-columns: minmax(0, 1fr) 34px 84px 46px; align-items: baseline; gap: 6px; background: none; border: 0; border-top: 1px solid var(--grid); border-radius: 0; padding: 6px 0; font-size: 12.5px; }
+    .pl-l5 b { font-size: 15px; text-align: right; } .pl-l5 > div > span:nth-child(n+3) { text-align: right; white-space: nowrap; } }
+  .sf-plg { flex: 1; display: flex; flex-direction: column; gap: 9px; min-height: 0; }
+  .sf-pl2 { flex: 1; display: flex; align-items: center; gap: 22px; padding: 0 26px 0 18px; border-radius: 20px; background: var(--surface); min-height: 0; }
+  .sf-pl2 { max-height: 190px; } .sf-pl2.mine { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--s1) 70%, transparent); }
+  .sf-pl2 .sf-name { font-size: 30px; } .sf-pl2 .sf-val { font-size: 42px; line-height: 1.05; }
+  .sf-pl2 .sf-meta { font-size: 21px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sf-ph { position: relative; width: 98px; height: 72px; flex-shrink: 0; } .sf-ph img { width: 98px; height: 72px; object-fit: cover; border-radius: 14px; background: var(--wash); }
+  .sf-ph img.b { position: absolute; right: -8px; bottom: -6px; width: 34px; height: 34px; border-radius: 9px; box-shadow: 0 0 0 3px var(--surface); background: var(--surface); }
+  .sf-plg .sf-ph, .sf-plg .sf-ph img { width: 80px; height: 58px; } .sf-plg .sf-ph img.b { width: 30px; height: 30px; bottom: -3px; }
+  .sf-strip { width: 170px; height: 52px; gap: 5px; } .sf-strip > i { border-radius: 3px; }
+  .sf-story .sf-pl2 { max-height: 250px; } .sf-story .sf-ph { transform: scale(1.12); margin: 0 6px; } .sf-story .sf-pl2 .sf-name { font-size: 34px; } .sf-story .sf-pl2 .sf-meta { font-size: 24px; } .sf-story .sf-strip { height: 76px; }
   .ctx { display: block; font-size: 10.5px; font-weight: 650; color: var(--muted); letter-spacing: 0; line-height: 1.2; }
   .rr-val .ctx { margin-top: 1px; }
   [data-ctx] { cursor: help; }
@@ -602,7 +636,7 @@
   <div class="finder" role="dialog" aria-label="Find a page, team or stat" @keydown="finderKey($event)">
     <div class="flex items-center gap-2 px-4 border-b" style="border-color: var(--border)">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" class="text-muted shrink-0"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input x-ref="finderInput" x-model="finderQ" @input="finderSel = 0" class="flex-1 bg-transparent py-3.5 text-[16px] outline-none" placeholder="Find a page, team or stat… (e.g. playoff odds, health, Diode)" aria-label="Search">
+      <input x-ref="finderInput" x-model="finderQ" @input="finderSel = 0" class="flex-1 bg-transparent py-3.5 text-[16px] outline-none" placeholder="Find a page, team, player or stat… (e.g. playoff odds, health, Diode)" aria-label="Search">
       <kbd class="hidden md:inline">Esc</kbd>
     </div>
     <div class="max-h-[60vh] overflow-y-auto py-1.5">
@@ -4718,6 +4752,89 @@
 
     <!-- ============ LUCK & SKILL RANKS ============ -->
     <!-- ============ STATS (explorer) ============ -->
+    <!-- ============ PLAYERS ============ -->
+    <template x-if="page === 'players'">
+    <section class="space-y-5" x-data="{ phone: innerWidth < 1080 }" @resize.window="phone = innerWidth < 1080">
+      <div>
+        <div class="label" x-text="plData ? `${plData.players.length} players · ${fmt.seasonLabel(plData.season)} · through ${fmt.date(plData.through)}` : 'Players'"></div>
+        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-0.5">Players</h1>
+        <div class="text-[12.5px] text-muted mt-1" x-show="plData && season !== plData.season" x-text="`Showing ${fmt.seasonLabel(plData?.season || season)}. Past seasons aren’t here yet.`"></div>
+      </div>
+      <div class="card text-sm text-ink2" x-show="!plData" x-text="plErr ? 'Player numbers aren’t ready yet. Check back after the next refresh.' : 'Loading…'"></div>
+      <template x-if="plData">
+      <div class="space-y-6">
+        <!-- hot and cold -->
+        <div>
+          <div class="flex items-end justify-between gap-2 mb-2">
+            <div><h2 class="text-lg font-extrabold tracking-tight">Hot and cold</h2>
+              <div class="text-[12.5px] text-muted">Last 5 games vs projection, for players on a team now. Streaks mostly fade: 10+ over for five games has meant only about 1 over in the next five.</div></div>
+            <button class="btn-ghost !text-ink font-semibold" @click="plShareHot()">Share</button>
+          </div>
+          <div class="grid gap-3 md:grid-cols-2">
+            <template x-for="g in plBoard" :key="g.id">
+              <div class="card !py-2">
+                <div class="label pt-1.5 pb-1" :style="`color: ${g.c}`" x-text="g.label"></div>
+                <template x-for="p in g.rows" :key="p.id">
+                  <a class="pl-hc" :href="`#/players/${p.id}`">
+                    <span class="pl-ph"><img :src="headshot(p.id)" alt="" loading="lazy" @error="$el.style.visibility = 'hidden'"><img class="pl-bd" :src="plLogo(p.tid)" alt=""></span>
+                    <span class="min-w-0 flex-1"><span class="block font-bold text-[14px] truncate" x-text="p.name"></span>
+                      <span class="block text-[12px] text-ink2" x-text="`${fmt.n(p.l5, 1)} a game${plWhy(p) ? ' · ' + plWhy(p).short : ''}`"></span></span>
+                    <b class="tabular-nums text-[17px]" :style="`color: ${g.c}`" x-text="fmt.signed(p.heat, 1)"></b>
+                  </a>
+                </template>
+                <div class="text-[12.5px] text-muted py-2" x-show="!g.rows.length">Nobody is 5+ points off his projection right now.</div>
+              </div>
+            </template>
+          </div>
+        </div>
+        <!-- the list -->
+        <div>
+          <div class="flex items-end justify-between gap-2 mb-2">
+            <div><h2 class="text-lg font-extrabold tracking-tight">All players</h2>
+              <div class="text-[12.5px] text-muted" x-text="`${plRows.length} players · sorted by ${plCol.long}${plFilterTxt ? ' · ' + plFilterTxt : ''}`"></div></div>
+            <button class="btn-ghost !text-ink font-semibold" :disabled="!plRows.length" @click="plShareTop()">Share top 10</button>
+          </div>
+          <div class="flex flex-wrap gap-2 mb-2">
+            <input type="search" class="select pl-find !py-1.5" placeholder="Find a player" x-model="plQ" aria-label="Find a player">
+            <select class="select !py-1.5" x-show="phone" @change="plSort = $event.target.value; plAsc = false" aria-label="Sort by"><template x-for="c in plCols" :key="c.k"><option :value="c.k" :selected="c.k === plSort" x-text="`Sort: ${c.label}`"></option></template></select>
+            <button class="week-chip" x-show="phone" @click="plAsc = !plAsc" x-text="plAsc ? 'Low first' : 'High first'"></button>
+            <select class="select !py-1.5 max-w-[190px]" x-model="plTeam" aria-label="Team"><option value="all">All teams</option><template x-for="t in plTeams" :key="t.team_id"><option :value="String(t.team_id)" x-text="t.name"></option></template><option value="0">Free agents now</option></select>
+            <select class="select !py-1.5" x-model="plPos" aria-label="Position"><option value="all">All positions</option><option value="G">Guards</option><option value="F">Forwards</option><option value="C">Centers</option></select>
+            <select class="select !py-1.5" x-model.number="plMin" aria-label="Minimum games"><option value="1">Any games</option><option value="5">5+ games</option><option value="10">10+ games</option><option value="20">20+ games</option></select>
+          </div>
+          <div class="card !p-0 overflow-hidden">
+            <table class="pl-tbl">
+              <thead><tr><th></th><th class="pl-who">Player</th><th class="pl-sth">By week</th>
+                <template x-for="c in plCols" :key="c.k"><th class="num" :class="plSort === c.k ? 'on' : 'pl-opt'" :aria-sort="plSort === c.k ? (plAsc ? 'ascending' : 'descending') : 'none'"><button :title="c.tip" @click="plSortBy(c.k)" x-text="c.label + (plSort === c.k ? (plAsc ? ' ▴' : ' ▾') : '')"></button></th></template></tr></thead>
+              <template x-for="p in plRows.slice(0, plMax)" :key="p.id">
+                <tbody :id="`pl-${p.id}`" :class="[plOpen === p.id && 'open', p.tid && isMine(p.tid, plData.season) && 'mine']">
+                  <tr @click="plOpen = plOpen === p.id ? null : p.id">
+                    <td class="pl-n" x-text="p.n"></td>
+                    <td class="pl-who"><button class="pl-nm" :aria-expanded="plOpen === p.id">
+                      <span class="pl-ph"><img :src="headshot(p.id)" alt="" loading="lazy" @error="$el.style.visibility = 'hidden'"><template x-if="p.tid"><img class="pl-bd" :src="plLogo(p.tid)" :alt="plTeamName(p.tid)" :title="plTeamName(p.tid)"></template></span>
+                      <span class="min-w-0"><span class="block font-bold text-[14px] truncate" x-text="p.name"></span><span class="block text-[11.5px] text-muted truncate" x-text="plSub(p)"></span></span></button></td>
+                    <td class="pl-sth"><span class="pl-strip"><template x-for="w in plStrip(p)" :key="w.mp"><i :title="w.tip" :style="`height: ${w.h}%; background: ${w.c}`"></i></template></span></td>
+                    <template x-for="c in plCols" :key="c.k"><td class="num" :class="plSort === c.k ? 'on' : 'pl-opt'">
+                      <span :class="c.k === 'heat' && plHeat(p) && 'pl-heat'" :style="c.k === 'heat' ? plHeat(p)?.style || '' : c.k === 'luck' ? plTone(p.luck) : ''" x-text="c.k === 'heat' && p.stale ? '–' : plVal(p, c.k)"></span></td></template>
+                  </tr>
+                  <template x-if="plOpen === p.id"><tr class="pl-more"><td :colspan="phone ? 4 : 10">
+                    <div class="text-[13px] text-ink2 leading-relaxed"><template x-if="plHeat(p)"><span class="pl-heat mr-1" :style="plHeat(p).style" x-text="plHeat(p).label"></span></template> <span x-text="plSays(p)"></span></div>
+                    <div class="pl-l5">
+                      <template x-for="(g, i) in plLast(p)" :key="i"><div><span class="text-muted" x-text="`${g.date} ${g.opp}`"></span><b x-text="fmt.n(g.pts, 0)"></b><span :style="plTone(g.d)" x-text="g.d == null ? '' : `${fmt.signed(g.d, 0)} vs proj`"></span><span class="text-muted" x-text="g.min ? `${fmt.n(g.min, 0)} min` : ''"></span></div></template>
+                    </div>
+                  </td></tr></template>
+                </tbody>
+              </template>
+            </table>
+            <div class="p-4 text-[13px] text-muted" x-show="!plRows.length">No players match. Try fewer filters.</div>
+            <button class="w-full py-3 text-[13px] font-semibold border-t" style="border-color: var(--grid)" x-show="plRows.length > plMax" @click="plMax += 60" x-text="`Show more (${plRows.length - plMax} left)`"></button>
+          </div>
+          <div class="text-[12px] text-muted mt-2">Bars are his average each week: <span style="color: var(--s2)">orange</span> = 5+ over projection, <span style="color: var(--s1)">blue</span> = 5+ under. Averages and streaks count every NBA game. &ldquo;vs proj&rdquo; counts only games while a league team had him.</div>
+        </div>
+      </div>
+      </template>
+    </section>
+    </template>
     <template x-if="page === 'stats'">
     <section class="space-y-4" x-effect="exSync()">
       <div>
@@ -6318,6 +6435,37 @@
           </div>
         </template>
         <!-- title odds board -->
+        <!-- players: hot and cold board -->
+        <template x-if="share?.kind === 'plhot'">
+          <div class="contents">
+            <template x-for="g in share?.groups || []" :key="g.id">
+              <div class="sf-plg"><div class="sf-tier" :style="`color: ${g.c}`" x-text="g.label"></div>
+                <template x-for="r in g.rows" :key="r.key">
+                  <div class="sf-pl2" :class="r.mine && 'mine'">
+                    <div class="sf-ph"><img crossorigin="anonymous" :src="r.hs" alt=""><img class="b" crossorigin="anonymous" :src="r.logo" alt=""></div>
+                    <div style="flex: 1; min-width: 0"><div class="sf-name" x-text="r.name"></div><div class="sf-meta" x-text="r.line"></div></div>
+                    <div class="sf-val" :style="`color: ${g.c}`" x-text="r.txt"></div>
+                  </div>
+                </template></div>
+            </template>
+            <div style="font-size: 21px; color: var(--muted); line-height: 1.35" x-text="share?.note"></div>
+          </div>
+        </template>
+        <!-- players: top 10 by the list's sort -->
+        <template x-if="share?.kind === 'pltop'">
+          <div class="contents">
+            <template x-for="r in share?.rows || []" :key="r.key">
+              <div class="sf-pl2" :class="r.mine && 'mine'">
+                <div class="sf-rank" style="width: 40px" x-text="r.n"></div>
+                <div class="sf-ph"><img crossorigin="anonymous" :src="r.hs" alt=""><template x-if="r.logo"><img class="b" crossorigin="anonymous" :src="r.logo" alt=""></template></div>
+                <div style="flex: 1; min-width: 0"><div class="sf-name" x-text="r.name"></div><div class="sf-meta" x-text="r.sub"></div></div>
+                <div class="pl-strip sf-strip"><template x-for="w in r.strip" :key="w.mp"><i :style="`height: ${w.h}%; background: ${w.c}`"></i></template></div>
+                <div style="width: 130px; text-align: right"><div class="sf-val" :style="`color: ${r.color}`" x-text="r.txt"></div><div class="sf-wo" x-text="r.small"></div></div>
+              </div>
+            </template>
+            <div style="font-size: 21px; color: var(--muted); line-height: 1.35" x-text="share?.note"></div>
+          </div>
+        </template>
         <!-- why the title odds moved: the league, or one team's causes -->
         <template x-if="share?.kind === 'why'">
           <div class="contents">
@@ -6693,7 +6841,7 @@
   </div>
 </div>
 </template>
-<script src="js/core.js?v=31a76987d5"></script>
+<script src="js/core.js?v=2e46093569"></script>
 <script src="js/legacy.js?v=b630601262"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
@@ -6716,8 +6864,9 @@
 <script src="js/health.js?v=57c0640ec0"></script>
 <script src="js/share.js?v=38d5542f45"></script>
 <script src="js/power.js?v=bf9d969ecf"></script>
+<script src="js/players.js?v=54928aca8f"></script>
 <script src="js/scale.js?v=96e1341974"></script>
-<script src="js/app.js?v=79ca07359f"></script>
+<script src="js/app.js?v=74815ae0cc"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>
