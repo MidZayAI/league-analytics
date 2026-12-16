@@ -103,6 +103,66 @@ def run_split(pts, mins):
             "next": round(float(p0.mean() + KEEP_MIN * by_min + KEEP_RATE * by_rate), 1)}
 
 
+def ownership(season, t, dates):
+    """{player: [[team, first day, last day or None if he's still there, how he got there]]}: drafted, traded or picked up."""
+    import draft
+    st = draft.stints(t["daily"])
+    last = int(t["daily"].sp.max())
+    picks = {p["player_id"]: p for p in ((_read(SITE / "draft.json") or {}).get("seasons", {}).get(str(season)) or {}).get("picks", [])}
+    moves = [(int(s["team_id"]), int(p["id"]), int(tr["p_sp"])) for tr in (_read(SITE / "trade_history.json") or {}).get("trades", [])
+             if tr["season"] == season and tr.get("p_sp") for s in tr["teams"] for p in s["in"]]
+    out = {}
+    for r in st.itertuples():
+        pid, tid, a, b = int(r.player_id), int(r.team_id), int(r.first), int(r.last)
+        if any(x == tid and q == pid and abs(sp - a) <= 2 for x, q, sp in moves):
+            how = "trade"
+        elif a <= 1 and (picks.get(pid) or {}).get("team_id") == tid:
+            how = "draft"
+        else:
+            how = "pickup"
+        out.setdefault(pid, []).append([tid, dates[a].isoformat(), None if b == last else dates[b].isoformat(), how])
+    return out, picks
+
+
+def weeks_swung(rows, res):
+    """Finished weeks his counted games decided: how far he landed from his projections was bigger than the final margin.
+    [[week, team, opponent, points vs projection, margin]], positive = won it for them, negative = lost it."""
+    gap = {}
+    for r in rows:
+        if r[8] == "c" and r[6] == 2 and r[5] is not None:
+            gap[(r[1], r[7])] = gap.get((r[1], r[7]), 0) + r[4] - r[5]
+    out = []
+    for (mp, tid), g in sorted(gap.items()):
+        opp, m = res.get((mp, tid), (0, 0))
+        if m * g > 0 and abs(g) > abs(m):
+            out.append([mp, tid, opp, round(g), round(m)])
+    return out
+
+
+BOMB, BADGE_GAMES, IRON_MIN = 45, 10, 34
+
+
+def add_badges(out, nba_games):
+    """At most three each, rarest first. Rules are shown on the page."""
+    bomb = {p["id"]: sum(g[4] for g in p["games"] if g[8] == "b" and g[4] >= BOMB) for p in out}
+    bombers = sorted((i for i, v in bomb.items() if v), key=lambda i: -bomb[i])[:3]
+    # draft spot vs rank in total points now, as a ratio: 10th to 5th is as big a jump as 60th to 30th
+    dr = sorted((p for p in out if p.get("dr") and p["dr"]["rank"]), key=lambda p: p["dr"]["rank"] / p["dr"]["n"])
+    steals, busts = {p["id"] for p in dr[:5]}, {p["id"] for p in [p for p in dr if p["gp"] >= BADGE_GAMES][-5:]}  # a hurt pick isn't a bust
+    for p in out:
+        b = []
+        if any(w[3] > 0 for w in p["sw"]):
+            b.append("winner")
+        b += ["steal"] if p["id"] in steals else ["bust"] if p["id"] in busts else []
+        if p["id"] in bombers:
+            b.append("bench")
+        if "steady" in p:
+            b += ["metro"] if p["steady"] >= 90 else ["boom"] if p["steady"] <= 10 else []
+        if p["gp"] >= BADGE_GAMES and p["gp"] >= nba_games.get(p["pro"], 999) and np.mean([g[3] for g in p["games"] if g[3]]) >= IRON_MIN:
+            b.append("iron")
+        p["bd"] = b[:3]
+
+
 def build(season=CURRENT, t=None):
     t = t or load_season(season)
     d = t["daily"]
@@ -124,6 +184,9 @@ def build(season=CURRENT, t=None):
             played.setdefault(ev, set()).add(int(team))
     foe = lambda x: "vs " + next((ab[q] for q in played.get(x.get("ev"), ()) if q != x["pro"] and q in ab), "?")  # noqa: E731
     hurt = {p["id"]: p for p in (_read(SITE / "injuries.json") or {}).get("players", [])} if season == CURRENT else {}
+    homes, picks = ownership(season, t, dates)
+    margins = {(int(r.mp), int(r.team_id)): (int(r.opp_id), float(r.pts - r.opp_pts))
+               for r in t["matchups"].itertuples() if isinstance(r.result, str) and r.opp_id == r.opp_id}
     out = []
     for pid, g0 in d[d.gp > 0].groupby("player_id"):
         pid = int(pid)
@@ -174,6 +237,16 @@ def build(season=CURRENT, t=None):
             wk.setdefault(r[1], []).append(r)
         p["wk"] = [[mp, round(float(np.mean([r[4] for r in v])), 1), (lambda q: round(float(np.mean(q)), 1) if q else None)([r[5] for r in v if r[5] is not None]), len(v)]
                    for mp, v in sorted(wk.items(), key=lambda q: q[0] or 0)]
+        p["sw"] = weeks_swung(rows, margins)
+        # each stop: team, from, to, how, games, counted games and points, bench games and points
+        p["own"] = []
+        for tid, a_, b_, how in homes.get(pid, []):
+            mine = [r for r in rows if r[7] == tid and a_ <= r[0] <= (b_ or "9")]
+            c, b = [r[4] for r in mine if r[8] == "c"], [r[4] for r in mine if r[8] == "b"]
+            p["own"].append([tid, a_, b_, how, len(mine), len(c), round(sum(c)), len(b), round(sum(b))])
+        pk = picks.get(pid)
+        if pk:
+            p["dr"] = {"n": pk["overall"], "r": pk["round"], "tid": pk["team_id"], "rank": pk.get("rank")}
         out.append(p)
     cvs = sorted(p["cv"] for p in out if "cv" in p)
     for p in out:  # 100 = the steadiest
@@ -182,6 +255,8 @@ def build(season=CURRENT, t=None):
     for k, q in (("rk", "fpg"), ("rk_tot", "tot")):
         for i, p in enumerate(sorted((p for p in out if p["gp"] >= LAST), key=lambda p: -p[q]), 1):
             p[k] = i
+    evs = _read(nba_logs.OUT / str(season) / "teams.json") or {}
+    add_badges(out, {ab[int(k)]: len(v) for k, v in evs.items() if int(k) in ab})
     out.sort(key=lambda p: -p["fpg"])
     res = {"season": season, "through": max(p["games"][-1][0] for p in out), "bye": sorted(bye), "weeks": sorted({w[0] for p in out for w in p["wk"] if w[0]}),
            "keep": [KEEP_MIN, KEEP_RATE], "players": out}

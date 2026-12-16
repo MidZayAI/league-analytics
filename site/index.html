@@ -280,6 +280,21 @@
   .pl-ph > img:first-child { width: 44px; height: 32px; object-fit: cover; border-radius: 8px; background: var(--wash); }
   .pl-ph .pl-bd { position: absolute; right: -5px; bottom: -4px; width: 17px; height: 17px; border-radius: 5px; object-fit: cover; box-shadow: 0 0 0 2px var(--surface); background: var(--surface); }
   .pl-hc { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--grid); } .pl-hc:hover { background: var(--wash); }
+  .pl-big { position: relative; width: 108px; height: 80px; flex-shrink: 0; display: block; } .pl-big > img:first-child { width: 100%; height: 100%; object-fit: cover; border-radius: 16px; background: var(--wash); }
+  .pl-big .pl-bd { position: absolute; right: -6px; bottom: -6px; width: 32px; height: 32px; border-radius: 9px; object-fit: cover; box-shadow: 0 0 0 3px var(--surface); background: var(--surface); }
+  .pl-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 14px; } .pl-tiles > div { background: var(--wash); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+  .pl-tiles b { display: block; font-size: 23px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; } .pl-tiles span { display: block; font-size: 12px; color: var(--ink2); } .pl-tiles i { display: block; font-style: normal; font-size: 11.5px; color: var(--muted); min-height: 1.3em; }
+  .pl-wks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; } .pl-wks button { display: flex; flex-direction: column; align-items: stretch; gap: 4px; border-radius: 10px; padding: 4px; min-width: 0; } .pl-wks button.on { background: var(--wash); }
+  .pl-wks .v { text-align: center; font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; } .pl-wks .w { text-align: center; font-size: 11px; color: var(--muted); white-space: nowrap; } .pl-wks .none .v { color: var(--muted); }
+  .pl-wks .c { position: relative; height: 130px; width: 100%; max-width: 64px; margin: 0 auto; border-radius: 7px; background: var(--wash); } .pl-wks .c > i { position: absolute; bottom: 0; left: 0; right: 0; border-radius: 7px 7px 3px 3px; } .pl-wks .c > u { position: absolute; left: -2px; right: -2px; height: 3px; margin-bottom: -1.5px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1px var(--surface); }
+  .pl-g { display: grid; grid-template-columns: minmax(0, 1.2fr) 40px 84px 54px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--grid); font-size: 13px; font-variant-numeric: tabular-nums; } .pl-g b { font-size: 16px; font-weight: 800; text-align: right; } .pl-g > span:nth-of-type(2), .pl-g .m { text-align: right; } .pl-g .n { text-align: right; font-size: 12px; }
+  .pl-kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--grid); font-size: 13px; color: var(--ink2); } .pl-kv b { color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .pl-sw { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; border-top: 1px solid var(--grid); } .pl-sw:first-of-type { margin-top: 8px; } .pl-sw:hover span:last-child { color: var(--ink); }
+  .pl-stop { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--grid); }
+  @media (hover: none) { body > * { cursor: pointer; -webkit-tap-highlight-color: transparent; } a, button { -webkit-tap-highlight-color: rgba(127,127,127,.18); } } /* iPhones only send taps on plain text when the cursor says so */
+  .pl-link { cursor: pointer; } .pl-link:not(img):hover { text-decoration: underline; text-underline-offset: 2px; } img.pl-link:hover { box-shadow: 0 0 0 2px var(--s1); }
+  @media (max-width: 767px) { .pl-big { width: 84px; height: 62px; } .pl-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .pl-tiles b { font-size: 20px; } .pl-wks { gap: 2px; } .pl-wks button { padding: 3px 2px; } .pl-wks .w { font-size: 10px; }
+    .pl-g { grid-template-columns: minmax(0, 1fr) 34px 78px 48px; column-gap: 6px; } .pl-g .n { grid-column: 1 / -1; text-align: left; font-size: 11.5px; margin-top: -3px; } .pl-g .n.q, .pl-g .n:empty { display: none; } }
   .pl-strip { display: flex; align-items: flex-end; gap: 2px; height: 26px; } .pl-strip > i { flex: 1; min-width: 3px; min-height: 2px; border-radius: 2px; }
   .pl-find { width: 176px; background-image: none; padding-right: 10px; }
   .pl-tbl { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
@@ -292,14 +307,9 @@
   .pl-tbl td.pl-n { text-align: right; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
   .pl-nm { display: flex; align-items: center; gap: 12px; min-width: 0; width: 100%; text-align: left; }
   .pl-heat { display: inline-block; font-weight: 700; padding: 1px 7px; border-radius: 6px; white-space: nowrap; }
-  .pl-l5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin-top: 10px; }
-  .pl-l5 > div { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; font-size: 11.5px; }
-  .pl-l5 b { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; } .pl-tbl .pl-more td { padding: 4px 16px 14px 16px; }
   @media (max-width: 1079px) { .pl-opt { display: none; } }
   @media (max-width: 767px) { .pl-tbl th, .pl-tbl td { padding-left: 5px; padding-right: 5px; } .pl-tbl th:first-child { width: 32px; } .pl-tbl th.pl-sth { width: 62px; }
-    .pl-tbl th.num { width: 78px; } .pl-tbl th.num, .pl-tbl td.num { padding-right: 12px; } .pl-strip { gap: 1px; } .pl-nm { gap: 10px; } .pl-find { width: 100%; }
-    .pl-l5 { grid-template-columns: 1fr; gap: 0; } .pl-l5 > div { display: grid; grid-template-columns: minmax(0, 1fr) 34px 84px 46px; align-items: baseline; gap: 6px; background: none; border: 0; border-top: 1px solid var(--grid); border-radius: 0; padding: 6px 0; font-size: 12.5px; }
-    .pl-l5 b { font-size: 15px; text-align: right; } .pl-l5 > div > span:nth-child(n+3) { text-align: right; white-space: nowrap; } }
+    .pl-tbl th.num { width: 78px; } .pl-tbl th.num, .pl-tbl td.num { padding-right: 12px; } .pl-strip { gap: 1px; } .pl-nm { gap: 10px; } .pl-find { width: 100%; } }
   .sf-plg { flex: 1; display: flex; flex-direction: column; gap: 9px; min-height: 0; }
   .sf-pl2 { flex: 1; display: flex; align-items: center; gap: 22px; padding: 0 26px 0 18px; border-radius: 20px; background: var(--surface); min-height: 0; }
   .sf-pl2 { max-height: 190px; } .sf-pl2.mine { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--s1) 70%, transparent); }
@@ -307,6 +317,7 @@
   .sf-pl2 .sf-meta { font-size: 21px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sf-ph { position: relative; width: 98px; height: 72px; flex-shrink: 0; } .sf-ph img { width: 98px; height: 72px; object-fit: cover; border-radius: 14px; background: var(--wash); }
   .sf-ph img.b { position: absolute; right: -8px; bottom: -6px; width: 34px; height: 34px; border-radius: 9px; box-shadow: 0 0 0 3px var(--surface); background: var(--surface); }
+  .sf-phb, .sf-phb img { width: 250px; height: 182px; } .sf-phb img { border-radius: 24px; } .sf-phb img.b { width: 68px; height: 68px; border-radius: 18px; right: -12px; bottom: -10px; box-shadow: 0 0 0 5px var(--surface); } .sf-story .sf-phb { transform: none; margin: 0; }
   .sf-plg .sf-ph, .sf-plg .sf-ph img { width: 80px; height: 58px; } .sf-plg .sf-ph img.b { width: 30px; height: 30px; bottom: -3px; }
   .sf-strip { width: 170px; height: 52px; gap: 5px; } .sf-strip > i { border-radius: 3px; }
   .sf-story .sf-pl2 { max-height: 250px; } .sf-story .sf-ph { transform: scale(1.12); margin: 0 6px; } .sf-story .sf-pl2 .sf-name { font-size: 34px; } .sf-story .sf-pl2 .sf-meta { font-size: 24px; } .sf-story .sf-strip { height: 76px; }
@@ -1329,6 +1340,7 @@
                   </button>
                   <template x-if="wvOpen === x.r.id">
                     <div class="px-4 pb-3 text-[12.5px] text-ink2 space-y-2">
+                      <a class="text-[12.5px] font-semibold inline-block mb-2" style="color: var(--s1)" x-show="plById(x.r.id)" :href="`#/players/${x.r.id}`">See his full page &rarr;</a>
                       <div class="grid grid-cols-3 gap-2" :class="x.win === 'long' ? '' : 'lg:grid-cols-6'">
                         <template x-for="s in wvTiles(x)" :key="s.k">
                           <div class="rounded-lg p-2" :style="`background: var(--wash); box-shadow: ${s.on ? 'inset 0 0 0 1.5px var(--s1)' : 'none'}`">
@@ -1530,8 +1542,7 @@
               <div x-show="all" class="overflow-x-auto -mx-1">
                 <table class="tbl" style="font-size: 12.5px">
                   <thead><tr><th>Player</th><th class="num">G</th><th class="num">Pts</th><th class="num">Proj</th><th class="num">+/−</th><th class="num">Bench</th></tr></thead>
-                  <tbody>
-                    <template x-for="p in bd.players || []" :key="p.id">
+                  <template x-for="p in bd.players || []" :key="p.id"><tbody>
                       <tr :class="sfCanExpand(bd) && 'cursor-pointer'" @click="sfCanExpand(bd) && sfToggleP(bd, p.id)">
                         <td class="max-w-[140px] truncate"><span class="text-muted mr-1" x-show="sfCanExpand(bd)" x-text="sfIsOpenP(bd, p.id) ? '▾' : '▸'"></span><span x-text="p.name"></span></td>
                         <td class="num" x-text="p.games || '–'"></td>
@@ -1542,10 +1553,10 @@
                       </tr>
                       <tr x-show="sfIsOpenP(bd, p.id)">
                         <td colspan="6" class="!py-1 !px-2 whitespace-normal" style="background: var(--wash)">
-                          <div class="text-[12.5px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div>
+                          <div class="text-[12.5px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div><a class="text-[12.5px] font-semibold inline-block py-1" style="color: var(--s1)" x-show="plById(p.id)" :href="`#/players/${p.id}`">See his full page &rarr;</a>
                           <template x-for="g in sfGames(bd, p.id)" :key="g.d + g.opp">
                             <div class="flex flex-wrap items-baseline gap-x-2 py-1 border-t text-[12.5px]" style="border-color: var(--grid)">
-                              <span class="w-[88px] text-ink2" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
+                              <span class="text-ink2" style="min-width: 112px; white-space: nowrap" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
                               <span>proj <b x-text="fmt.n(g.proj, 1)"></b></span>
                               <span class="text-[12.5px] text-muted" x-text="`(${sfSrc(g)})`"></span>
                               <span class="text-[12.5px] text-muted" x-text="`${fmt.pct(g.p, 0)} to play · ${fmt.pct(g.st, 0)} start`"></span>
@@ -1554,18 +1565,18 @@
                           </template>
                         </td>
                       </tr>
-                    </template>
-                    <template x-for="p in sfExtraPlayers(bd)" :key="'x' + p.id">
+                    </tbody></template>
+                    <template x-for="p in sfExtraPlayers(bd)" :key="'x' + p.id"><tbody>
                       <tr class="cursor-pointer text-muted" @click="sfToggleP(bd, p.id)">
                         <td class="max-w-[140px] truncate"><span class="mr-1" x-text="sfIsOpenP(bd, p.id) ? '▾' : '▸'"></span><span x-text="p.name"></span></td>
                         <td class="num">0</td><td class="num">–</td><td class="num">–</td><td></td><td class="num text-[12.5px]">didn't play</td>
                       </tr>
                       <tr x-show="sfIsOpenP(bd, p.id)">
                         <td colspan="6" class="!py-1 !px-2 whitespace-normal" style="background: var(--wash)">
-                          <div class="text-[12.5px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div>
+                          <div class="text-[12.5px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div><a class="text-[12.5px] font-semibold inline-block py-1" style="color: var(--s1)" x-show="plById(p.id)" :href="`#/players/${p.id}`">See his full page &rarr;</a>
                           <template x-for="g in sfGames(bd, p.id)" :key="g.d + g.opp">
                             <div class="flex flex-wrap items-baseline gap-x-2 py-1 border-t text-[12.5px]" style="border-color: var(--grid)">
-                              <span class="w-[88px] text-ink2" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
+                              <span class="text-ink2" style="min-width: 112px; white-space: nowrap" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
                               <span>proj <b x-text="fmt.n(g.proj, 1)"></b></span>
                               <span class="text-[12.5px] text-muted" x-text="`(${sfSrc(g)})`"></span>
                               <span class="text-[12.5px] text-muted" x-text="`${fmt.pct(g.p, 0)} to play · ${fmt.pct(g.st, 0)} start`"></span>
@@ -1574,8 +1585,8 @@
                           </template>
                         </td>
                       </tr>
-                    </template>
-                    <tr class="font-bold"><td>Counted</td><td class="num" x-text="bd.games_used"></td><td class="num" x-text="fmt.n(bd.actual)"></td><td class="num" x-text="fmt.n((bd.players || []).reduce((t, p) => t + p.proj, 0))"></td><td></td><td></td></tr>
+                    </tbody></template>
+                    <tbody><tr class="font-bold"><td>Counted</td><td class="num" x-text="bd.games_used"></td><td class="num" x-text="fmt.n(bd.actual)"></td><td class="num" x-text="fmt.n((bd.players || []).reduce((t, p) => t + p.proj, 0))"></td><td></td><td></td></tr>
                     <tr x-show="bd.in_progress"><td class="text-ink2">Still playing</td><td></td><td class="num" x-text="fmt.signed(bd.in_progress, 0)"></td><td></td><td></td><td></td></tr>
                     <tr class="font-bold"><td>Scoreboard</td><td></td><td class="num" x-text="fmt.n(sfScored(bd))"></td><td></td><td></td><td></td></tr>
                   </tbody>
@@ -1853,8 +1864,7 @@
                 <div x-show="all" class="overflow-x-auto -mx-1">
                   <table class="tbl" style="font-size: 12.5px">
                     <thead><tr><th>Player</th><th class="num">G</th><th class="num">Pts</th><th class="num">Proj</th><th class="num">+/−</th><th class="num">Bench</th></tr></thead>
-                    <tbody>
-                      <template x-for="p in bd.players || []" :key="p.id">
+                    <template x-for="p in bd.players || []" :key="p.id"><tbody>
                         <tr :class="sfCanExpand(bd) && 'cursor-pointer'" @click="sfCanExpand(bd) && sfToggleP(bd, p.id)">
                         <td class="max-w-[140px] truncate"><span class="text-muted mr-1" x-show="sfCanExpand(bd)" x-text="sfIsOpenP(bd, p.id) ? '▾' : '▸'"></span><span x-text="p.name"></span></td>
                           <td class="num" x-text="p.games || '–'"></td>
@@ -1865,10 +1875,10 @@
                         </tr>
                       <tr x-show="sfIsOpenP(bd, p.id)">
                         <td colspan="6" class="!py-1 !px-2 whitespace-normal" style="background: var(--wash)">
-                          <div class="text-[12.5px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div>
+                          <div class="text-[12.5px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div><a class="text-[12.5px] font-semibold inline-block py-1" style="color: var(--s1)" x-show="plById(p.id)" :href="`#/players/${p.id}`">See his full page &rarr;</a>
                           <template x-for="g in sfGames(bd, p.id)" :key="g.d + g.opp">
                             <div class="flex flex-wrap items-baseline gap-x-2 py-1 border-t text-[12.5px]" style="border-color: var(--grid)">
-                              <span class="w-[88px] text-ink2" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
+                              <span class="text-ink2" style="min-width: 112px; white-space: nowrap" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
                               <span>proj <b x-text="fmt.n(g.proj, 1)"></b></span>
                               <span class="text-[12.5px] text-muted" x-text="`(${sfSrc(g)})`"></span>
                               <span class="text-[12.5px] text-muted" x-text="`${fmt.pct(g.p, 0)} to play · ${fmt.pct(g.st, 0)} start`"></span>
@@ -1877,18 +1887,18 @@
                           </template>
                         </td>
                       </tr>
-                      </template>
-                    <template x-for="p in sfExtraPlayers(bd)" :key="'x' + p.id">
+                      </tbody></template>
+                    <template x-for="p in sfExtraPlayers(bd)" :key="'x' + p.id"><tbody>
                       <tr class="cursor-pointer text-muted" @click="sfToggleP(bd, p.id)">
                         <td class="max-w-[140px] truncate"><span class="mr-1" x-text="sfIsOpenP(bd, p.id) ? '▾' : '▸'"></span><span x-text="p.name"></span></td>
                         <td class="num">0</td><td class="num">–</td><td class="num">–</td><td></td><td class="num text-[12.5px]">didn't play</td>
                       </tr>
                       <tr x-show="sfIsOpenP(bd, p.id)">
                         <td colspan="6" class="!py-1 !px-2 whitespace-normal" style="background: var(--wash)">
-                          <div class="text-[12.5px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div>
+                          <div class="text-[12.5px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div><a class="text-[12.5px] font-semibold inline-block py-1" style="color: var(--s1)" x-show="plById(p.id)" :href="`#/players/${p.id}`">See his full page &rarr;</a>
                           <template x-for="g in sfGames(bd, p.id)" :key="g.d + g.opp">
                             <div class="flex flex-wrap items-baseline gap-x-2 py-1 border-t text-[12.5px]" style="border-color: var(--grid)">
-                              <span class="w-[88px] text-ink2" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
+                              <span class="text-ink2" style="min-width: 112px; white-space: nowrap" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
                               <span>proj <b x-text="fmt.n(g.proj, 1)"></b></span>
                               <span class="text-[12.5px] text-muted" x-text="`(${sfSrc(g)})`"></span>
                               <span class="text-[12.5px] text-muted" x-text="`${fmt.pct(g.p, 0)} to play · ${fmt.pct(g.st, 0)} start`"></span>
@@ -1897,8 +1907,8 @@
                           </template>
                         </td>
                       </tr>
-                    </template>
-                      <tr class="font-bold"><td>Counted</td><td class="num" x-text="bd.games_used"></td><td class="num" x-text="fmt.n(bd.actual)"></td><td class="num" x-text="fmt.n((bd.players || []).reduce((t, p) => t + p.proj, 0))"></td><td></td><td></td></tr>
+                    </tbody></template>
+                      <tbody><tr class="font-bold"><td>Counted</td><td class="num" x-text="bd.games_used"></td><td class="num" x-text="fmt.n(bd.actual)"></td><td class="num" x-text="fmt.n((bd.players || []).reduce((t, p) => t + p.proj, 0))"></td><td></td><td></td></tr>
                       <tr x-show="bd.in_progress"><td class="text-ink2">Still playing</td><td></td><td class="num" x-text="fmt.signed(bd.in_progress, 0)"></td><td></td><td></td><td></td></tr>
                       <tr class="font-bold"><td>Scoreboard</td><td></td><td class="num" x-text="fmt.n(sfScored(bd))"></td><td></td><td></td><td></td></tr>
                     </tbody>
@@ -3130,8 +3140,7 @@
                 <div x-show="all" class="overflow-x-auto -mx-1">
                   <table class="tbl" style="font-size: 12.5px">
                     <thead><tr><th>Player</th><th class="num">G</th><th class="num">Pts</th><th class="num">Proj</th><th class="num">+/−</th><th class="num">Bench</th></tr></thead>
-                    <tbody>
-                      <template x-for="p in bd.players || []" :key="p.id">
+                    <template x-for="p in bd.players || []" :key="p.id"><tbody>
                         <tr :class="sfCanExpand(bd) && 'cursor-pointer'" @click="sfCanExpand(bd) && sfToggleP(bd, p.id)">
                           <td class="max-w-[140px] truncate"><span class="text-muted mr-1" x-show="sfCanExpand(bd)" x-text="sfIsOpenP(bd, p.id) ? '▾' : '▸'"></span><span x-text="p.name"></span></td>
                           <td class="num" x-text="p.games || '–'"></td>
@@ -3142,10 +3151,10 @@
                         </tr>
                         <tr x-show="sfIsOpenP(bd, p.id)">
                           <td colspan="6" class="!py-1 !px-2 whitespace-normal" style="background: var(--wash)">
-                            <div class="text-[12.5px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div>
+                            <div class="text-[12.5px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div><a class="text-[12.5px] font-semibold inline-block py-1" style="color: var(--s1)" x-show="plById(p.id)" :href="`#/players/${p.id}`">See his full page &rarr;</a>
                             <template x-for="g in sfGames(bd, p.id)" :key="g.d + g.opp">
                               <div class="flex flex-wrap items-baseline gap-x-2 py-1 border-t text-[12.5px]" style="border-color: var(--grid)">
-                                <span class="w-[88px] text-ink2" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
+                                <span class="text-ink2" style="min-width: 112px; white-space: nowrap" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
                                 <span>proj <b x-text="fmt.n(g.proj, 1)"></b></span>
                                 <span class="text-[12.5px] text-muted" x-text="`(${sfSrc(g)})`"></span>
                                 <span class="text-[12.5px] text-muted" x-text="`${fmt.pct(g.p, 0)} to play · ${fmt.pct(g.st, 0)} start`"></span>
@@ -3154,18 +3163,18 @@
                             </template>
                           </td>
                         </tr>
-                      </template>
-                      <template x-for="p in sfExtraPlayers(bd)" :key="'x' + p.id">
+                      </tbody></template>
+                      <template x-for="p in sfExtraPlayers(bd)" :key="'x' + p.id"><tbody>
                         <tr class="cursor-pointer text-muted" @click="sfToggleP(bd, p.id)">
                           <td class="max-w-[140px] truncate"><span class="mr-1" x-text="sfIsOpenP(bd, p.id) ? '▾' : '▸'"></span><span x-text="p.name"></span></td>
                           <td class="num">0</td><td class="num">–</td><td class="num">–</td><td></td><td class="num text-[12.5px]">didn't play</td>
                         </tr>
                         <tr x-show="sfIsOpenP(bd, p.id)">
                           <td colspan="6" class="!py-1 !px-2 whitespace-normal" style="background: var(--wash)">
-                            <div class="text-[12.5px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div>
+                            <div class="text-[12.5px] text-muted py-1" x-show="!sfTeamGames(bd)">Loading games…</div><a class="text-[12.5px] font-semibold inline-block py-1" style="color: var(--s1)" x-show="plById(p.id)" :href="`#/players/${p.id}`">See his full page &rarr;</a>
                             <template x-for="g in sfGames(bd, p.id)" :key="g.d + g.opp">
                               <div class="flex flex-wrap items-baseline gap-x-2 py-1 border-t text-[12.5px]" style="border-color: var(--grid)">
-                                <span class="w-[88px] text-ink2" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
+                                <span class="text-ink2" style="min-width: 112px; white-space: nowrap" x-text="`${sfDay(bd, g.d)} ${g.opp}`"></span>
                                 <span>proj <b x-text="fmt.n(g.proj, 1)"></b></span>
                                 <span class="text-[12.5px] text-muted" x-text="`(${sfSrc(g)})`"></span>
                                 <span class="text-[12.5px] text-muted" x-text="`${fmt.pct(g.p, 0)} to play · ${fmt.pct(g.st, 0)} start`"></span>
@@ -3174,8 +3183,8 @@
                             </template>
                           </td>
                         </tr>
-                      </template>
-                      <tr class="font-bold"><td>Counted</td><td class="num" x-text="bd.games_used"></td><td class="num" x-text="fmt.n(bd.actual)"></td><td class="num" x-text="fmt.n((bd.players || []).reduce((t, p) => t + p.proj, 0))"></td><td></td><td></td></tr>
+                      </tbody></template>
+                      <tbody><tr class="font-bold"><td>Counted</td><td class="num" x-text="bd.games_used"></td><td class="num" x-text="fmt.n(bd.actual)"></td><td class="num" x-text="fmt.n((bd.players || []).reduce((t, p) => t + p.proj, 0))"></td><td></td><td></td></tr>
                       <tr x-show="bd.in_progress"><td class="text-ink2">Still playing</td><td></td><td class="num" x-text="fmt.signed(bd.in_progress, 0)"></td><td></td><td></td><td></td></tr>
                       <tr class="font-bold"><td>Scoreboard</td><td></td><td class="num" x-text="fmt.n(sfScored(bd))"></td><td></td><td></td><td></td></tr>
                     </tbody>
@@ -4753,7 +4762,111 @@
     <!-- ============ LUCK & SKILL RANKS ============ -->
     <!-- ============ STATS (explorer) ============ -->
     <!-- ============ PLAYERS ============ -->
-    <template x-if="page === 'players'">
+    <!-- ============ ONE PLAYER ============ -->
+    <template x-if="page === 'players' && plId">
+    <section class="space-y-4">
+      <a class="text-[13px] font-semibold text-ink2 hover:text-ink" href="#/players">&larr; All players</a><span class="text-[13px] text-muted" x-text="plData ? ` · ${fmt.seasonLabel(plData.season)}` : ''"></span>
+      <div class="card text-sm text-ink2" x-show="!plP" x-text="plData ? 'He hasn’t played a game for a league team this season.' : plErr ? 'Player numbers aren’t ready yet. Check back after the next refresh.' : 'Loading…'"></div>
+      <template x-if="plP">
+      <div class="space-y-4">
+        <div class="card">
+          <div class="flex items-center gap-4">
+            <span class="pl-big"><img :src="headshot(plP.id)" alt="" @error="$el.src = silhouette"><template x-if="plP.tid"><img class="pl-bd" :src="plLogo(plP.tid)" alt=""></template></span>
+            <div class="min-w-0 flex-1">
+              <h1 class="text-xl md:text-3xl font-extrabold tracking-tight leading-tight" x-text="plP.name"></h1>
+              <div class="text-[13px] text-ink2 mt-0.5"><template x-if="plP.tid"><a class="font-semibold hover:underline" :href="`#/team/${encodeURIComponent(team(plP.tid, plData.season)?.owner_id || '')}`" x-text="plTeamName(plP.tid)"></a></template><span x-text="(plP.tid ? ' · ' : '') + plSub(plP)"></span></div>
+            </div>
+            <button class="btn-ghost !text-ink font-semibold self-start" @click="plShareCard()">Share</button>
+          </div>
+          <div class="text-[14.5px] font-semibold mt-3"><template x-if="plLead(plP).badge"><span class="stat-pill mr-2" :class="plLead(plP).badge?.tone" x-text="plLead(plP).badge?.label"></span></template><span x-text="plLead(plP).take"></span></div>
+          <div class="pl-tiles">
+            <template x-for="t in plTiles(plP)" :key="t.k"><div><b :style="t.tone" x-text="t.v"></b><span x-text="t.k"></span><i x-text="t.s"></i></div></template>
+          </div>
+          <div class="mt-3 space-y-1.5" x-show="plLead(plP).rest.length">
+            <template x-for="b in plLead(plP).rest" :key="b.k"><div class="text-[12.5px] text-ink2"><span class="stat-pill mr-1.5" :class="b.tone" x-text="b.label"></span><span x-text="b.why"></span></div></template>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Week by week</h3>
+          <div class="sub">His average each week. The line is his projection. Tap a week for its games.</div>
+          <div class="pl-wks mt-3">
+            <template x-for="w in plWeeks(plP)" :key="w.mp">
+              <button :disabled="w.none" :class="[w.mp === plWeekSel && 'on', w.none && 'none']" @click="plWk = w.mp" :aria-label="w.none ? `Week ${w.mp}: no games` : `Week ${w.mp}: ${w.avg} a game`">
+                <span class="v" x-text="w.none ? '–' : fmt.n(w.avg, 0)"></span>
+                <span class="c"><template x-if="!w.none"><i :style="`height: ${w.h}%; background: ${w.c}`"></i></template><template x-if="w.ph != null"><u :style="`bottom: ${w.ph}%`"></u></template></span>
+                <span class="w" x-text="w.bye ? 'Bye' : `Wk ${w.mp}`"></span>
+              </button>
+            </template>
+          </div>
+          <div class="mt-3">
+            <div class="text-[12.5px] font-semibold" x-text="`Week ${plWeekSel}`"></div>
+            <template x-for="(g, i) in plWeekGames(plP)" :key="i">
+              <div class="pl-g"><span class="text-ink2" x-text="`${g.date} ${g.opp}`"></span><b x-text="fmt.n(g.pts, 0)"></b><span :style="plTone(g.d)" x-text="g.d == null ? '' : `${fmt.signed(g.d, 0)} vs ${fmt.n(g.proj, 0)}`"></span>
+                <span class="text-muted m" x-text="g.min ? `${fmt.n(g.min, 0)} min` : ''"></span><span class="text-muted n" :class="g.note === 'counted' && 'q'" x-text="g.note"></span></div>
+            </template>
+          </div>
+          <div class="text-[12px] text-muted mt-2"><span style="color: var(--s2)">Orange</span> = 5+ over projection, <span style="color: var(--s1)">blue</span> = 5+ under.<span x-show="plP.games.some((g) => g[6] === 0)"> Some games while he was a free agent had no projection saved, so those use this site&rsquo;s own formula.</span></div>
+        </div>
+
+        <div class="grid gap-4 md:grid-cols-2 items-start">
+          <div class="card">
+            <div class="flex items-center justify-between gap-2"><h3>Hot or cold</h3><template x-if="plHeat(plP)"><span class="pl-heat text-[13px]" :style="plHeat(plP).style" x-text="plHeat(plP).label"></span></template></div>
+            <div class="sub" x-text="plSays(plP)"></div>
+            <template x-if="plP.run && !plP.stale">
+              <div class="mt-3">
+                <div class="text-[12.5px] font-semibold mb-1">Last 5 vs his season before them</div>
+                <div class="pl-kv"><span x-text="`Minutes: ${fmt.n(plP.run.min0, 0)} → ${fmt.n(plP.run.min1, 0)} a game`"></span><b :style="plTone(plP.run.by_min)" x-text="`${fmt.signed(plP.run.by_min, 1)}`"></b></div>
+                <div class="pl-kv"><span>Scoring per minute</span><b :style="plTone(plP.run.by_rate)" x-text="`${fmt.signed(plP.run.by_rate, 1)}`"></b></div>
+                <div class="pl-kv"><span>Usually settles near</span><b x-text="`${fmt.n(plP.run.next, 1)} a game`"></b></div>
+              </div>
+            </template>
+            <div class="text-[12px] text-muted mt-2">Last 5 games vs projection: 10+ over is on fire, 5 to 10 hot, within 5 on track, and the same for cold. Over past seasons, about 45% of a change in minutes lasted the next five games, and about 22% of a change in scoring per minute.</div>
+          </div>
+
+          <div class="card">
+            <h3>Projection luck</h3>
+            <template x-if="plLuck(plP)"><div>
+              <div class="sub" x-text="`${fmt.signed(plLuck(plP).tot, 0)} points vs projection over ${plLuck(plP).n} game${plLuck(plP).n === 1 ? '' : 's'}. Beat it in ${plLuck(plP).beat} of ${plLuck(plP).n}. ${plLuck(plP).txt}`"></div>
+              <template x-if="plLuck(plP).ahead != null"><div class="rr-track mt-3"><b :style="`left: ${plLuck(plP).ahead * 100}%`"></b></div></template>
+              <template x-if="plLuck(plP).ahead != null"><div class="flex justify-between text-[11px] text-muted mt-1.5"><span>Least lucky</span><span>Luckiest</span></div></template>
+              <div class="mt-2">
+                <template x-for="[l, g] in [['Biggest beat', plLuck(plP).best], ['Biggest miss', plLuck(plP).worst]].filter(([l, g]) => (l === 'Biggest beat') === (g.d > 0))" :key="l"><div class="pl-kv"><span x-text="`${l}: ${fmt.n(g.pts, 0)} on ${g.date} ${g.opp}`"></span><b :style="plTone(g.d)" x-text="fmt.signed(g.d, 0)"></b></div></template>
+              </div></div></template>
+            <div class="text-[12px] text-muted mt-2">Only games while a league team had him.</div>
+          </div>
+
+          <div class="card">
+            <h3>Weeks he won or lost</h3>
+            <div class="sub">When he landed further from his projections than the final margin.</div>
+            <template x-for="s in plSwings(plP)" :key="s.mp + '-' + s.tid">
+              <a class="pl-sw" :href="`#/live/${plData.season}/${s.mp}`"><span class="stat-pill" :class="s.won ? 'good' : 'bad'" x-text="`Wk ${s.mp} ${s.won ? 'won' : 'lost'}`"></span><span class="text-[13px] text-ink2" x-text="s.txt"></span></a>
+            </template>
+            <div class="text-[13px] text-muted mt-3" x-show="!plSwings(plP).length">None yet. It has only happened a few times a week across the whole league.</div>
+          </div>
+
+          <div class="card">
+            <h3>Value and ownership</h3>
+            <div class="sub" x-text="plP.dr ? `Drafted ${fmt.ord(plP.dr.n)} (round ${plP.dr.r}) by ${plTeamName(plP.dr.tid)}.${plP.dr.rank ? ` Now ${fmt.ord(plP.dr.rank)} in the NBA in total points.` : ''}` : 'Not drafted.'"></div>
+            <div class="mt-2">
+              <template x-for="s in plStops(plP)" :key="s.i">
+                <div class="pl-stop"><img class="logo w-7 h-7" :src="plLogo(s.tid)" alt=""><div class="min-w-0"><div class="text-[13.5px] font-semibold truncate" x-text="plTeamName(s.tid)"></div><div class="text-[12px] text-muted" x-text="`${s.how} · ${s.when}`"></div></div>
+                  <div class="text-right text-[12px] text-muted"><b class="block text-[14px]" style="color: var(--ink)" x-text="`${fmt.n(s.cp, 0)} counted`"></b><span x-text="`${s.cn} game${s.cn === 1 ? '' : 's'}${s.bn ? ` · ${fmt.n(s.bp, 0)} on the bench` : ''}`"></span></div></div>
+              </template>
+            </div>
+          </div>
+
+          <template x-for="n in plNights(plP)" :key="n.id">
+            <div class="card"><h3 x-text="n.label"></h3>
+              <template x-for="(g, i) in n.rows" :key="i"><div class="pl-g"><span class="text-ink2" x-text="`${g.date} ${g.opp}`"></span><b x-text="fmt.n(g.pts, 0)"></b><span :style="plTone(g.d)" x-text="g.d == null ? '' : `${fmt.signed(g.d, 0)} vs ${fmt.n(g.proj, 0)}`"></span><span class="text-muted m" x-text="g.min ? `${fmt.n(g.min, 0)} min` : ''"></span><span class="text-muted n" :class="g.note === 'counted' && 'q'" x-text="g.note"></span></div></template>
+            </div>
+          </template>
+        </div>
+      </div>
+      </template>
+    </section>
+    </template>
+    <template x-if="page === 'players' && !plId">
     <section class="space-y-5" x-data="{ phone: innerWidth < 1080 }" @resize.window="phone = innerWidth < 1080">
       <div>
         <div class="label" x-text="plData ? `${plData.players.length} players · ${fmt.seasonLabel(plData.season)} · through ${fmt.date(plData.through)}` : 'Players'"></div>
@@ -4807,22 +4920,16 @@
               <thead><tr><th></th><th class="pl-who">Player</th><th class="pl-sth">By week</th>
                 <template x-for="c in plCols" :key="c.k"><th class="num" :class="plSort === c.k ? 'on' : 'pl-opt'" :aria-sort="plSort === c.k ? (plAsc ? 'ascending' : 'descending') : 'none'"><button :title="c.tip" @click="plSortBy(c.k)" x-text="c.label + (plSort === c.k ? (plAsc ? ' ▴' : ' ▾') : '')"></button></th></template></tr></thead>
               <template x-for="p in plRows.slice(0, plMax)" :key="p.id">
-                <tbody :id="`pl-${p.id}`" :class="[plOpen === p.id && 'open', p.tid && isMine(p.tid, plData.season) && 'mine']">
-                  <tr @click="plOpen = plOpen === p.id ? null : p.id">
+                <tbody :id="`pl-${p.id}`" :class="p.tid && isMine(p.tid, plData.season) && 'mine'">
+                  <tr @click="location.hash = `#/players/${p.id}`">
                     <td class="pl-n" x-text="p.n"></td>
-                    <td class="pl-who"><button class="pl-nm" :aria-expanded="plOpen === p.id">
+                    <td class="pl-who"><a class="pl-nm" :href="`#/players/${p.id}`">
                       <span class="pl-ph"><img :src="headshot(p.id)" alt="" loading="lazy" @error="$el.style.visibility = 'hidden'"><template x-if="p.tid"><img class="pl-bd" :src="plLogo(p.tid)" :alt="plTeamName(p.tid)" :title="plTeamName(p.tid)"></template></span>
-                      <span class="min-w-0"><span class="block font-bold text-[14px] truncate" x-text="p.name"></span><span class="block text-[11.5px] text-muted truncate" x-text="plSub(p)"></span></span></button></td>
+                      <span class="min-w-0"><span class="block font-bold text-[14px] truncate" x-text="p.name"></span><span class="block text-[11.5px] text-muted truncate" x-text="plSub(p)"></span></span></a></td>
                     <td class="pl-sth"><span class="pl-strip"><template x-for="w in plStrip(p)" :key="w.mp"><i :title="w.tip" :style="`height: ${w.h}%; background: ${w.c}`"></i></template></span></td>
                     <template x-for="c in plCols" :key="c.k"><td class="num" :class="plSort === c.k ? 'on' : 'pl-opt'">
                       <span :class="c.k === 'heat' && plHeat(p) && 'pl-heat'" :style="c.k === 'heat' ? plHeat(p)?.style || '' : c.k === 'luck' ? plTone(p.luck) : ''" x-text="c.k === 'heat' && p.stale ? '–' : plVal(p, c.k)"></span></td></template>
                   </tr>
-                  <template x-if="plOpen === p.id"><tr class="pl-more"><td :colspan="phone ? 4 : 10">
-                    <div class="text-[13px] text-ink2 leading-relaxed"><template x-if="plHeat(p)"><span class="pl-heat mr-1" :style="plHeat(p).style" x-text="plHeat(p).label"></span></template> <span x-text="plSays(p)"></span></div>
-                    <div class="pl-l5">
-                      <template x-for="(g, i) in plLast(p)" :key="i"><div><span class="text-muted" x-text="`${g.date} ${g.opp}`"></span><b x-text="fmt.n(g.pts, 0)"></b><span :style="plTone(g.d)" x-text="g.d == null ? '' : `${fmt.signed(g.d, 0)} vs proj`"></span><span class="text-muted" x-text="g.min ? `${fmt.n(g.min, 0)} min` : ''"></span></div></template>
-                    </div>
-                  </td></tr></template>
                 </tbody>
               </template>
             </table>
@@ -6435,6 +6542,22 @@
           </div>
         </template>
         <!-- title odds board -->
+        <!-- one player's card -->
+        <template x-if="share?.kind === 'plcard'">
+          <div class="contents">
+            <div class="sf-card" style="flex-direction: row; align-items: center; gap: 34px; padding: 26px 34px">
+              <div class="sf-ph sf-phb"><img crossorigin="anonymous" :src="share?.hs" alt=""><template x-if="share?.logo"><img class="b" crossorigin="anonymous" :src="share?.logo" alt=""></template></div>
+              <div style="flex: 1; min-width: 0"><div style="font-size: 108px; font-weight: 900; letter-spacing: -.04em; line-height: 1" x-text="share?.big"></div><div style="font-size: 25px; color: var(--ink2); margin-top: 6px" x-text="['points a game', share?.rank].filter(Boolean).join(' · ')"></div></div>
+            </div>
+            <div class="sf-card" style="padding: 24px 34px"><div class="sf-tstats"><template x-for="(x, j) in share?.stats || []" :key="j"><div><b :style="x[2]" x-text="x[0]"></b><span x-text="x[1]"></span></div></template></div></div>
+            <div style="font-size: 31px; font-weight: 700; line-height: 1.3; text-align: center; padding: 0 16px" x-text="share?.take"></div>
+            <div class="sf-tags" x-show="share?.pills?.length"><template x-for="(p, j) in share?.pills || []" :key="j"><span :style="p.style" x-text="p.txt"></span></template></div>
+            <div class="sf-card" style="flex: 1; min-height: 0">
+              <div class="k">Average each week · line = projection</div>
+              <div class="sf-bars"><template x-for="w in share?.bars || []" :key="w.mp"><div><span class="v" x-text="w.none ? '–' : fmt.n(w.avg, 0)"></span><div class="c"><template x-if="!w.none"><i :style="`height: ${w.h}%; background: ${w.c}`"></i></template><template x-if="w.ph != null"><u :style="`position: absolute; left: -3px; right: -3px; height: 5px; border-radius: 3px; background: var(--ink); bottom: ${w.ph}%`"></u></template></div><span x-text="w.bye ? 'Bye' : `Wk ${w.mp}`"></span></div></template></div>
+            </div>
+          </div>
+        </template>
         <!-- players: hot and cold board -->
         <template x-if="share?.kind === 'plhot'">
           <div class="contents">
@@ -6841,7 +6964,7 @@
   </div>
 </div>
 </template>
-<script src="js/core.js?v=2e46093569"></script>
+<script src="js/core.js?v=75ebf53827"></script>
 <script src="js/legacy.js?v=b630601262"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
@@ -6864,7 +6987,7 @@
 <script src="js/health.js?v=57c0640ec0"></script>
 <script src="js/share.js?v=38d5542f45"></script>
 <script src="js/power.js?v=bf9d969ecf"></script>
-<script src="js/players.js?v=54928aca8f"></script>
+<script src="js/players.js?v=8f7a527477"></script>
 <script src="js/scale.js?v=96e1341974"></script>
 <script src="js/app.js?v=74815ae0cc"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>

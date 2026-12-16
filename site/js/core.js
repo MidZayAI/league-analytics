@@ -212,6 +212,7 @@ window.Core = {
     this.loadLineups();
     this.loadStreamLive();
     this.loadRosters();
+    this.plLinkInit();
     // keep "updated X min ago" current, and pick up new refreshes without a reload
     setInterval(() => { this.nowTick = Date.now(); }, 30 * 1000);
     setInterval(() => { if (!document.hidden) this.poll(); }, POLL_MS);
@@ -326,9 +327,9 @@ window.Core = {
       this.loadOffers();
       this.loadExplorer();
     } else if (sec === 'players') {
+      const at = this.page === 'players' && !this.plId ? scrollY : null;
       Object.assign(this, { section: 'players', page: 'players' });
-      this.plRoute(a);
-      if (a) return;
+      this.plRoute(a, at);
     } else if (sec === 'stats') {
       Object.assign(this, { section: 'league', page: 'stats' });
       this.exRoute();
@@ -346,7 +347,7 @@ window.Core = {
   get subActive() { return this.subnav.find((v) => v.pages.includes(this.page))?.id; },
   get subsub() { return SUBSUB[this.subActive] || []; },
   get subsubActive() { return this.page === 'deep' ? this.deepView : this.page; },
-  get pageLede() { return PAGE_LEDE[this.page] || ''; },
+  get pageLede() { return this.page === 'players' && this.plId ? '' : PAGE_LEDE[this.page] || ''; },
 
   // ---------- Ctrl+K finder: pages, teams and stats, each one jump away
   get finderItems() {

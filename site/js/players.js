@@ -21,7 +21,7 @@ const PL_HEADS = { fpg: ['Top players', 'Lowest averages'], tot: ['Most points',
   heat: ['Hottest players', 'Coldest players'], luck: ['Beating projections', 'Missing projections'], steady: ['Steadiest players', 'Biggest swings'], gp: ['Most games', 'Fewest games'] };
 
 window.Players = {
-  plData: null, plErr: false, plSort: 'fpg', plAsc: false, plQ: '', plTeam: 'all', plPos: 'all', plMin: 5, plOpen: null, plMax: 40,
+  plData: null, plErr: false, plSort: 'fpg', plAsc: false, plQ: '', plTeam: 'all', plPos: 'all', plMin: 5, plMax: 40, plId: null, plWk: null, plScroll: 0,
   plCols: PL_COLS,
   async plLoad(force = false) {
     if ((this.plData && !force) || !this.meta) return;
@@ -30,16 +30,15 @@ window.Players = {
     this.plErr = !d && !this.plData;
     if (d) this.plData = rawData(d);
   },
-  // #/players/<id> opens that player in the list
-  async plRoute(id) {
-    await this.plLoad();
+  // #/players is the list, #/players/<id> one player. Going back to the list returns to where you were in it.
+  async plRoute(id, at = null) {
+    const back = this.plId && !id;
+    if (at != null && id) this.plScroll = at;
+    this.plId = id ? +id : null;
+    this.plWk = null;
     preloadShareLib();
-    const p = id && this.plById(+id);
-    if (!p) return;
-    Object.assign(this, { plQ: '', plTeam: 'all', plPos: 'all', plMin: Math.min(this.plMin, p.gp), plOpen: p.id });
-    if (this.plSort === 'heat' && p.stale) this.plSort = 'fpg';
-    this.plMax = Math.max(40, this.plRows.findIndex((r) => r.id === p.id) + 10);
-    setTimeout(() => document.getElementById(`pl-${p.id}`)?.scrollIntoView({ block: 'center' }), 250);
+    await this.plLoad();
+    if (back && this.plScroll) setTimeout(() => scrollTo({ top: this.plScroll }), 60);
   },
   plById(id) { return this.plData?.players.find((p) => p.id === id); },
   plLogo(tid) { return this.logoOf(tid, this.plData?.season); },
@@ -117,10 +116,6 @@ window.Players = {
         tip: `Week ${mp}: ${fmt.n(w[1], 1)} a game in ${w[3]}${w[2] == null ? '' : `, projected ${fmt.n(w[2], 1)}`}` };
     });
   },
-  plLast(p, n = 5) {
-    return p.games.slice(-n).reverse().map((g) => ({ date: fmt.date(g[PL_G.date]), opp: g[PL_G.opp], min: g[PL_G.min], pts: g[PL_G.pts],
-      d: g[PL_G.proj] == null ? null : g[PL_G.pts] - g[PL_G.proj] }));
-  },
   plSub(p) {
     const inj = !p.inj ? '' : p.inj === 'Out' && p.ret ? `out, back ${fmt.date(p.ret)}` : p.inj.toLowerCase();
     return [p.pro, p.pos, p.tid ? '' : 'free agent', inj].filter(Boolean).join(' · ');
@@ -152,4 +147,120 @@ window.Players = {
         small: c.k === 'fpg' ? (Math.abs(p.heat) >= 5 && this.plHeat(p)?.label) || '' : `${fmt.n(p.fpg, 1)} avg` })),
       note: 'Bars are his average each week. Orange = 5+ over projection, blue = 5+ under.' });
   },
+
+  // ---------- one player's page (#/players/<id>)
+  get plP() { return this.plId ? this.plById(this.plId) : null; },
+  // share of players (with enough games) he is ahead of on a stat
+  plAhead(p, k, min = 10) {
+    const v = this.plData.players.filter((x) => x[k] != null && x.gp >= min).map((x) => x[k]);
+    return p[k] == null || p.gp < min ? null : v.filter((x) => x < p[k]).length / Math.max(v.length - 1, 1);
+  },
+  // every week with its games: his average against his projection
+  plWeeks(p) {
+    if (!p) return [];
+    const by = Object.fromEntries(p.wk.map((w) => [w[0], w])), top = Math.max(...p.wk.flatMap((w) => [w[1], w[2] || 0]), 20) * 1.04;
+    return this.plData.weeks.map((mp) => {
+      const w = by[mp];
+      if (!w) return { mp, none: true, bye: this.plData.bye.includes(mp) };
+      const e = w[2] == null ? 0 : w[1] - w[2];
+      return { mp, avg: w[1], proj: w[2], n: w[3], d: w[2] == null ? null : e, h: Math.max(2, (w[1] / top) * 100), ph: w[2] == null ? null : (w[2] / top) * 100,
+        c: e >= 5 ? 'var(--s2)' : e <= -5 ? 'var(--s1)' : 'var(--data-2)', bye: this.plData.bye.includes(mp) };
+    });
+  },
+  get plWeekSel() { const p = this.plP; return p?.wk.some((w) => w[0] === this.plWk) ? this.plWk : p?.wk[p.wk.length - 1]?.[0]; },
+  plGame(g) {
+    const u = g[PL_G.use], bye = this.plData.bye.includes(g[PL_G.mp]);
+    return { date: fmt.date(g[PL_G.date]), mp: g[PL_G.mp], opp: g[PL_G.opp], min: g[PL_G.min], pts: g[PL_G.pts], proj: g[PL_G.proj], tid: g[PL_G.tid],
+      d: g[PL_G.proj] == null ? null : g[PL_G.pts] - g[PL_G.proj], est: g[PL_G.kind] === 0,
+      note: !g[PL_G.tid] ? 'free agent' : bye ? 'bye week' : { c: 'counted', b: 'on the bench', x: 'past the games cap' }[u] || '' };
+  },
+  plWeekGames(p) { return p ? p.games.filter((g) => g[PL_G.mp] === this.plWeekSel).map((g) => this.plGame(g)) : []; },
+  // best and worst nights, by points
+  plNights(p) {
+    if (!p) return [];
+    const s = [...p.games].sort((a, b) => b[PL_G.pts] - a[PL_G.pts]), n = Math.min(3, Math.floor(s.length / 2));
+    return [{ id: 'best', label: 'Best games', c: 'var(--s2)', rows: s.slice(0, n || 1).map((g) => this.plGame(g)) },
+      { id: 'worst', label: 'Worst games', c: 'var(--s1)', rows: n ? s.slice(-n).reverse().map((g) => this.plGame(g)) : [] }].filter((x) => x.rows.length);
+  },
+  // projection luck: only games while a league team had him
+  plLuck(p) {
+    if (!p?.luck_n) return null;
+    const G = p.games.filter((g) => g[PL_G.kind] === 2 && g[PL_G.proj] != null).sort((a, b) => (b[PL_G.pts] - b[PL_G.proj]) - (a[PL_G.pts] - a[PL_G.proj]));
+    const ahead = this.plAhead(p, 'luck');
+    return { n: p.luck_n, tot: p.luck_tot, avg: p.luck, beat: Math.round(p.beat * p.luck_n), ahead, best: this.plGame(G[0]), worst: this.plGame(G[G.length - 1]),
+      txt: ahead == null ? '' : ahead >= 0.5 ? `Better than ${Math.round(ahead * 100)}% of players.` : `Worse than ${Math.round((1 - ahead) * 100)}% of players.` };
+  },
+  plSwings(p) {
+    return [...(p?.sw || [])].sort((a, b) => Math.abs(b[3]) - Math.abs(a[3])).map(([mp, tid, opp, gap, m]) => ({ mp, tid, opp, gap, m, won: gap > 0,
+      txt: gap > 0 ? `${fmt.n(gap, 0)} over his projections, and ${this.plTeamName(tid)} beat ${this.plTeamName(opp)} by ${fmt.n(m, 0)}.`
+        : `${fmt.n(-gap, 0)} under his projections, and ${this.plTeamName(tid)} lost to ${this.plTeamName(opp)} by ${fmt.n(-m, 0)}.` }));
+  },
+  plStops(p) {
+    return (p?.own || []).map(([tid, a, b, how, gp, cn, cp, bn, bp], i) => ({ i, tid, when: b ? (a === b ? fmt.date(a) : `${fmt.date(a)} – ${fmt.date(b)}`) : `${fmt.date(a)} to now`,
+      how: { draft: p.dr ? `Drafted ${fmt.ord(p.dr.n)}` : 'Drafted', trade: 'By trade', pickup: 'Picked up' }[how], gp, cn, cp, bn, bp }));
+  },
+  plBadge(p, k) {
+    const w = this.plSwings(p).find((x) => x.won), bomb = p.games.filter((g) => g[PL_G.use] === 'b' && g[PL_G.pts] >= 45);
+    return { k, ...{
+      winner: { label: 'Week winner', tone: 'good', why: w ? `Won week ${w.mp} for ${this.plTeamName(w.tid)}: ${fmt.n(w.gap, 0)} over his projections in a ${fmt.n(w.m, 0)}-point win.` : '' },
+      steal: { label: 'Draft steal', tone: 'good', why: `Drafted ${fmt.ord(p.dr?.n)}, now ${fmt.ord(p.dr?.rank)} in the NBA in total points.` },
+      bust: { label: 'Draft bust', tone: 'bad', why: `Drafted ${fmt.ord(p.dr?.n)}, now ${fmt.ord(p.dr?.rank)} in the NBA in total points.` },
+      bench: { label: 'Bench bomber', tone: '', why: `${bomb.length} game${bomb.length === 1 ? '' : 's'} of 45+ left on a bench, ${fmt.n(bomb.reduce((a, g) => a + g[PL_G.pts], 0), 0)} points in all.` },
+      metro: { label: 'Metronome', tone: '', why: 'One of the steadiest 10% of players from night to night.' },
+      boom: { label: 'Boom or bust', tone: '', why: 'One of the swingiest 10% of players from night to night.' },
+      iron: { label: 'Iron man', tone: '', why: `Hasn’t missed a game, at ${fmt.n(p.games.reduce((a, g) => a + (g[PL_G.min] || 0), 0) / p.gp, 0)} minutes a night.` },
+    }[k] };
+  },
+  plBadges(p) { return (p?.bd || []).map((k) => this.plBadge(p, k)); },
+  // his headline, with its badge if it is one, then the other badges
+  plLead(p) { const take = this.plTake(p), B = this.plBadges(p); return { take, badge: B.find((b) => b.why === take), rest: B.filter((b) => b.why !== take) }; },
+  // the most notable true thing about him, in one line
+  plTake(p) {
+    if (!p) return '';
+    const S = this.plSwings(p), w = S.find((x) => x.won), l = S.find((x) => !x.won), h = this.plHeat(p), bd = new Set(p.bd);
+    if (w && w.gap >= 40) return this.plBadge(p, 'winner').why;
+    if (p.rk === 1) return `The league’s best player so far: ${fmt.n(p.fpg, 1)} a game, ${fmt.n(p.fpg - this.plData.players[1].fpg, 1)} more than anyone else.`;
+    if (bd.has('steal') || bd.has('bust')) return this.plBadge(p, bd.has('steal') ? 'steal' : 'bust').why;
+    if (h && Math.abs(p.heat) >= 10) return `${fmt.n(p.l5, 1)} a game over his last five, ${fmt.n(Math.abs(p.heat), 1)} ${p.heat > 0 ? 'over' : 'under'} projection.`;
+    if (p.luck_n >= 10 && Math.abs(p.luck) >= 4) return `${p.luck > 0 ? 'Beating' : 'Missing'} his projection by ${fmt.n(Math.abs(p.luck), 1)} a game. ${this.plLuck(p).txt}`;
+    const big = [w, l].filter((x) => x && Math.abs(x.gap) >= 25).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap))[0];
+    if (big) return big.won ? this.plBadge(p, 'winner').why : `Cost ${this.plTeamName(l.tid)} week ${l.mp}: ${fmt.n(-l.gap, 0)} under his projections in a ${fmt.n(-l.m, 0)}-point loss.`;
+    for (const k of ['winner', 'bench', 'iron', 'metro', 'boom']) if (bd.has(k)) return this.plBadge(p, k).why;
+    if (p.gp < 5) return `Only ${p.gp} game${p.gp === 1 ? '' : 's'} so far.`;
+    return `${fmt.n(p.fpg, 1)} a game, ${fmt.ord(p.rk)} of the ${this.plData.players.filter((x) => x.rk).length} players with 5+ games.`;
+  },
+  plTiles(p) {
+    const of = (k) => (p[k] ? fmt.ord(p[k]) : '');
+    return [
+      { k: 'a game', v: fmt.n(p.fpg, 1), s: of('rk') }, { k: 'last 5', v: p.l5 == null ? '–' : fmt.n(p.l5, 1), s: p.heat == null || p.stale ? '' : `${fmt.signed(p.heat, 1)} vs proj` },
+      { k: 'vs projection', v: fmt.signed(p.luck, 1), s: p.luck_n ? `${p.luck_n} game${p.luck_n === 1 ? '' : 's'}` : '', tone: this.plTone(p.luck) },
+      { k: 'total points', v: fmt.n(p.tot, 0), s: of('rk_tot') }, { k: 'games', v: p.gp, s: '' }, { k: 'steadiness', v: p.steady ?? '–', s: p.steady == null ? 'needs 10 games' : 'out of 100' },
+    ];
+  },
+  plShareCard() {
+    const p = this.plP;
+    if (!p) return;
+    const h = this.plHeat(p), t = this.plTiles(p);
+    this.shareStart({ kind: 'plcard', title: p.name, slug: p.name.normalize('NFD').replace(/[^a-z0-9]+/gi, '-').toLowerCase(), head: p.name,
+      sub: [p.tid ? this.plTeamName(p.tid) : 'Free agent', p.pro, { G: 'guard', F: 'forward', C: 'center' }[p.pos], `through ${fmt.date(this.plData.through)}`].filter(Boolean).join(' · '),
+      hs: this.headshot(p.id), logo: p.tid ? this.plLogo(p.tid) : null, big: fmt.n(p.fpg, 1), rank: p.rk ? `${fmt.ord(p.rk)} in the league` : '',
+      stats: [t[1], t[2], t[3]].map((x) => [x.v, x.k, x.tone || '']), take: this.plTake(p),
+      pills: [...(h && Math.abs(p.heat) >= 5 ? [{ txt: h.label, style: h.style }] : []), ...this.plBadges(p).map((b) => ({ txt: b.label, style: '' }))].slice(0, 4),
+      bars: this.plWeeks(p) });
+  },
+  // anywhere on the site, a tap on a listed player's photo or name opens his page (unless it's already a button or link)
+  plLinkInit() {
+    const find = (t) => {
+      if (!this.plData || !(t instanceof Element) || t.closest('a, button, select, label, summary, .share-off, [data-nopl]')) return null;
+      for (let e = t; e && e !== document.body; e = e.parentElement) if (e.hasAttribute('@click')) return null;  // the row already does something
+      if (t.matches('img.hs')) { const m = /full\/(\d+)\.png/.exec(t.currentSrc || t.src); return m && this.plById(+m[1]) ? +m[1] : null; }
+      if (t.childElementCount) return null;
+      const s = t.textContent.trim().replace(/ \([A-Z]{2,4}\)$/, '');
+      return s.length > 4 && s.length < 40 ? this.plNames[s] || null : null;
+    };
+    document.addEventListener('mouseover', (e) => { if (find(e.target)) e.target.classList.add('pl-link'); });
+    document.addEventListener('click', (e) => { const id = find(e.target); if (!id) return; e.preventDefault(); e.stopPropagation(); location.hash = `#/players/${id}`; }, true);
+    setTimeout(() => this.plLoad(), 2500);
+  },
+  get plNames() { return memo('plNames', [this.plData], () => Object.fromEntries((this.plData?.players || []).map((p) => [p.name, p.id]))); },
 };
