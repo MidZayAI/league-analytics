@@ -329,7 +329,7 @@ window.Core = {
     } else if (sec === 'players') {
       const at = this.page === 'players' && !this.plId ? scrollY : null;
       Object.assign(this, { section: 'players', page: 'players' });
-      this.plRoute(a, at);
+      this.plRoute(a, at, b === 'vs' ? c || '' : null);
     } else if (sec === 'stats') {
       Object.assign(this, { section: 'league', page: 'stats' });
       this.exRoute();

@@ -21,7 +21,7 @@ const PL_HEADS = { fpg: ['Top players', 'Lowest averages'], tot: ['Most points',
   heat: ['Hottest players', 'Coldest players'], luck: ['Beating projections', 'Missing projections'], steady: ['Steadiest players', 'Biggest swings'], gp: ['Most games', 'Fewest games'] };
 
 window.Players = {
-  plData: null, plErr: false, plSort: 'fpg', plAsc: false, plQ: '', plTeam: 'all', plPos: 'all', plMin: 5, plMax: 40, plId: null, plWk: null, plScroll: 0,
+  plData: null, plErr: false, plSort: 'fpg', plAsc: false, plQ: '', plTeam: 'all', plPos: 'all', plMin: 5, plMax: 40, plId: null, plVs: null, plPick: null, plPickQ: '', plWk: null, plScroll: 0,
   plCols: PL_COLS,
   async plLoad(force = false) {
     if ((this.plData && !force) || !this.meta) return;
@@ -31,13 +31,18 @@ window.Players = {
     if (d) this.plData = rawData(d);
   },
   // #/players is the list, #/players/<id> one player. Going back to the list returns to where you were in it.
-  async plRoute(id, at = null) {
+  // #/players/<id>/vs/<id> compares two; without the second id it asks for one
+  async plRoute(id, at = null, vs = null) {
     const back = this.plId && !id;
     if (at != null && id) this.plScroll = at;
     this.plId = id ? +id : null;
+    this.plVs = id && vs !== null ? (+vs === +id || (this.plData && !this.plById(+vs)) ? 0 : +vs || 0) : null;
+    this.plPick = this.plVs === 0 ? 'b' : null;
+    this.plPickQ = '';
     this.plWk = null;
     preloadShareLib();
     await this.plLoad();
+    if (this.plVs && !this.plById(this.plVs)) { this.plVs = 0; this.plPick = 'b'; }
     if (back && this.plScroll) setTimeout(() => scrollTo({ top: this.plScroll }), 60);
   },
   plById(id) { return this.plData?.players.find((p) => p.id === id); },
@@ -263,4 +268,59 @@ window.Players = {
     setTimeout(() => this.plLoad(), 2500);
   },
   get plNames() { return memo('plNames', [this.plData], () => Object.fromEntries((this.plData?.players || []).map((p) => [p.name, p.id]))); },
+
+  // ---------- player vs player (#/players/<id>/vs/<id>)
+  get plPair() { const a = this.plP, b = this.plVs ? this.plById(this.plVs) : null; return a && b ? [a, b] : null; },
+  plOpenPick(side) { this.plPick = this.plPick === side ? null : side; this.plPickQ = ''; },
+  // search results, or the players closest to the other one's average when nothing is typed
+  get plPickList() {
+    const keep = this.plPick === 'a' ? this.plById(this.plVs) : this.plP, q = this.plPickQ.trim().toLowerCase();
+    const P = (this.plData?.players || []).filter((p) => p.id !== this.plId && p.id !== this.plVs);
+    if (q) return P.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 8);
+    return keep ? P.filter((p) => p.gp >= 5).sort((a, b) => Math.abs(a.fpg - keep.fpg) - Math.abs(b.fpg - keep.fpg)).slice(0, 8) : P.slice(0, 8);
+  },
+  plChoose(id) {
+    const [a, b] = this.plPick === 'a' ? [id, this.plVs] : [this.plId, id];
+    this.plPick = null;
+    location.hash = `#/players/${a}/vs/${b || ''}`;
+  },
+  plSwap() { location.hash = `#/players/${this.plVs}/vs/${this.plId}`; },
+  // names short enough to sit side by side, full when both share one
+  plShort(a, b) { const s = (p) => p.name.split(' ').slice(1).join(' ') || p.name; return s(a) === s(b) ? [a.name, b.name] : [s(a), s(b)]; },
+  plDuel([a, b]) {
+    const [na, nb] = this.plShort(a, b), won = (x, y) => (x == null || y == null || x === y ? 0 : x > y ? 1 : 2);
+    const row = (label, k, f, sub) => ({ label, a: a[k] == null ? '–' : f(a[k]), b: b[k] == null ? '–' : f(b[k]), win: won(a[k], b[k]), as: sub?.(a) || '', bs: sub?.(b) || '' });
+    // projection now: the average of his latest three
+    const now = (p) => { const g = p.games.filter((x) => x[PL_G.proj] != null).slice(-3); return g.length ? g.reduce((s, x) => s + x[PL_G.proj], 0) / g.length : null; };
+    const pa = now(a), pb = now(b), one = (v) => fmt.n(v, 1), n0 = (v) => fmt.n(v, 0);
+    const rows = [row('Points a game', 'fpg', one), row('Last 5 games', 'l5', one, (p) => this.plHeat(p)?.label),
+      { label: 'Projected now', a: pa == null ? '–' : one(pa), b: pb == null ? '–' : one(pb), win: won(pa && Math.round(pa * 10), pb && Math.round(pb * 10)), as: '', bs: '' },
+      row('vs projection', 'luck', (v) => fmt.signed(v, 1)), row('Total points', 'tot', n0, (p) => `${p.gp} games`), row('Steadiness', 'steady', n0)];
+    // weeks both played, by average; nights both played, by points
+    const bw = Object.fromEntries(b.wk.map((w) => [w[0], w])), top = Math.max(...a.wk.map((w) => w[1]), ...b.wk.map((w) => w[1]), 20), aw = Object.fromEntries(a.wk.map((w) => [w[0], w]));
+    const weeks = this.plData.weeks.map((mp) => {
+      const x = aw[mp]?.[1], y = bw[mp]?.[1], h = (v) => (v == null ? 0 : Math.max(2, (v / top) * 100));
+      return { mp, a: x == null ? '–' : n0(x), b: y == null ? '–' : n0(y), ah: h(x), bh: h(y), win: won(x, y), both: x != null && y != null, lbl: this.plData.bye.includes(mp) ? 'Bye' : `Wk ${mp}` };
+    });
+    const bg = Object.fromEntries(b.games.map((g) => [g[PL_G.date], g[PL_G.pts]])), N = a.games.filter((g) => bg[g[PL_G.date]] != null).map((g) => won(g[PL_G.pts], bg[g[PL_G.date]]));
+    const count = (L, w) => L.filter((x) => x === w).length, W = weeks.filter((w) => w.both).map((w) => w.win);
+    const tally = { wk: [count(W, 1), count(W, 2), W.length], n: [count(N, 1), count(N, 2), N.length] };
+    return { rows, weeks, tally, na, nb, take: this.plDuelTake(a, b, na, nb, tally) };
+  },
+  plDuelTake(a, b, na, nb, t) {
+    const few = [[a, na], [b, nb]].filter(([p]) => p.gp < 5);
+    if (few.length) return `${few.map(([p, n]) => `${n} has played ${p.gp} game${p.gp === 1 ? '' : 's'}`).join(' and ')}, so it’s too early to compare them.`;
+    const gap = a.fpg - b.fpg, up = gap > 0, [hi, lo, hn, ln, hw, lw] = up ? [a, b, na, nb, t.wk[0], t.wk[1]] : [b, a, nb, na, t.wk[1], t.wk[0]];
+    const wk = !t.wk[2] ? '' : hw > lw ? `, and ahead in ${hw} of ${t.wk[2]} weeks` : hw < lw ? `, but ${ln} was ahead in ${lw} of ${t.wk[2]} weeks` : `, and they split the weeks ${hw}–${lw}`;
+    if (Math.abs(gap) < 1) return `Almost even: ${fmt.n(a.fpg, 1)} a game for ${na}, ${fmt.n(b.fpg, 1)} for ${nb}.${t.wk[2] ? ` Weeks ahead: ${t.wk[0]}–${t.wk[1]}.` : ''}`;
+    return `${hn} has been better: ${fmt.n(hi.fpg, 1)} a game to ${fmt.n(lo.fpg, 1)}${wk}.`;
+  },
+  plShareDuel() {
+    const P = this.plPair;
+    if (!P) return;
+    const D = this.plDuel(P), side = (p, n, c) => ({ name: n, hs: this.headshot(p.id), logo: p.tid ? this.plLogo(p.tid) : null, team: p.tid ? this.plTeamName(p.tid) : 'Free agent', c });
+    this.shareStart({ kind: 'plvs', title: `${D.na} vs ${D.nb}`, slug: `${D.na}-vs-${D.nb}`.normalize('NFD').replace(/[^a-z0-9]+/gi, '-').toLowerCase(), head: `${D.na} vs ${D.nb}`,
+      sub: `${fmt.seasonLabel(this.plData.season)} · through ${fmt.date(this.plData.through)}`, sides: [side(P[0], D.na, 'var(--s7)'), side(P[1], D.nb, 'var(--s4)')],
+      rows: D.rows, weeks: D.weeks, take: D.take, wk: D.tally.wk, n: D.tally.n });
+  },
 };
