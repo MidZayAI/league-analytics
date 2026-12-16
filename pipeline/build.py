@@ -1185,6 +1185,7 @@ def main():
         import players
         if CURRENT in tables:
             players.build(CURRENT, tables[CURRENT])
+        players.build_past(tables)
     except Exception as e:
         import traceback
         traceback.print_exc()

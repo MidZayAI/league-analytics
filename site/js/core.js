@@ -232,7 +232,7 @@ window.Core = {
       if (live) this.live = live;
       this._pregame = null;
       this.meta = m;
-      if (this.plData) this.plLoad(true);
+      this.plRefresh();
       if (followLive && this.live?.active) this.weekSel = this.live.mp;
       this.loadOdds();
       this.loadInjuries();
@@ -347,7 +347,7 @@ window.Core = {
   get subActive() { return this.subnav.find((v) => v.pages.includes(this.page))?.id; },
   get subsub() { return SUBSUB[this.subActive] || []; },
   get subsubActive() { return this.page === 'deep' ? this.deepView : this.page; },
-  get pageLede() { return this.page === 'players' && this.plId ? '' : PAGE_LEDE[this.page] || ''; },
+  get pageLede() { return this.page === 'players' && (this.plId || this.plDone) ? '' : PAGE_LEDE[this.page] || ''; },
 
   // ---------- Ctrl+K finder: pages, teams and stats, each one jump away
   get finderItems() {
@@ -442,6 +442,7 @@ window.Core = {
     // on a team page, follow the same franchise (owner) into the new season
     const mine = this.teamOwner && ts.find((t) => t.owner_id === this.teamOwner);
     if (mine) this.teamSel = mine.team_id;
+    if (this.plReady || this.page === 'players') await this.plLoad();
   },
   toggleTheme() {
     document.documentElement.dataset.theme = isDark() ? 'light' : 'dark';

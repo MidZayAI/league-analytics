@@ -139,6 +139,7 @@ def weeks_swung(rows, res):
     return out
 
 
+VERSION = 2  # bump to rebuild finished seasons
 BOMB, BADGE_GAMES, IRON_MIN = 45, 10, 34
 
 
@@ -179,9 +180,15 @@ def build(season=CURRENT, t=None):
     open_games = unfinished([newest - timedelta(days=1), newest]) if season == CURRENT else {}
     live = lambda day, pro: day in open_games and (open_games[day] is None or pro in open_games[day])  # noqa: E731
     played = {}  # NBA Cup knockout games aren't in the fantasy schedule: take the opponent from who else played in it
-    for team, evs in (_read(nba_logs.OUT / str(season) / "teams.json") or {}).items():
-        for ev in evs:
-            played.setdefault(ev, set()).add(int(team))
+    end = dates[int(t["calendar"].sp.max())].isoformat()  # NBA games after the fantasy season don't count
+    nba_games = {}
+    for a in logs.values():
+        for x in a["games"]:
+            if x[3] and x[3] > 0 and x[1] <= end and x[2] in ab:
+                played.setdefault(x[0], set()).add(int(x[2]))
+    for teams_ in played.values():
+        for q in teams_:
+            nba_games[ab.get(q)] = nba_games.get(ab.get(q), 0) + 1
     foe = lambda x: "vs " + next((ab[q] for q in played.get(x.get("ev"), ()) if q != x["pro"] and q in ab), "?")  # noqa: E731
     hurt = {p["id"]: p for p in (_read(SITE / "injuries.json") or {}).get("players", [])} if season == CURRENT else {}
     homes, picks = ownership(season, t, dates)
@@ -191,7 +198,7 @@ def build(season=CURRENT, t=None):
     for pid, g0 in d[d.gp > 0].groupby("player_id"):
         pid = int(pid)
         a = logs.get(str(pid)) or {}
-        G = {x[1]: {"min": x[3], "pts": x[4], "pro": x[2], "ev": x[0]} for x in a.get("games", []) if x[3] and x[3] > 0}
+        G = {x[1]: {"min": x[3], "pts": x[4], "pro": x[2], "ev": x[0]} for x in a.get("games", []) if x[3] and x[3] > 0 and x[1] <= end and x[2] in ab}  # x[2] in ab: no All-Star games
         for r in g0.itertuples():  # the league's own score wins, and it is there before the daily log catches up
             day = dates[int(r.sp)].isoformat()
             G.setdefault(day, {"min": None, "pro": int(r.pro)})["pts"] = float(r.pts)
@@ -218,7 +225,7 @@ def build(season=CURRENT, t=None):
         e = [r[4] - r[5] for r in rows if r[5] is not None]  # a rookie's very first game has nothing to go on
         mine = [r[4] - r[5] for r in rows if r[6] == 2]
         n, cur = now.get(pid), g0.iloc[-1]
-        p = {"id": pid, "name": cur["name"], "pos": a.get("pos") or "", "pro": ab.get(int(n.pro if n is not None else cur.pro), ""),
+        p = {"id": pid, "name": cur["name"], "pos": a.get("pos") or position(cur["elig"]), "pro": ab.get(int(n.pro if n is not None else cur.pro), ""),
              "tid": int(n.team_id) if n is not None else 0, "inj": (hurt.get(pid) or {}).get("status"), "ret": (hurt.get(pid) or {}).get("return"),
              "gp": len(rows), "fpg": round(float(np.mean(pts)), 1), "tot": round(float(sum(pts))),
              "luck": round(float(np.mean(mine)), 1) if mine else None, "luck_tot": round(float(sum(mine))), "luck_n": len(mine),
@@ -255,16 +262,39 @@ def build(season=CURRENT, t=None):
     for k, q in (("rk", "fpg"), ("rk_tot", "tot")):
         for i, p in enumerate(sorted((p for p in out if p["gp"] >= LAST), key=lambda p: -p[q]), 1):
             p[k] = i
-    evs = _read(nba_logs.OUT / str(season) / "teams.json") or {}
-    add_badges(out, {ab[int(k)]: len(v) for k, v in evs.items() if int(k) in ab})
+    add_badges(out, nba_games)
     out.sort(key=lambda p: -p["fpg"])
-    res = {"season": season, "through": max(p["games"][-1][0] for p in out), "bye": sorted(bye), "weeks": sorted({w[0] for p in out for w in p["wk"] if w[0]}),
+    res = {"v": VERSION, "season": season, "done": season != CURRENT, "through": max(p["games"][-1][0] for p in out), "bye": sorted(bye), "weeks": sorted({w[0] for p in out for w in p["wk"] if w[0]}),
            "keep": [KEEP_MIN, KEEP_RATE], "players": out}
     (SITE / f"players_{season}.json").write_text(json.dumps(res, separators=(",", ":"), default=float), encoding="utf-8")
     hot = [p for p in out if p.get("heat") is not None and not p["stale"]]
     print(f"players {season}: {len(out)} players, {sum(p['gp'] for p in out)} games; hottest "
           + ", ".join(f"{p['name']} {p['heat']:+.1f}" for p in sorted(hot, key=lambda p: -p["heat"])[:3]))
     return res
+
+
+def position(slots):
+    """G, F or C from his lineup slots, for older players the NBA logs have no position for."""
+    s = set(slots or ())
+    return "C" if 4 in s and 3 not in s else "G" if s & {0, 1} and not s & {3, 4} else "F"
+
+
+def write_seasons():
+    """players_seasons.json: {player: [[season, average, games, rank by average]]}, for the history on his page."""
+    out = {}
+    for f in sorted(SITE.glob("players_2*.json")):
+        d = _read(f)
+        for p in d["players"]:
+            out.setdefault(str(p["id"]), []).append([d["season"], p["fpg"], p["gp"], p.get("rk")])
+    (SITE / "players_seasons.json").write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
+
+
+def build_past(tables):
+    """Finished seasons don't change: build each once."""
+    for s in sorted(tables):
+        if s != CURRENT and (_read(SITE / f"players_{s}.json") or {}).get("v") != VERSION:
+            build(s, tables[s])
+    write_seasons()
 
 
 if __name__ == "__main__":
