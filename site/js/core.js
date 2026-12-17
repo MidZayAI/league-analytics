@@ -127,7 +127,7 @@ const PAGE_LEDE = {
   stats: 'Every team-season in one sortable table: pick columns, filter, and compare any two.',
   coaching: 'Who gets the most out of their roster: lineup calls, points left on the bench, games cap use, and how steady or streaky each team is.',
   team: 'One team in three tabs: this season (Overview), how they manage (Manager), and their record over time (History).',
-  players: 'Everyone who has played for a league team this season: who’s best, who’s hot or cold, and who is beating his projection.',
+  players: 'Every NBA player this season, rostered or not: who’s best, who’s hot or cold, and who is beating his projection.',
   comps: 'Which past team-seasons each team plays most like.',
   waivers: 'Who to pick up: the best free agents for the rest of this week and beyond, the injury report, and whether to drop someone to stream, one tab each.',
   streaming: 'Is it worth dropping a player for someone with more games this week? What this league’s history says.',
@@ -155,7 +155,7 @@ const FIND_TERMS = [
   ['Trade analyzer', '#/moves/trades', 'trades'], ['Trade grades', '#/moves/trades', 'tradeGrades'], ['Draft grades', '#/moves/draft', 'draft'],
   ['Player projections', '#/moves/waivers', 'playerproj'], ['Swings & comebacks', '#/history/swings', 'swings'],
   ['Head-to-head', '#/history', null, 'Every franchise’s record against every other, all time.'], ['Record book', '#/history', null, 'League records: highest scores, biggest wins, longest streaks.'],
-  ['Hot and cold players', '#/players', null, 'The five hottest and five coldest players over their last five games, against projection.'], ['Top players', '#/players', null, 'Every player who has played for a league team, sortable by average, form, projection luck and steadiness.'],
+  ['Hot and cold players', '#/players', null, 'The five hottest and five coldest players over their last five games, against projection.'], ['Top players', '#/players', null, 'Every NBA player this season, rostered or not, sortable by average, form, projection luck and steadiness.'],
   ['Champions', '#/history', null, 'Every season’s champion and final standings.'],
 ];
 // pages that moved in the 2026-12 reorganization: old link -> new home

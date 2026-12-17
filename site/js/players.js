@@ -1,4 +1,4 @@
-/* Players: everyone who played a game for a league team this season (players_{season}.json, built by pipeline/players.py).
+/* Players: everyone who played an NBA game this season (players_{season}.json, built by pipeline/players.py).
    Names start with pl so they never clash with other mixins. Points are fantasy points. */
 // "an 18", "a 17"
 const plAn = (m) => { const t = fmt.n(m, 0); return `${/^(8|11$|18$)/.test(t) ? 'an' : 'a'} ${t}`; };
@@ -24,7 +24,7 @@ const PL_HEADS = { fpg: ['Top players', 'Lowest averages'], tot: ['Most points',
   heat: ['Hottest players', 'Coldest players'], luck: ['Beating projections', 'Missing projections'], steady: ['Steadiest players', 'Biggest swings'], gp: ['Most games', 'Fewest games'] };
 
 window.Players = {
-  plData: null, plCache: {}, plReady: false, plHist: null, plErr: false, plSort: 'fpg', plAsc: false, plQ: '', plTeam: 'all', plPos: 'all', plMin: 5, plMax: 40, plId: null, plVs: null, plPick: null, plPickQ: '', plWk: null, plScroll: 0,
+  plData: null, plCache: {}, plReady: false, plHist: null, plErr: false, plSort: 'fpg', plAsc: false, plQ: '', plWho: 'all', plBd: 'all', plTeam: 'all', plPos: 'all', plMin: 5, plMax: 40, plId: null, plVs: null, plPick: null, plPickQ: '', plWk: null, plScroll: 0,
   plCols: PL_COLS,
   async plLoad(force = false) {
     if (!this.meta) return;
@@ -106,12 +106,21 @@ window.Players = {
     if (p.stale) return this.plDone ? 'Didn’t play in the final two weeks, so there’s no hot or cold reading.' : 'Hasn’t played in over two weeks, so there’s no hot or cold reading.';
     return `${fmt.n(p.l5, 1)} a game over his last 5, ${fmt.n(Math.abs(p.heat), 1)} ${p.heat < 0 ? 'under' : 'over'} projection. ${this.plBehind(p)}${p.rk ? ` ${fmt.ord(p.rk)} in average, ${fmt.ord(p.rk_tot)} in total points.` : ''}`;
   },
-  // the five hottest and coldest players on a team right now
+  // who's rostered: everyone, on a league team now, a free agent now, or never on a team this season
+  get plWhos() { return this.plDone ? [['all', 'Everyone'], ['on', 'Rostered at the end'], ['fa', 'Unowned at the end'], ['never', 'Never rostered']]
+    : [['all', 'Everyone'], ['on', 'Rostered now'], ['fa', 'Free agents now'], ['never', 'Never rostered']]; },
+  plIsWho(p, w) { return w === 'all' || (w === 'on' ? !!p.tid : w === 'fa' ? !p.tid : !p.ever); },
+  // a team and "free agents" can't both hold: choosing one clears the other
+  plSetWho(w) { this.plWho = w; if (w !== 'all') this.plTeam = 'all'; },
+  plSetTeam(t) { this.plTeam = t; if (t !== 'all') this.plWho = 'all'; },
+  get plBar() { return fmt.n(this.plData?.bar, 0); },
+  // the five hottest and coldest players worth a roster spot: hot = likely to settle above replacement level once the
+  // streak fades, cold = averaged more than that before it
   get plBoard() {
     const d = this.plData;
     if (!d) return [];
-    return memo('plBoard', [d], () => {
-      const P = d.players.filter((p) => p.tid && !p.stale && p.heat != null).sort((a, b) => b.heat - a.heat);
+    return memo('plBoard', [d, this.plBd], () => {
+      const P = d.players.filter((p) => this.plIsWho(p, this.plBd) && !p.stale && p.heat != null && (p.heat > 0 ? p.set : p.pre) >= d.bar).sort((a, b) => b.heat - a.heat);
       return [{ id: 'hot', label: 'Hottest', c: 'var(--s2)', rows: P.filter((p) => p.heat >= 5).slice(0, 5) },
         { id: 'cold', label: 'Coldest', c: 'var(--s1)', rows: P.filter((p) => p.heat <= -5).reverse().slice(0, 5) }];
     });
@@ -121,10 +130,10 @@ window.Players = {
   get plRows() {
     const d = this.plData;
     if (!d) return [];
-    return memo('plRows', [d, this.plSort, this.plAsc, this.plQ, this.plTeam, this.plPos, this.plMin], () => {
+    return memo('plRows', [d, this.plSort, this.plAsc, this.plQ, this.plWho, this.plTeam, this.plPos, this.plMin], () => {
       const q = this.plQ.trim().toLowerCase(), k = this.plSort, dir = this.plAsc ? 1 : -1;
       return d.players.filter((p) => (q ? p.name.toLowerCase().includes(q) : p.gp >= +this.plMin)
-          && (this.plTeam === 'all' || p.tid === +this.plTeam) && (this.plPos === 'all' || p.pos === this.plPos)
+          && this.plIsWho(p, this.plWho) && (this.plTeam === 'all' || p.tid === +this.plTeam) && (this.plPos === 'all' || p.pos === this.plPos)
           && !(k === 'heat' && p.stale))
         .sort((a, b) => (a[k] == null) - (b[k] == null) || dir * (a[k] - b[k]) || b.fpg - a.fpg)
         .map((p, i) => ({ ...p, n: i + 1 }));
@@ -134,7 +143,7 @@ window.Players = {
   // the filters in words, for the line under the list title and the share image
   get plFilterTxt() {
     const pos = { G: 'guards', F: 'forwards', C: 'centers' }[this.plPos], q = this.plQ.trim();
-    return [this.plTeam === 'all' ? '' : +this.plTeam ? this.plTeamName(+this.plTeam) : this.plDone ? 'unowned at the end' : 'free agents now', pos, q ? `“${q}”` : +this.plMin > 1 ? `${this.plMin}+ games` : ''].filter(Boolean).join(' · ');
+    return [this.plWho === 'all' ? '' : this.plWhos.find((w) => w[0] === this.plWho)[1].toLowerCase(), this.plTeam === 'all' ? '' : this.plTeamName(+this.plTeam), pos, q ? `“${q}”` : +this.plMin > 1 ? `${this.plMin}+ games` : ''].filter(Boolean).join(' · ');
   },
   // one bar per week: height = his average, colour = against his projection
   plStrip(p) {
@@ -159,11 +168,11 @@ window.Players = {
       mine: !!p.tid && this.isMine(p.tid, this.plData?.season), strip: this.plStrip(p), ...extra };
   },
   plShareHot() {
-    const row = (p) => this.plShareRow(p, { txt: fmt.signed(p.heat, 1), line: `${fmt.n(p.l5, 1)} a game · ${this.plWhy(p)?.short || this.plTeamName(p.tid)}` });
+    const row = (p) => this.plShareRow(p, { txt: fmt.signed(p.heat, 1), line: [`${fmt.n(p.l5, 1)} a game`, p.tid ? '' : 'Free agent', this.plWhy(p)?.short || (p.tid ? this.plTeamName(p.tid) : '')].filter(Boolean).join(' · ') });
     this.shareStart({ kind: 'plhot', title: 'Hot and cold players', slug: `hot-and-cold${this.plDone ? `-${this.plData?.season}` : ''}`, head: this.plDone ? 'Hot and cold finishes' : 'Hot and cold',
-      sub: `Last 5 games${this.plDone ? ' of the season' : ''} vs projection · ${this.plWhen}`,
+      sub: `Last 5 games${this.plDone ? ' of the season' : ''} vs projection${this.plBd === 'all' ? '' : this.plBd === 'on' ? ' · rostered players' : ' · free agents'} · ${this.plWhen}`,
       groups: this.plBoard.filter((g) => g.rows.length).map((g) => ({ ...g, rows: g.rows.map(row) })),
-      note: this.plDone ? '' : 'Streaks fade: players 10+ over projection for five games have beaten it by only about 1 a game over the next five.' });
+      note: `Only players worth a roster spot: above ${this.plBar} a game, what the best free agents average, ${this.plDone ? 'after a hot streak fades' : 'once a hot streak fades'} or before a cold one.` });
   },
   plShareTop() {
     const c = this.plCol, all = this.plRows.filter((p) => p[c.k] != null), side = this.plAsc ? -1 : 1;
@@ -250,7 +259,7 @@ window.Players = {
     if (!p) return '';
     const S = this.plSwings(p), w = S.find((x) => x.won), l = S.find((x) => !x.won), h = this.plHeat(p), bd = new Set(p.bd);
     if (w && w.gap >= 40) return this.plBadge(p, 'winner').why;
-    if (p.rk === 1) return `The league’s best player${this.plDone ? '' : ' so far'}: ${fmt.n(p.fpg, 1)} a game, ${fmt.n(p.fpg - this.plData?.players[1].fpg, 1)} more than anyone else.`;
+    if (p.rk === 1) return `The league’s best player${this.plDone ? '' : ' so far'}: ${fmt.n(p.fpg, 1)} a game, ${fmt.n(p.fpg - (this.plData?.players.find((x) => x.rk === 2)?.fpg || 0), 1)} more than anyone else.`;
     if (bd.has('steal') || bd.has('bust')) return this.plBadge(p, bd.has('steal') ? 'steal' : 'bust').why;
     if (h && Math.abs(p.heat) >= 10) return `${fmt.n(p.l5, 1)} a game over his last five, ${fmt.n(Math.abs(p.heat), 1)} ${p.heat > 0 ? 'over' : 'under'} projection.`;
     if (p.luck_n >= 10 && Math.abs(p.luck) >= 4) return `${this.plDone ? (p.luck > 0 ? 'Beat' : 'Missed') : p.luck > 0 ? 'Beating' : 'Missing'} his projection by ${fmt.n(Math.abs(p.luck), 1)} a game. ${this.plLuck(p).txt}`;
@@ -264,7 +273,7 @@ window.Players = {
     const of = (k) => (p[k] ? fmt.ord(p[k]) : '');
     return [
       { k: 'a game', v: fmt.n(p.fpg, 1), s: of('rk') }, { k: 'last 5', v: p.l5 == null ? '–' : fmt.n(p.l5, 1), s: p.heat == null || p.stale ? '' : `${fmt.signed(p.heat, 1)} vs proj` },
-      { k: 'vs projection', v: fmt.signed(p.luck, 1), s: p.luck_n ? `${p.luck_n} game${p.luck_n === 1 ? '' : 's'}` : '', tone: this.plTone(p.luck) },
+      { k: 'vs projection', v: fmt.signed(p.luck, 1), s: p.luck_n ? `${p.luck_n} game${p.luck_n === 1 ? '' : 's'}` : p.ever ? '' : 'never rostered', tone: this.plTone(p.luck) },
       { k: 'total points', v: fmt.n(p.tot, 0), s: of('rk_tot') }, { k: 'games', v: p.gp, s: '' }, { k: 'steadiness', v: p.steady ?? '–', s: p.steady == null ? 'needs 10 games' : 'out of 100' },
     ];
   },
@@ -274,7 +283,7 @@ window.Players = {
     const h = this.plHeat(p), t = this.plTiles(p);
     this.shareStart({ kind: 'plcard', title: p.name, slug: p.name.normalize('NFD').replace(/[^a-z0-9]+/gi, '-').toLowerCase(), head: p.name,
       sub: [p.tid ? this.plTeamName(p.tid) : 'Free agent', p.pro, { G: 'guard', F: 'forward', C: 'center' }[p.pos], this.plWhen].filter(Boolean).join(' · '),
-      hs: this.headshot(p.id), logo: p.tid ? this.plLogo(p.tid) : null, big: fmt.n(p.fpg, 1), rank: p.rk ? `${fmt.ord(p.rk)} in the league` : '',
+      hs: this.headshot(p.id), logo: p.tid ? this.plLogo(p.tid) : null, big: fmt.n(p.fpg, 1), rank: p.rk ? `${fmt.ord(p.rk)} in the NBA` : '',
       stats: [t[1], t[2], t[3]].map((x) => [x.v, x.k, x.tone || '']), take: this.plTake(p),
       pills: [...(h && Math.abs(p.heat) >= 5 ? [{ txt: h.label, style: h.style }] : []), ...this.plBadges(p).map((b) => ({ txt: b.label, style: '' }))].slice(0, 4),
       bars: this.plWeeks(p) });
@@ -293,7 +302,7 @@ window.Players = {
     document.addEventListener('click', (e) => { const id = find(e.target); if (!id) return; e.preventDefault(); e.stopPropagation(); location.hash = `#/players/${id}`; }, true);
     setTimeout(() => { this.plReady = true; this.plLoad(); }, 2500);
   },
-  get plNames() { return memo('plNames', [this.plData], () => Object.fromEntries((this.plData?.players || []).map((p) => [p.name, p.id]))); },
+  get plNames() { return memo('plNames', [this.plData], () => Object.fromEntries([...(this.plData?.players || [])].sort((a, b) => (a.tid ? 1 : 0) - (b.tid ? 1 : 0) || a.ever - b.ever).map((p) => [p.name, p.id]))); },
 
   // ---------- player vs player (#/players/<id>/vs/<id>)
   // what the page's contents read: the last player (or pair) stays until they are removed, since they run once more after plP goes null

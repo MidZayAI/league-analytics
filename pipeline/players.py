@@ -1,7 +1,11 @@
-"""Players section: everyone who played a game while on a league team this season, with every game he played.
+"""Players section: everyone who played an NBA game this season, with every game he played.
 
 Writes site/data/players_{season}.json:
-  {"season", "through": last day with games, "weeks", "bye", "keep", "players": [...]}
+  {"season", "through": last day with games, "weeks", "bye", "keep", "bar", "players": [...]}
+"bar" is replacement level: what the best free agents average now (draft.weekly_replacement). Each player has
+  "ever"  on a league team at some point this season    "tid"  his team now, 0 if none
+  "set"   where he should settle after his last five games    "pre"  his average before them
+The hot board wants set >= bar and the cold board pre >= bar, so nobody is on it who wasn't worth a roster spot.
 Each player's "games" rows are
   [date, week, opponent, minutes, points, projection, kind, league team, use]
   kind  2 = projection saved before tip-off while a league team had him (the only games projection luck uses)
@@ -10,6 +14,7 @@ Each player's "games" rows are
 
 Usage: python pipeline/players.py   (reads the files build.py already wrote)"""
 import json
+from bisect import bisect_left
 from datetime import date, timedelta
 
 import numpy as np
@@ -139,7 +144,7 @@ def weeks_swung(rows, res):
     return out
 
 
-VERSION = 2  # bump to rebuild finished seasons
+VERSION = 3  # bump to rebuild finished seasons
 BOMB, BADGE_GAMES, IRON_MIN = 45, 10, 34
 
 
@@ -173,6 +178,8 @@ def build(season=CURRENT, t=None):
     bye = {int(r.mp) for r in t["caps"].itertuples()} - {int(m) for m in t["matchups"][t["matchups"].opp_id.notna()].mp}
     shown, logged = saved_projections(season, t, dates)
     logs, prev = nba_logs.load(season), form.prev_rates(season)
+    more = nba_logs.extra(season)  # everyone else who played: only this section uses them
+    logs = {**more, **logs}
     own = {(int(r.player_id), int(r.sp)): r for r in d.itertuples()}
     last_sp = int(d.sp.max())
     now = {int(r.player_id): r for r in d[d.sp == last_sp].itertuples()}
@@ -195,17 +202,20 @@ def build(season=CURRENT, t=None):
     margins = {(int(r.mp), int(r.team_id)): (int(r.opp_id), float(r.pts - r.opp_pts))
                for r in t["matchups"].itertuples() if isinstance(r.result, str) and r.opp_id == r.opp_id}
     out = []
-    for pid, g0 in d[d.gp > 0].groupby("player_id"):
-        pid = int(pid)
+    mine_played = {int(pid): g for pid, g in d[d.gp > 0].groupby("player_id")}
+    on_team = {int(r.player_id): r for r in d.itertuples()}  # his last day on a league roster, played or not
+    for pid in sorted({*mine_played, *(int(i) for i in logs)}):
+        g0 = mine_played.get(pid)
         a = logs.get(str(pid)) or {}
         G = {x[1]: {"min": x[3], "pts": x[4], "pro": x[2], "ev": x[0]} for x in a.get("games", []) if x[3] and x[3] > 0 and x[1] <= end and x[2] in ab}  # x[2] in ab: no All-Star games
-        for r in g0.itertuples():  # the league's own score wins, and it is there before the daily log catches up
+        for r in (g0.itertuples() if g0 is not None else ()):  # the league's own score wins, and it is there before the daily log catches up
             day = dates[int(r.sp)].isoformat()
             G.setdefault(day, {"min": None, "pro": int(r.pro)})["pts"] = float(r.pts)
         rows, hist = [], []
         G = {day: x for day, x in G.items() if not live(day, x["pro"])}
-        if not any((pid, sp_of.get(day)) in own for day in G):
-            continue  # his only game for a league team is still being played
+        if not G:
+            continue  # nothing finished yet
+        core = g0 is not None and any((pid, sp_of.get(day)) in own for day in G)  # played for a league team
         for day in sorted(G):
             x, sp = G[day], sp_of.get(day)
             r = own.get((pid, sp))
@@ -224,8 +234,9 @@ def build(season=CURRENT, t=None):
         pts = [r[4] for r in rows]
         e = [r[4] - r[5] for r in rows if r[5] is not None]  # a rookie's very first game has nothing to go on
         mine = [r[4] - r[5] for r in rows if r[6] == 2]
-        n, cur = now.get(pid), g0.iloc[-1]
-        p = {"id": pid, "name": cur["name"], "pos": a.get("pos") or position(cur["elig"]), "pro": ab.get(int(n.pro if n is not None else cur.pro), ""),
+        n, cur = now.get(pid), on_team.get(pid)
+        p = {"id": pid, "name": cur.name if cur is not None else a["name"], "pos": a.get("pos") or (position(cur.elig) if cur is not None else "F"),
+             "pro": ab.get(int(n.pro if n is not None and season == CURRENT else G[max(G)]["pro"]), ""), "ever": int(cur is not None), "core": core,
              "tid": int(n.team_id) if n is not None else 0, "inj": (hurt.get(pid) or {}).get("status"), "ret": (hurt.get(pid) or {}).get("return"),
              "gp": len(rows), "fpg": round(float(np.mean(pts)), 1), "tot": round(float(sum(pts))),
              "luck": round(float(np.mean(mine)), 1) if mine else None, "luck_tot": round(float(sum(mine))), "luck_n": len(mine),
@@ -237,6 +248,8 @@ def build(season=CURRENT, t=None):
             sp_ = run_split(pts, [r[3] for r in rows])
             if sp_:
                 p["run"] = sp_
+            p["set"] = sp_["next"] if sp_ else round(float(form.form_fp(hist, prev.get(pid)) or p["fpg"]), 1)
+            p["pre"] = round(float(np.mean(pts[:-LAST])), 1) if len(pts) >= 2 * LAST else rows[-LAST][5] or p["fpg"]
         if len(rows) >= 10:
             p["cv"] = round(float(np.std(pts) / max(np.mean(pts), 1)), 3)
         wk = {}
@@ -255,19 +268,23 @@ def build(season=CURRENT, t=None):
         if pk:
             p["dr"] = {"n": pk["overall"], "r": pk["round"], "tid": pk["team_id"], "rank": pk.get("rank")}
         out.append(p)
-    cvs = sorted(p["cv"] for p in out if "cv" in p)
+    cvs = sorted(p["cv"] for p in out if "cv" in p and p["core"])  # the scale is players who played for a league team
     for p in out:  # 100 = the steadiest
         if "cv" in p:
-            p["steady"] = round(100 * (1 - cvs.index(p["cv"]) / max(len(cvs) - 1, 1)))
+            p["steady"] = max(0, round(100 * (1 - bisect_left(cvs, p["cv"]) / max(len(cvs) - 1, 1))))
     for k, q in (("rk", "fpg"), ("rk_tot", "tot")):
         for i, p in enumerate(sorted((p for p in out if p["gp"] >= LAST), key=lambda p: -p[q]), 1):
             p[k] = i
     add_badges(out, nba_games)
+    for p in out:
+        del p["core"]
     out.sort(key=lambda p: -p["fpg"])
+    weekly = ((_read(SITE / "draft.json") or {}).get("seasons", {}).get(str(season)) or {}).get("weekly_replacement") or {}
+    bar = weekly[max(weekly, key=int)] if weekly else 25.0
     res = {"v": VERSION, "season": season, "done": season != CURRENT, "through": max(p["games"][-1][0] for p in out), "bye": sorted(bye), "weeks": sorted({w[0] for p in out for w in p["wk"] if w[0]}),
-           "keep": [KEEP_MIN, KEEP_RATE], "players": out}
+           "keep": [KEEP_MIN, KEEP_RATE], "bar": bar, "players": out}
     (SITE / f"players_{season}.json").write_text(json.dumps(res, separators=(",", ":"), default=float), encoding="utf-8")
-    hot = [p for p in out if p.get("heat") is not None and not p["stale"]]
+    hot = [p for p in out if p.get("heat") is not None and not p["stale"] and p["set"] >= bar]
     print(f"players {season}: {len(out)} players, {sum(p['gp'] for p in out)} games; hottest "
           + ", ".join(f"{p['name']} {p['heat']:+.1f}" for p in sorted(hot, key=lambda p: -p["heat"])[:3]))
     return res

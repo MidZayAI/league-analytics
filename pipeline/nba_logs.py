@@ -26,6 +26,7 @@ CURRENT = int(os.environ.get("SEASON", 2027))
 OUT = ROOT / "data" / "raw" / "nba"
 SITE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
 LOG = "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/{}/gamelog"
+STATS = "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byathlete"
 ET = timezone(timedelta(hours=-5))
 # ESPN fantasy stat id -> box-score field
 STAT_FIELD = {0: "PTS", 1: "BLK", 2: "STL", 3: "AST", 6: "REB", 11: "TO", 13: "FGM", 14: "FGA", 15: "FTM", 16: "FTA", 17: "3PM"}
@@ -84,23 +85,9 @@ def athlete_ids(season):
     return ids
 
 
-def fetch_season(season, force=False):
-    d = OUT / str(season)
-    path, stamp = d / "logs.json", d / "fetched.txt"
-    today = datetime.now(ET).date().isoformat()
-    # file mtimes are useless after a git checkout (CI), so the fetch date is recorded explicitly
-    if path.exists() and not force:
-        fetched = stamp.read_text(encoding="utf-8").strip() if stamp.exists() else ""
-        if season != CURRENT or fetched == today:
-            return json.loads(path.read_text(encoding="utf-8"))
+def fetch_games(ids, season):
+    """{athlete id: his game rows, or None if ESPN has no log for him}."""
     weights = scoring_weights()
-    ids = athlete_ids(season)
-    # a season before the league's records: also everyone who played the following season, since
-    # today's rosters miss players who have since retired
-    nxt = OUT / str(season + 1) / "logs.json"
-    if nxt.exists():
-        for aid, a in json.loads(nxt.read_text(encoding="utf-8")).items():
-            ids.setdefault(int(aid), {"name": a.get("name"), "pos": a.get("pos")})
 
     def one(aid):
         g = get(LOG.format(aid), {"season": season})
@@ -121,7 +108,27 @@ def fetch_season(season, force=False):
         return aid, rows
 
     with ThreadPoolExecutor(6) as ex:
-        results = dict(ex.map(one, list(ids)))
+        return dict(ex.map(one, list(ids)))
+
+
+def fetch_season(season, force=False):
+    d = OUT / str(season)
+    path, stamp = d / "logs.json", d / "fetched.txt"
+    today = datetime.now(ET).date().isoformat()
+    # file mtimes are useless after a git checkout (CI), so the fetch date is recorded explicitly
+    if path.exists() and not force:
+        fetched = stamp.read_text(encoding="utf-8").strip() if stamp.exists() else ""
+        if season != CURRENT or fetched == today:
+            return json.loads(path.read_text(encoding="utf-8"))
+    ids = athlete_ids(season)
+    # a season before the league's records: also everyone who played the following season, since
+    # today's rosters miss players who have since retired
+    nxt = OUT / str(season + 1) / "logs.json"
+    if nxt.exists():
+        for aid, a in json.loads(nxt.read_text(encoding="utf-8")).items():
+            ids.setdefault(int(aid), {"name": a.get("name"), "pos": a.get("pos")})
+
+    results = fetch_games(ids, season)
     logs = {str(a): {**ids[a], "games": sorted(rows, key=lambda r: r[1])} for a, rows in results.items() if rows}
     teams = {}
     for a in logs.values():
@@ -133,6 +140,49 @@ def fetch_season(season, force=False):
     stamp.write_text(today, encoding="utf-8")
     print(f"nba logs {season}: {len(logs)} players, {sum(len(a['games']) for a in logs.values())} player-games")
     return logs
+
+
+def everyone(season):
+    """{athlete id: {"name", "pos"}} for every player with a regular-season game, from ESPN's statistics list.
+    None if the list can't be read in full."""
+    out, page, pages = {}, 1, 1
+    while page <= pages:
+        g = get(STATS, {"season": season, "seasontype": 2, "limit": 200, "page": page, "isqualified": "false"})
+        if not g or not g.get("athletes"):
+            return None
+        for a in (x["athlete"] for x in g["athletes"]):
+            pos = (a.get("position") or {}).get("abbreviation") or ""
+            out[str(a["id"])] = {"name": a.get("displayName"), "pos": "G" if "G" in pos else "C" if pos == "C" else "F"}
+        pages = (g.get("pagination") or {}).get("pages", 1)
+        page += 1
+    return out
+
+
+def extra(season):
+    """Players who played but aren't in logs.json: today's rosters miss anyone who has since left the NBA. Kept in its own
+    file (extra.json, same shape), so only the Players section sees them. Past seasons are fetched once, the current one
+    at most once a day."""
+    path = OUT / str(season) / "extra.json"
+    old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    today = datetime.now(ET).date().isoformat()
+    if old and (season != CURRENT or old["fetched"] == today):
+        return old["players"]
+    had, have = (old or {}).get("players", {}), load(season)
+    ids = everyone(season)
+    if ids is None:
+        return had
+    miss = {int(i): v for i, v in {**had, **ids}.items() if i not in have}
+    rows = fetch_games(miss, season) if miss else {}
+    out = {str(i): {"name": v["name"], "pos": v["pos"], "games": sorted(rows[i], key=lambda r: r[1])} for i, v in miss.items() if rows.get(i)}
+    lost = [i for i in miss if rows.get(i) is None]
+    for i in lost:  # a failed request keeps what was there
+        if str(i) in had:
+            out[str(i)] = had[str(i)]
+    if lost:
+        print(f"nba extra {season}: no log for {len(lost)} players")
+    path.write_text(json.dumps({"fetched": today, "players": out}, separators=(",", ":")), encoding="utf-8")
+    print(f"nba extra {season}: {len(out)} more players")
+    return out
 
 
 def injury_feed():

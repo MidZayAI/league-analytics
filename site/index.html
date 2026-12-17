@@ -4866,7 +4866,7 @@
                 <span class="text-muted m" x-text="g.min ? `${fmt.n(g.min, 0)} min` : ''"></span><span class="text-muted n" :class="g.note === 'counted' && 'q'" x-text="g.note"></span></div>
             </template>
           </div>
-          <div class="text-[12px] text-muted mt-2"><span style="color: var(--s2)">Orange</span> = 5+ over projection, <span style="color: var(--s1)">blue</span> = 5+ under.<span x-show="plC.games.some((g) => g[6] === 0)"> Some games while he was a free agent had no projection saved, so those use this site&rsquo;s own formula.</span></div>
+          <div class="text-[12px] text-muted mt-2"><span style="color: var(--s2)">Orange</span> = 5+ over projection, <span style="color: var(--s1)">blue</span> = 5+ under.<span x-show="plC.games.some((g) => g[6] === 0)"> Some games while nobody had him had no projection saved, so those use this site&rsquo;s own formula.</span></div>
         </div>
 
         <div class="grid gap-4 md:grid-cols-2 items-start">
@@ -4884,7 +4884,7 @@
             <div class="text-[12px] text-muted mt-2">Last 5 games vs projection: 10+ over is on fire, 5 to 10 hot, within 5 on track, and the same for cold. Over past seasons, about 45% of a change in minutes lasted the next five games, and about 22% of a change in scoring per minute.</div>
           </div>
 
-          <div class="card">
+          <div class="card" x-show="plC.luck_n">
             <h3>Projection luck</h3>
             <template x-if="plLuck(plC)"><div>
               <div class="sub" x-text="`${fmt.signed(plLuck(plC)?.tot, 0)} points vs projection over ${plLuck(plC)?.n} game${plLuck(plC)?.n === 1 ? '' : 's'}. Beat it in ${plLuck(plC)?.beat} of ${plLuck(plC)?.n}. ${plLuck(plC)?.txt}`"></div>
@@ -4896,7 +4896,7 @@
             <div class="text-[12px] text-muted mt-2" x-text="`Only games while a league team had him.${plDone ? ' Projections for this season were rebuilt afterwards.' : ''}`"></div>
           </div>
 
-          <div class="card">
+          <div class="card" x-show="plC.ever">
             <h3>Weeks he won or lost</h3>
             <div class="sub">When he landed further from his projections than the final margin.</div>
             <template x-for="s in plSwings(plC)" :key="s.mp + '-' + s.tid">
@@ -4905,7 +4905,7 @@
             <div class="text-[13px] text-muted mt-3" x-show="!plSwings(plC).length" x-text="plDone ? 'None. It only happens a few times a week across the whole league.' : 'None yet. It has only happened a few times a week across the whole league.'"></div>
           </div>
 
-          <div class="card">
+          <div class="card" x-show="plC.ever">
             <h3>Value and ownership</h3>
             <div class="sub" x-text="plC.dr ? `Drafted ${fmt.ord(plC.dr.n)} (round ${plC.dr.r}) by ${plTeamName(plC.dr.tid)}.${plC.dr.rank ? ` ${plDone ? 'Finished' : 'Now'} ${fmt.ord(plC.dr.rank)} in the NBA in total points.` : ''}` : 'Not drafted.'"></div>
             <div class="mt-2">
@@ -4918,7 +4918,7 @@
 
           <div class="card" x-show="plSeasons(plC).length > 1">
             <h3>Season by season</h3>
-            <div class="sub">His average in every season a league team had him. Tap one to open it.</div>
+            <div class="sub">His average and NBA rank each season. Tap one to open it.</div>
             <div class="mt-2"><template x-for="y in plSeasons(plC)" :key="y.s"><a class="pl-yr" :class="y.s === plData?.season && 'on'" :href="`#/players/${plC.id}?s=${y.s}`"><span x-text="fmt.seasonLabel(y.s)"></span><i class="rr-track"><i :style="`left: 0; width: ${Math.max(2, Math.min(100, y.fpg / 70 * 100))}%; background: ${y.s === plData?.season ? 'var(--s1)' : 'var(--data-2)'}`"></i></i><b x-text="fmt.n(y.fpg, 1)"></b><em x-text="y.rk ? fmt.ord(y.rk) : `${y.gp} g`"></em></a></template></div>
           </div>
 
@@ -4946,22 +4946,23 @@
         <div>
           <div class="flex items-end justify-between gap-2 mb-2">
             <div><h2 class="text-lg font-extrabold tracking-tight" x-text="plDone ? 'Hot and cold finishes' : 'Hot and cold'"></h2>
-              <div class="text-[12.5px] text-muted" x-text="plDone ? 'Last 5 games of the season vs projection, for players on a team at the end.' : 'Last 5 games vs projection, for players on a team now. Streaks mostly fade: 10+ over for five games has meant only about 1 over in the next five.'"></div></div>
+              <div class="text-[12.5px] text-muted" x-text="`Last 5 games${plDone ? ' of the season' : ''} vs projection. Only players worth a roster spot: likely to settle above ${plBar} a game after a hot streak, or averaging that before a cold one. The best free agents average${plDone ? 'd' : ''} ${plBar}.`"></div></div>
             <button class="btn-ghost !text-ink font-semibold" @click="plShareHot()">Share</button>
           </div>
+          <div class="seg mb-2" role="group" aria-label="Who is on the board"><template x-for="[k, l] in [['all', 'Everyone'], ['on', 'Rostered'], ['fa', plDone ? 'Unowned' : 'Free agents']]" :key="k"><button :class="plBd === k && 'active'" :aria-pressed="plBd === k" @click="plBd = k" x-text="l"></button></template></div>
           <div class="grid gap-3 md:grid-cols-2">
             <template x-for="g in plBoard" :key="g.id">
               <div class="card !py-2">
                 <div class="label pt-1.5 pb-1" :style="`color: ${g.c}`" x-text="g.label"></div>
                 <template x-for="p in g.rows" :key="p.id">
                   <a class="pl-hc" :href="`#/players/${p.id}`">
-                    <span class="pl-ph"><img :src="headshot(p.id)" alt="" loading="lazy" @error="$el.style.visibility = 'hidden'"><img class="pl-bd" :src="plLogo(p.tid)" alt=""></span>
-                    <span class="min-w-0 flex-1"><span class="block font-bold text-[14px] truncate" x-text="p.name"></span>
+                    <span class="pl-ph"><img :src="headshot(p.id)" alt="" loading="lazy" @error="$el.style.visibility = 'hidden'"><template x-if="p.tid"><img class="pl-bd" :src="plLogo(p.tid)" alt=""></template></span>
+                    <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 min-w-0"><span class="font-bold text-[14px] truncate" x-text="p.name"></span><span class="stat-pill shrink-0 !text-[11px]" x-show="!p.tid" x-text="plDone ? 'Unowned' : 'Free agent'"></span></span>
                       <span class="block text-[12px] text-ink2" x-text="`${fmt.n(p.l5, 1)} a game${plWhy(p) ? ' · ' + plWhy(p).short : ''}`"></span></span>
                     <b class="tabular-nums text-[17px]" :style="`color: ${g.c}`" x-text="fmt.signed(p.heat, 1)"></b>
                   </a>
                 </template>
-                <div class="text-[12.5px] text-muted py-2" x-show="!g.rows.length">Nobody is 5+ points off his projection right now.</div>
+                <div class="text-[12.5px] text-muted py-2" x-show="!g.rows.length">Nobody here is 5+ points off his projection.</div>
               </div>
             </template>
           </div>
@@ -4977,7 +4978,8 @@
             <input type="search" class="select pl-find !py-1.5" placeholder="Find a player" x-model="plQ" aria-label="Find a player">
             <select class="select !py-1.5" x-show="phone" @change="plSort = $event.target.value; plAsc = false" aria-label="Sort by"><template x-for="c in plCols" :key="c.k"><option :value="c.k" :selected="c.k === plSort" x-text="`Sort: ${c.label}`"></option></template></select>
             <button class="week-chip" x-show="phone" @click="plAsc = !plAsc" x-text="plAsc ? 'Low first' : 'High first'"></button>
-            <select class="select !py-1.5 max-w-[190px]" x-model="plTeam" aria-label="Team"><option value="all">All teams</option><template x-for="t in plTeams" :key="t.team_id"><option :value="String(t.team_id)" x-text="t.name"></option></template><option value="0" x-text="plDone ? 'Unowned at the end' : 'Free agents now'"></option></select>
+            <select class="select !py-1.5" @change="plSetWho($event.target.value)" aria-label="Rostered or not"><template x-for="[k, l] in plWhos" :key="k"><option :value="k" :selected="k === plWho" x-text="l"></option></template></select>
+            <select class="select !py-1.5 max-w-[190px]" :value="plTeam" @change="plSetTeam($event.target.value)" aria-label="Team"><option value="all">All teams</option><template x-for="t in plTeams" :key="t.team_id"><option :value="String(t.team_id)" x-text="t.name"></option></template></select>
             <select class="select !py-1.5" x-model="plPos" aria-label="Position"><option value="all">All positions</option><option value="G">Guards</option><option value="F">Forwards</option><option value="C">Centers</option></select>
             <select class="select !py-1.5" x-model.number="plMin" aria-label="Minimum games"><option value="1">Any games</option><option value="5">5+ games</option><option value="10">10+ games</option><option value="20">20+ games</option></select>
           </div>
@@ -5002,7 +5004,7 @@
             <div class="p-4 text-[13px] text-muted" x-show="!plRows.length">No players match. Try fewer filters.</div>
             <button class="w-full py-3 text-[13px] font-semibold border-t" style="border-color: var(--grid)" x-show="plRows.length > plMax" @click="plMax += 60" x-text="`Show more (${plRows.length - plMax} left)`"></button>
           </div>
-          <div class="text-[12px] text-muted mt-2">Bars are his average each week: <span style="color: var(--s2)">orange</span> = 5+ over projection, <span style="color: var(--s1)">blue</span> = 5+ under. Averages and streaks count every NBA game. &ldquo;vs proj&rdquo; counts only games while a league team had him.</div>
+          <div class="text-[12px] text-muted mt-2">Bars are his average each week: <span style="color: var(--s2)">orange</span> = 5+ over projection, <span style="color: var(--s1)">blue</span> = 5+ under. Averages and streaks count every NBA game. &ldquo;vs proj&rdquo; counts only games while a league team had him, so players nobody rostered show a dash.</div>
         </div>
       </div>
       </template>
@@ -6649,7 +6651,7 @@
               <div class="sf-plg"><div class="sf-tier" :style="`color: ${g.c}`" x-text="g.label"></div>
                 <template x-for="r in g.rows" :key="r.key">
                   <div class="sf-pl2" :class="r.mine && 'mine'">
-                    <div class="sf-ph"><img crossorigin="anonymous" :src="r.hs" alt=""><img class="b" crossorigin="anonymous" :src="r.logo" alt=""></div>
+                    <div class="sf-ph"><img crossorigin="anonymous" :src="r.hs" alt=""><template x-if="r.logo"><img class="b" crossorigin="anonymous" :src="r.logo" alt=""></template></div>
                     <div style="flex: 1; min-width: 0"><div class="sf-name" x-text="r.name"></div><div class="sf-meta" x-text="r.line"></div></div>
                     <div class="sf-val" :style="`color: ${g.c}`" x-text="r.txt"></div>
                   </div>
@@ -7048,7 +7050,7 @@
   </div>
 </div>
 </template>
-<script src="js/core.js?v=93be021c22"></script>
+<script src="js/core.js?v=27de21cfaf"></script>
 <script src="js/legacy.js?v=b630601262"></script>
 <script src="js/matchups.js?v=4d40d5b6a3"></script>
 <script src="js/teams.js?v=d251579f03"></script>
@@ -7071,7 +7073,7 @@
 <script src="js/health.js?v=57c0640ec0"></script>
 <script src="js/share.js?v=38d5542f45"></script>
 <script src="js/power.js?v=bf9d969ecf"></script>
-<script src="js/players.js?v=25ae205d83"></script>
+<script src="js/players.js?v=d8e5d26911"></script>
 <script src="js/scale.js?v=96e1341974"></script>
 <script src="js/app.js?v=74815ae0cc"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
