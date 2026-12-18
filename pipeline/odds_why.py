@@ -22,7 +22,7 @@ All runs share the same random draws, so a difference comes from the cause, not 
 import hashlib
 import itertools
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import numpy as np
@@ -75,13 +75,15 @@ def make_state(ctx, players, odds, names, info, healthy_p, exp=None):
             P[str(int(pl["pid"]))] = {"n": i.get("name") or str(pl["pid"]), "pro": pl["pro"], "mu": base, "p": p, "full": full,
                                       "mu_w": {k: v for k, v in mu.items() if abs(v - base) >= 0.1},  # weeks with teammate boosts
                                       "st": i.get("status"), "ret": i.get("return"), "sk": i.get("streak", 0)}
+            if i.get("news"):
+                P[str(int(pl["pid"]))]["nw"] = i["news"]
     cur = None
     if ctx.current:
         cur = {"mp": int(ctx.current["mp"]), "d": {str(t): [round(float(np.mean(v)), 1), round(float(np.std(v)), 1)]
                                                    for t, v in ctx.current["draws"].items()}}
     return {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "mp": int(odds["mp"]), "ver": model_version(),
             "odds": {str(t["team_id"]): round(t["title"], 4) for t in odds["teams"]},
-            "names": {str(t): names.get(t) for t in players}, "rosters": rosters, "players": P, "cur": cur,
+            "names": {str(t): names.get(t) for t in players}, "rosters": rosters, "players": P, "cur": cur, "has_nw": 1,
             "exp": {str(t): {str(mp): round(v, 1) for (u, mp), v in (exp or {}).items() if u == t} for t in players}}
 
 
@@ -468,11 +470,28 @@ def movers(old, new, t, kind, caps_weeks, n=3):
         if kind == "avail":
             v, x = 3.4 * (pn - po) * p["mu"], {"p0": round(float(po), 2), "p1": round(float(pn), 2),
                                                "st0": o.get("st"), "st1": p.get("st"), "ret": p.get("ret"), "sk": p.get("sk", 0)}
+            nw = news_change(o.get("nw"), p.get("nw"), old["ts"]) if old.get("has_nw") else None
+            if nw:
+                x["nw"] = nw
         else:
             v, x = 3.4 * pn * (p["mu"] - o["mu"]), {"mu0": o["mu"], "mu1": p["mu"]}
         if abs(v) >= 2:
             out.append({"id": pid, "name": p["n"], "v": round(float(v), 1), **x})
     return sorted(out, key=lambda x: -abs(x["v"]))[:n], [sum(x["v"] > 0 for x in out), sum(x["v"] < 0 for x in out)]
+
+
+def news_change(a, b, since):
+    """What's new in a player's injury news between two states: the new timeline, else the new game-day word.
+    since: the old state's date; only news reported from the day before it counts (not old news seen for the first time)."""
+    if not b:
+        return None
+    since = (datetime.fromisoformat(since) - timedelta(days=1)).date().isoformat()
+    tl = {k: b[k] for k in ("k", "lo", "hi", "d", "src") if k in b}
+    if tl.get("k") and tl.get("d", "") >= since and (not a or any(a.get(k) != b.get(k) for k in ("k", "lo", "hi", "d"))):
+        return tl
+    if b.get("w") and b["g"] >= since and (not a or (a.get("w"), a.get("g")) != (b["w"], b["g"])):
+        return {"w": b["w"], "g": b["g"]}
+    return None
 
 
 def story(ctx, old, new, exp, scorer):

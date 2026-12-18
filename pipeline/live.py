@@ -162,6 +162,20 @@ class InjuryAvailability:
         return injuries.play_p(self.curve, base, st, self.state.streak.get(aid, 0), self.game_no.get((pro, sp), 1),
                                self.dates[sp].isoformat(), ret, self.news_of(aid), self.next_day(pro))
 
+    def news_brief(self, aid):
+        """The latest report on his injury, small enough for the saved odds states: {k, lo, hi, d, src} for a
+        timeline, {w, g} for the next game's word (odds_why names it in 'what changed' when it's new)."""
+        if aid not in self.feed and self.tags.get(aid) in (None, "ACTIVE", "NORMAL"):
+            return None
+        try:
+            d = injury_news.display(self.news, aid, self.last_played.get(aid), self.today)
+        except Exception:
+            return None
+        if not d:
+            return None
+        out = {k2: d[k1] for k1, k2 in (("kind", "k"), ("lo", "lo"), ("hi", "hi"), ("day", "d"), ("src", "src"), ("w", "w"), ("g", "g")) if d.get(k1) is not None}
+        return out or None
+
     def long_feed(self, as_of):
         """The injury report for longterm.live, with reported timelines filled in: someone ESPN has back 'tomorrow'
         but whose reported timeline puts him out 3+ more weeks counts as out long-term."""
@@ -699,7 +713,7 @@ def main():
         import odds_why
         ctx.done_mp = [int(r.mp) for r in _done_games(t, int(mp))]
         info = {pid: {"name": (pool or {}).get(pid, {}).get("name"), "status": avail._status(pid)[0], "return": avail._status(pid)[1],
-                      "streak": int(avail.state.streak.get(pid, 0))}
+                      "streak": int(avail.state.streak.get(pid, 0)), "news": avail.news_brief(pid)}
                 for plist in players.values() for pid in (pl["pid"] for pl in plist)}
         odds_why.build(ctx, players, exp, json.loads(ODDS_OUT.read_text(encoding="utf-8")), names, info,
                        lambda pl, sp: proj.play_healthy(pl["pid"], pl["pro"], sp) if proj else pl["base"], int(mp))

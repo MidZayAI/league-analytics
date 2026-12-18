@@ -79,10 +79,23 @@ window.OddsWhy = {
   ywPlayer(c, w) {
     if (c.k === 'moves') return w.how === 'added' ? `added ${w.name}` : w.trade ? `no longer has ${w.name}` : `dropped ${w.name}`;
     if (c.k === 'proj' || c.k === 'update') return `${w.name} projects ${w.v > 0 ? 'better' : 'worse'}`;
+    if (w.nw) return this.ywNews(w.name, w.nw);
     const out = (s) => /OUT|INJURY|SUSP/i.test(s || ''), dtd = (s) => /DAY/i.test(s || '');
     if (w.v > 0) return out(w.st0) && !out(w.st1) ? (dtd(w.st1) ? `${w.name} close to returning` : w.sk >= 1 ? `${w.name} cleared to play` : `${w.name} back`) : out(w.st1) ? `${w.name} closer to returning` : `${w.name} likelier to play`;
     if (out(w.st1)) return out(w.st0) ? `${w.name} out longer` : `${w.name} hurt`;
     return dtd(w.st1) ? `${w.name} banged up` : w.sk >= 1 ? `${w.name} missing games` : `${w.name} likelier to sit`;
+  },
+  // new injury news behind a health change: "Jalen Johnson to be re-evaluated in 10–14 days, per Kevin Chouinard"
+  ywNews(name, n) {
+    if (n.k) {
+      const span = n.lo != null ? this.injSpan(n.lo, n.hi) : '';
+      const what = { reeval: `to be re-evaluated in ${span}`, miss: `expected out ${span}`, atleast: `out at least ${span}`,
+                     season: 'out for the season', open: 'has no timetable to return' }[n.k];
+      return `${name} ${what}${n.src ? `, per ${n.src.split(' (')[0]}` : ''}`;
+    }
+    const day = this.injDow(n.g);
+    return { out: `${name} ruled out ${day}`, available: `${name} cleared to play`, doubtful: `${name} doubtful ${day}`,
+             questionable: `${name} questionable ${day}`, probable: `${name} probable ${day}` }[n.w] || `${name} ${n.w}`;
   },
   // what happened to one team: its moves, health or projections in a few words
   ywWhat(c, n = 1) {
