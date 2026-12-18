@@ -243,8 +243,22 @@ def write_injuries(avail, roster, abbrev, sp_now):
                         "status": f["status"], "return": f.get("return"), "streak": st.streak.get(aid, 0),
                         "fp": round(fp, 1), "owner": owner.get(aid), "p_next": p_next, "helps": bens[:5]})
     players.sort(key=lambda r: (r["owner"] is None, -r["fp"]))
+    # reporters' timelines and game-day words for everyone injured (Health page, player pages, matchups, waivers)
+    news = {}
+    for aid in injured:
+        try:
+            d = injury_news.display(avail.news, aid, avail.last_played.get(aid), avail.today)
+        except Exception:
+            d = None
+        if d:
+            pro = st.team.get(aid) or pro_of.get(aid)
+            sp = next_game(pro) if pro else None
+            if sp is not None:
+                d["p"] = round(avail.p_play(aid, 1 - st.sit_base(aid), None, pro, sp), 3)
+                d["next"] = avail.dates[sp].isoformat()
+            news[aid] = d
     INJ_OUT.write_text(json.dumps({
-        "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "players": players,
+        "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "players": players, "news": news,
     }, default=float, separators=(",", ":")), encoding="utf-8")
     print(f"injuries: {len(players)} injured players shown, "
           f"{sum(1 for p in players for h in p['helps'] if h['role'])} role-based beneficiaries")

@@ -180,7 +180,7 @@ window.OddsWhy = {
     if (!h || !r) return null;
     const day = (s) => new Date(`${s}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     return { title: r.title + Math.max(0, h.d), d: h.d, ppw: h.ppw, who: h.who.map((w) => ({ ...w,
-      note: w.ret && new Date(`${w.ret}T23:59:00`) > new Date() ? `Expected back ${day(w.ret)}` : /OUT/i.test(w.st || '') ? 'Out' : /DAY/i.test(w.st || '') ? 'Day to day' : w.sk >= 1 ? 'Missing games lately' : 'Just back, so still less certain to play' })) };
+      note: this.injCap(this.injShortNote(w.id)) || (w.ret && new Date(`${w.ret}T23:59:00`) > new Date() ? `Expected back ${day(w.ret)}` : /OUT/i.test(w.st || '') ? 'Out' : /DAY/i.test(w.st || '') ? 'Day to day' : w.sk >= 1 ? 'Missing games lately' : 'Just back, so still less certain to play') })) };
   },
 
   // ---------- path: playoffs x reach the final x win it = title odds

@@ -198,17 +198,37 @@ def current(store, pid, last_played, today, before=None):
     """What's known about his current absence: {"tl": latest timeline since his last game, with its day and source,
     "words": {game date: latest word}}. before: only write-ups published before this time (backtests)."""
     rows = [r for r in store["items"].get(str(pid), []) if r[2] and (before is None or r[1] < before)]
-    tl, words = None, {}
+    said, words = None, {}
     for _, _, p in rows:
         if p["day"] < (last_played or "0"):
             continue
-        if "tl" in p and p["tl"]["kind"] != "open":
-            tl = {**p["tl"], "day": p["day"], "src": p.get("src")}
-        elif "tl" in p:
-            tl = None  # "no timetable" replaces an older range
+        if "tl" in p:
+            said = {**p["tl"], "day": p["day"], "src": p.get("src")}  # "no timetable" replaces an older range
         if "w" in p and p["g"] >= today:
             words[p["g"]] = p["w"]
-    return {"tl": live_tl(tl, today), "said": tl, "words": words}
+    tl = said if said and said["kind"] != "open" else None
+    return {"tl": live_tl(tl, today), "said": said, "words": words}
+
+
+def display(store, pid, last_played, today):
+    """What the site shows: the latest reported timeline {kind, lo, hi, day, src}, the likely return range
+    (middle half of fitted returns) or stale=1 once it has run out, and the next game's word {w, g}."""
+    n = current(store, pid, last_played, today)
+    out = {}
+    if n["said"]:
+        s = n["said"]
+        out.update({k: s[k] for k in ("kind", "lo", "hi", "day")})
+        if s.get("src"):
+            out["src"] = s["src"]
+        if s["kind"] in TL_FIT:
+            if n["tl"]:
+                out["range"] = [max(today, d) for d in likely_range(s)]
+            else:
+                out["stale"] = 1
+    if n["words"]:
+        g = min(n["words"])
+        out.update({"w": n["words"][g], "g": g})
+    return out or None
 
 
 STALE = 0.5  # once half of such returns would have happened and he's still out, the timeline has run out

@@ -157,7 +157,8 @@ window.Players = {
     });
   },
   plSub(p) {
-    const inj = !p.inj ? '' : p.inj === 'Out' && p.ret ? `out, back ${fmt.date(p.ret)}` : p.inj.toLowerCase();
+    const n = this.plData?.season === this.meta?.current_season && p.inj ? this.injShortNote(p.id) : '';
+    const inj = !p.inj ? '' : n ? `${p.inj === 'Out' ? 'out' : p.inj.toLowerCase()}, ${n}` : p.inj === 'Out' && p.ret ? `out, back ${fmt.date(p.ret)}` : p.inj.toLowerCase();
     return [p.pro, p.pos, p.tid ? '' : 'free agent', inj].filter(Boolean).join(' · ');
   },
   plTone(v, band = 1) { return v == null || Math.abs(v) < band ? '' : `color: var(${v > 0 ? '--good' : '--bad'})`; },
