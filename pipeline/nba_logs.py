@@ -194,7 +194,7 @@ def injury_feed():
             m = re.search(r"/id/(\d+)", "".join(l.get("href", "") for l in a.get("links", [])))
             if m:
                 ret = (i.get("details") or {}).get("returnDate")
-                out[int(m.group(1))] = {"status": i.get("status"), "return": ret[:10] if ret else None}
+                out[int(m.group(1))] = {"status": i.get("status"), "return": ret[:10] if ret else None, "date": i.get("date")}
     return out
 
 

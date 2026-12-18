@@ -107,7 +107,7 @@ def build(pool, abbrev, proj, t, mp, sp_now, starts, now, roster, lt=None):
     # long-term: rest-of-season FP/g + upside (longterm.py), for everyone who has played this season
     if lt is None:
         try:
-            lt = longterm.live(dates[sp_now].isoformat(), proj.avail.feed, proj.avail.state.evidence)
+            lt = longterm.live(dates[sp_now].isoformat(), proj.avail.long_feed(dates[sp_now].isoformat()), proj.avail.state.evidence)
         except Exception as e:  # never lose the weekly list over the long-term view
             print(f"longterm skipped: {e}")
             lt = {}

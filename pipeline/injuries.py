@@ -68,11 +68,28 @@ def curve_p(curve, k, h):
     return curve[b][min(max(h, 1), CURVE_H) - 1]
 
 
-def play_p(curve, base, status, streak, h, game_date=None, return_date=None):
+def play_p(curve, base, status, streak, h, game_date=None, return_date=None, news=None, next_game=None):
     """Chance a player plays his team's game h games from now.
     status: injury tag (OUT / INJURY_RESERVE / DAY_TO_DAY / ...); return_date from ESPN's NBA injury
-    feed when known (live only). Without a tag, a player in a miss streak follows the return curve."""
+    feed when known (live only). Without a tag, a player in a miss streak follows the return curve.
+    news (live only, injury_news.current): a game-day word for this game, else a reported timeline, decides first.
+    next_game: his team's next game date, to spot ESPN's placeholder return dates (tomorrow, rolled daily)."""
     s = (status or "").upper().replace("-", "_")
+    if news and game_date:
+        import injury_news as inews
+        w = news["words"].get(game_date)
+        if w == "available":
+            return base
+        if w == "out":
+            return 0.03
+        if w in ("probable", "doubtful"):
+            return inews.WORD_P[w]
+        if w == "questionable":
+            return 0.5  # fitted 49%: no better than the old flat 50%
+        if news.get("tl"):
+            return inews.SEASON_P if news["tl"]["kind"] == "season" else inews.back_by(news["tl"], game_date) * base
+    if s in ("OUT", "INJURY_RESERVE") and return_date and next_game and return_date <= next_game:
+        return curve_p(curve, max(streak, 1), h)  # a placeholder date says nothing: go by how long he's been out
     if s in ("OUT", "INJURY_RESERVE", "SUSPENSION"):
         if return_date and game_date:
             return 0.03 if game_date < return_date else 0.85 * base

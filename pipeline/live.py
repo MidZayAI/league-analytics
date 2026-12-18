@@ -6,7 +6,7 @@ import json
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
@@ -21,6 +21,7 @@ import rosters  # noqa: E402
 import trades  # noqa: E402
 import today  # noqa: E402
 import injuries  # noqa: E402
+import injury_news  # noqa: E402
 import nba_logs  # noqa: E402
 import pool as player_pool  # noqa: E402
 import season_sim  # noqa: E402
@@ -113,6 +114,16 @@ class InjuryAvailability:
             self.feed = nba_logs.injury_feed()
         except Exception:
             self.feed = {}
+        # reporters' timelines and game-day words (injury_news.py); without them everything works as before
+        try:
+            self.news = injury_news.collect(self.feed) if self.feed else injury_news.load()
+        except Exception as e:
+            print(f"injury news skipped: {e}")
+            self.news = {"seen": {}, "items": {}}
+        self.today = today
+        self.last_played = {int(a): max((g[1] for g in v["games"] if g[3] and g[3] > 0 and g[1] < today), default=None)
+                            for a, v in nba_logs.load(CURRENT).items()}
+        self._news_cache = {}
         self.tags = {e["playerId"]: e["playerPoolEntry"]["player"].get("injuryStatus")
                      for tm in roster["teams"] for e in tm["roster"]["entries"]}
         # h = which upcoming game this is for the team (games already under way don't count)
@@ -131,10 +142,36 @@ class InjuryAvailability:
         tag = tag or self.tags.get(aid)
         return (None if tag in (None, "ACTIVE", "NORMAL") else tag), None
 
+    def news_of(self, aid):
+        """What reporters have said about his current absence (injury_news.current), or None."""
+        if aid not in self._news_cache:
+            n = injury_news.current(self.news, aid, self.last_played.get(aid), self.today) if str(aid) in self.news["items"] else None
+            self._news_cache[aid] = n if n and (n["tl"] or n["words"]) else None
+        return self._news_cache[aid]
+
+    def next_day(self, pro):
+        if not hasattr(self, "_next"):
+            self._next = {}
+            for (q, sp), h in self.game_no.items():
+                if h == 1:
+                    self._next[q] = self.dates[sp].isoformat()
+        return self._next.get(pro)
+
     def p_play(self, aid, base, tag, pro, sp):
         st, ret = self._status(aid, tag)
         return injuries.play_p(self.curve, base, st, self.state.streak.get(aid, 0), self.game_no.get((pro, sp), 1),
-                               self.dates[sp].isoformat(), ret)
+                               self.dates[sp].isoformat(), ret, self.news_of(aid), self.next_day(pro))
+
+    def long_feed(self, as_of):
+        """The injury report for longterm.live, with reported timelines filled in: someone ESPN has back 'tomorrow'
+        but whose reported timeline puts him out 3+ more weeks counts as out long-term."""
+        soon = (date.fromisoformat(as_of) + timedelta(days=21)).isoformat()
+        out = dict(self.feed)
+        for aid, f in self.feed.items():
+            n = self.news_of(aid)
+            if f.get("status") == "Out" and n and n["tl"] and (n["tl"]["kind"] == "season" or injury_news.back_by(n["tl"], soon) < 0.5):
+                out[aid] = {**f, "return": "2099-01-01"}
+        return out
 
     def boost(self, aid, pro, sp):
         """(extra expected FP, 'Name out') for this game from key teammates likely to sit."""
@@ -142,7 +179,8 @@ class InjuryAvailability:
 
         def sit(k):
             st, ret = self._status(k)
-            return 1 - injuries.play_p(self.curve, 1 - self.state.sit_base(k), st, self.state.streak.get(k, 0), h, day, ret)
+            return 1 - injuries.play_p(self.curve, 1 - self.state.sit_base(k), st, self.state.streak.get(k, 0), h, day, ret,
+                                       self.news_of(k), self.next_day(pro))
         total, best = self.state.boost(aid, sit)
         why = f"{self.state.name.get(best[0], 'teammate')} out" if best else None
         return total, why
@@ -617,7 +655,7 @@ def main():
     lt = {}
     if proj:
         try:
-            lt = longterm.live(dates[sp_now].isoformat(), avail.feed, avail.state.evidence)
+            lt = longterm.live(dates[sp_now].isoformat(), avail.long_feed(dates[sp_now].isoformat()), avail.state.evidence)
         except Exception as e:
             print(f"longterm skipped: {e}")
     ctx, players, exp = write_odds(t, int(mp), sp_now, team_out, cur_draws, names, avail,
