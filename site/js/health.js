@@ -108,6 +108,42 @@ window.Health = {
   },
   get hFranchise() { return this.health?.franchise || []; },
   hPctTxt(v) { if (v == null) return '–'; const n = Math.round(v * 100); return n === 0 ? '0' : `${n > 0 ? '+' : '−'}${Math.abs(n)}%`; },
+  // ---------- this week (current season): points lost so far + expected for the rest of the week, vs normal
+  get hCur() {
+    const c = this.hData?.cur_week;
+    return c && !this.hComplete && ((c.rows || []).length || c.rest) ? c : null;
+  },
+  get hThisWeek() {
+    return memo('hThisWeek', [this.health, this.hSeason, this.live], () => {
+      const c = this.hCur; if (!c) return null;
+      const so = {}, rest = c.rest || {}, opp = {};
+      (c.rows || []).forEach((r) => { so[r.team_id] = r; if (r.opp_id != null) opp[r.team_id] = r.opp_id; });
+      if (this.live?.mp === c.mp) (this.live.matchups || []).forEach((m) => { opp[m.home.team_id] ??= m.away.team_id; opp[m.away.team_id] ??= m.home.team_id; });
+      const ids = [...new Set([...Object.keys(so), ...Object.keys(rest)].map(Number))];
+      const ex = (id) => (so[id]?.excess || 0) + (rest[id]?.excess || 0);
+      const tot = (id, k) => (so[id]?.[k] || 0) + (rest[id]?.[k] || 0);
+      const max = Math.max(1, ...ids.map((id) => Math.max(tot(id, 'cost'), tot(id, 'normal'))));
+      const at = (v) => `${Math.min(100, (100 * Math.max(0, v)) / max)}%`;
+      const rows = ids.map((id) => {
+        const s = so[id], r = rest[id], e = ex(id), o = opp[id], vs = o != null && ids.includes(o) ? ex(o) - e : null;
+        const now = (s?.out || []).map((x) => `${x[0]}${x[1] > 1 ? ` ${x[1]}g` : ''}`);
+        const next = (r?.out || []).map((x) => `${x.name} ${x.p < 0.1 ? 'out' : Math.round(x.p * 100) + '%'}${x.games > 1 ? ` ×${x.games}` : ''}`);
+        return { team_id: id, name: this.hName(id), v: -e, vs, opp: o, txt: fmt.signed(-e, 0), tone: -e >= 10 ? 'good' : -e <= -10 ? 'bad' : '',
+          cost: tot(id, 'cost'), normal: tot(id, 'normal'), soCost: s?.cost || 0, restCost: r?.cost || 0,
+          a: `left: 0; width: ${at(s?.cost || 0)}`, b: `left: ${at(s?.cost || 0)}; width: ${at(r?.cost || 0)}`, norm: `left: ${at(tot(id, 'normal'))}`,
+          sub: [s ? `lost ${fmt.n(s.cost, 0)} so far` : 'no games yet', r ? `~${fmt.n(r.cost, 0)} more expected` : ''].filter(Boolean).join(' · ')
+            + ` · normal ${fmt.n(tot(id, 'normal'), 0)}`,
+          vsTxt: vs == null ? '' : `${fmt.signed(vs, 0)} vs ${this.hName(o)}`, vsTone: this.hTone(vs, 10),
+          out: [now.length ? `Out so far: ${now.join(', ')}` : '', next.length ? `Next: ${next.join(', ')}` : ''].filter(Boolean).join(' · '),
+          title: `${this.hName(id)}, week ${c.mp}\nSo far: lost ${fmt.n(s?.cost || 0, 0)} (normal ${fmt.n(s?.normal || 0, 0)})`
+            + (r ? `\nRest of week: ~${fmt.n(r.cost, 0)} more expected (normal ${fmt.n(r.normal, 0)}) over ${r.games} games` : '')
+            + (vs == null ? '' : `\nVs ${this.hName(o)}: injuries costing ${fmt.n(Math.abs(vs), 0)} ${vs >= 0 ? 'less' : 'more'} than theirs`) };
+      }).sort((a, b) => b.v - a.v).map((r, i) => ({ ...r, rank: i + 1 }));
+      return { mp: c.mp, thru: c.thru, rows,
+        sub: (c.thru ? `Week ${c.mp} so far (${this.thruTxt(c.thru)}) plus the rest of the week` : `Week ${c.mp} hasn't started: expected losses`)
+          + ' from the injury report and news. Not in the season numbers until the week ends.' };
+    });
+  },
   hTone(v, cut = 0.02) { return v == null || Math.abs(v) < cut ? 'color: var(--ink2)' : `color: var(${v > 0 ? '--good' : '--bad'})`; },
   // ---------- team and matchup pages (any season with health data)
   hRow(season, tid) { return this.health?.seasons?.[season]?.teams?.find((r) => r.team_id === tid) || null; },

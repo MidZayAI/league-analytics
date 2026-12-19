@@ -151,6 +151,10 @@
   .hl-bar { position: relative; display: flex; height: 8px; border-radius: 99px; background: var(--wash); overflow: visible; }
   .hl-bar > i { display: block; height: 100%; }
   .hl-bar > i:first-child { border-radius: 99px 0 0 99px; }
+  @media (min-width: 641px) { .rr-list.tw .rr { grid-template-columns: 1.3rem 30px minmax(0, 1.7fr) minmax(0, 1fr) 4.4rem; } }
+  .rr-list.tw .rr-sub { white-space: normal; }
+  .hl-rest { background: color-mix(in srgb, var(--tc-long) 40%, transparent); }
+  .rr-key i.hl-rest { display: inline-block; }
   .hl-ghost { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--bad) 78%, var(--surface)) 0 3px, transparent 3px 6px); }
   .hl-norm-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 2px; }
   .hl-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
@@ -3981,10 +3985,33 @@
           </div>
         </div>
 
+        <template x-if="hThisWeek">
+        <div class="card">
+          <div class="flex items-start justify-between gap-2 mb-1">
+            <div class="min-w-0"><h3 x-text="`This week · week ${hThisWeek.mp}`"></h3><div class="sub" x-text="hThisWeek.sub"></div></div>
+            <button class="btn-ghost !text-ink font-semibold shrink-0" @click="shareLeague('hthis')">Share</button>
+          </div>
+          <div class="rr-key"><span><i style="background: var(--tc-long)"></i>Lost so far</span><span><i class="hl-rest"></i>Expected rest of week</span><span><i style="background: var(--ink); width: 3px"></i>Normal for the roster</span></div>
+          <div class="rr-list tw">
+            <template x-for="r in hThisWeek.rows" :key="r.team_id">
+              <a class="rr" :class="isMine(r.team_id, hSeason) && 'mine'" :href="`#/team/${encodeURIComponent(team(r.team_id, hSeason)?.owner_id || '')}`" :title="r.title">
+                <span class="rr-rank" x-text="r.rank"></span>
+                <img class="logo rr-logo" :src="hLogo(r.team_id)" :style="`--ring: ${hColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = silhouette">
+                <span class="rr-who"><span class="rr-name" x-text="r.name"></span>
+                  <span class="rr-sub" x-text="r.sub"></span>
+                  <span class="rr-sub" x-show="r.vsTxt || r.out"><b class="font-semibold" :style="r.vsTone" x-text="r.vsTxt"></b><span x-text="(r.vsTxt && r.out ? ' · ' : '') + r.out"></span></span></span>
+                <span class="rr-track"><i :style="r.a + '; background: var(--tc-long)'"></i><i class="hl-rest" :style="r.b"></i><b :style="r.norm"></b></span>
+                <span class="rr-val" :class="r.tone"><span x-text="r.txt"></span><span class="ctx">vs normal</span></span>
+              </a>
+            </template>
+          </div>
+        </div>
+        </template>
+
         <div class="card" x-show="vzHealthWeeks">
           <div class="mb-2 flex items-start justify-between gap-2"><div><h3>Week by week</h3><div class="sub">Points lost to missed games each week. Green = healthier than normal for that roster, red = worse. Hover a cell for who was out.</div></div><button class="btn-ghost !text-ink font-semibold shrink-0" @click="shareLeague('hweeks')">Share</button></div>
           <div class="scroll-x"><table class="htbl">
-            <thead><tr><th></th><template x-for="mp in vzHealthWeeks?.mps || []" :key="mp"><th x-text="mp"></th></template><th class="!text-right">Per wk</th></tr></thead>
+            <thead><tr><th></th><template x-for="mp in vzHealthWeeks?.mps || []" :key="mp"><th :title="mp === vzHealthWeeks?.cur ? `Week ${mp} so far, ${thruTxt(vzHealthWeeks.thru)}: not in Per wk until it ends` : ''"><span x-text="mp"></span><span class="block text-[10px] font-normal leading-none" x-show="mp === vzHealthWeeks?.cur">so far</span></th></template><th class="!text-right">Per wk</th></tr></thead>
             <tbody><template x-for="r in vzHealthWeeks?.rows || []" :key="r.team_id"><tr>
               <td class="who"><div class="flex items-center gap-2 min-w-0"><img class="logo w-7 h-7 shrink-0" :src="hLogo(r.team_id)" alt="" loading="lazy" @error="$el.src = silhouette"><span class="t-sm font-semibold truncate max-w-[9rem]" x-text="r.name"></span></div></td>
               <template x-for="c in r.cells" :key="c.mp"><td class="c" :style="c.style" :title="c.title" x-text="c.txt"></td></template>
@@ -7066,7 +7093,7 @@
   </div>
 </div>
 </template>
-<script src="js/core.js?v=25be12eaec"></script>
+<script src="js/core.js?v=7b40c0f56e"></script>
 <script src="js/legacy.js?v=b630601262"></script>
 <script src="js/matchups.js?v=0fa76d2302"></script>
 <script src="js/teams.js?v=d251579f03"></script>
@@ -7084,10 +7111,10 @@
 <script src="js/oddswhy.js?v=186300a11f"></script>
 <script src="js/race.js?v=0e4a26e481"></script>
 <script src="js/luck.js?v=773bb71063"></script>
-<script src="js/viz.js?v=14f381eba8"></script>
+<script src="js/viz.js?v=2f83e3c134"></script>
 <script src="js/takeaways.js?v=695e0359ff"></script>
-<script src="js/health.js?v=57c0640ec0"></script>
-<script src="js/share.js?v=38d5542f45"></script>
+<script src="js/health.js?v=330b21d411"></script>
+<script src="js/share.js?v=d8ab8e1e61"></script>
 <script src="js/power.js?v=bf9d969ecf"></script>
 <script src="js/players.js?v=c741eae9b4"></script>
 <script src="js/scale.js?v=96e1341974"></script>

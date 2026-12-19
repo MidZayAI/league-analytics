@@ -458,6 +458,9 @@ window.Core = {
   tname(id, season) { return this.team(id, season)?.name ?? '—'; },
   get regWeeks() { return this.S ? this.S.weeks.filter((w) => w.result && !w.playoff) : []; },
   get doneMps() { return [...new Set(this.regWeeks.map((w) => w.mp))].sort((a, b) => a - b); },
+  // the week in progress gets its own dashed column or row, apart from finished weeks; never in totals or ranks
+  soFarCss: '; outline: 2px dashed var(--axis); outline-offset: -3px',
+  thruTxt(iso) { return iso ? 'thru ' + new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : 'no games yet'; },
   cap(mp) { return this.S?.caps.find((c) => c.mp === mp); },
   wk(mp) { return `Wk ${mp}`; },
   wkDates(mp) { const c = this.cap(mp); return c ? `${fmt.date(c.start)} – ${fmt.date(c.end)}` : ''; },

@@ -296,6 +296,67 @@ def _done_games(t, mp):
     return [r for r in g.itertuples() if r.mp < mp and r.result]
 
 
+REST_SIMS = 400
+
+
+def rest_of_week_health(team, rem_cap, played_for, tid, mp):
+    """League > Health, this week: expected points lost to missed games in the rest of the week, under the
+    cap games left. cost = fully healthy - expected (each game's chance to play from the injury report and
+    news); normal = fully healthy - with each player's usual play rate. Like Health, players already hurt
+    when this team got them (never played a game for it) aren't counted."""
+    C = team["cands"]
+    if not len(C) or rem_cap <= 0:
+        return {"cost": 0, "normal": 0, "excess": 0, "games": 0, "out": []}
+    stash = {int(p) for p, g in C.groupby("player_id") if g.p.max() < 0.1 and (tid, int(p)) not in played_for}
+    C = C[~C.player_id.isin(stash)]
+    if not len(C):
+        return {"cost": 0, "normal": 0, "excess": 0, "games": 0, "out": []}
+    rng = fixed_rng(mp, tid, 7)
+    ev = lambda p: expected.expected_value(C.assign(p=p)[["sp", "mu", "p"]], rem_cap, REST_SIMS, rng)
+    healthy, use = ev(np.ones(len(C)))
+    exp_, _ = ev(C.p.to_numpy(float))
+    normal, _ = ev(np.clip(C.base.to_numpy(float), 0, 1))
+    # each player's share of the cost (bench games soak up some misses, as on the Health page)
+    C = C.assign(lost=(1 - C.p) * C.mu * use)
+    tot, cost = float(C.lost.sum()), max(healthy - exp_, 0.0)
+    names = {g["id"]: g["name"] for g in team["grid"]}
+    out = []
+    for pid, g in C.groupby("player_id"):
+        pts = cost * float(g.lost.sum()) / tot if tot > 0 else 0.0
+        if g.p.min() < 0.75 and pts >= 3:
+            out.append({"id": int(pid), "name": names.get(int(pid)), "games": len(g), "p": round(float(g.p.mean()), 2),
+                        "pts": round(pts)})
+    out.sort(key=lambda x: -x["pts"])
+    return {"cost": round(healthy - exp_), "normal": round(healthy - normal), "excess": round(normal - exp_),
+            "games": len(C), "out": out[:5]}
+
+
+def write_health_rest(mp, rest):
+    """Adds the rest-of-week numbers to health.json's week in progress (health.py runs first)."""
+    path = ROOT / "site" / "data" / "health.json"
+    if not path.exists():
+        return
+    try:
+        H = json.loads(path.read_text(encoding="utf-8"))
+        S = H.get("seasons", {}).get(str(CURRENT))
+        if S is None:
+            return
+        cw = S.get("cur_week")
+        if not rest:
+            if cw and cw.get("mp") == mp:
+                S["cur_week"] = None
+                path.write_text(json.dumps(H, separators=(",", ":")), encoding="utf-8")
+            return
+        if not cw or cw.get("mp") != mp:   # no games logged yet this week: rest of week only
+            cw = {"mp": mp, "thru": None, "rows": []}
+        cw["rest"] = {str(k): v for k, v in rest.items()}
+        cw["rest_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        S["cur_week"] = cw
+        path.write_text(json.dumps(H, separators=(",", ":")), encoding="utf-8")
+    except Exception as e:  # noqa: BLE001
+        print(f"health rest of week not written: {e}")
+
+
 def write_odds(t, mp, sp_now, team_out, cur_draws, names, avail, ros=None, proj=None):
     """Season simulation from now: playoff / bye / title odds, stakes, rooting guide, clinch flags.
     Weeks after the current one value each player at his rest-of-season FP/g (longterm.py: tested
@@ -496,6 +557,8 @@ def main():
     names = dict(zip(t["teams"].team_id, t["teams"].name))
 
     team_out = {}
+    health_rest = {}
+    played_for = {(int(a), int(b)) for a, b in zip(daily[daily.gp > 0].team_id, daily[daily.gp > 0].player_id)}
     for team in roster["teams"]:
         tid = team["id"]
         rows, grid, in_progress, model_players = [], [], [], []
@@ -552,7 +615,8 @@ def main():
                         p = avail.p_play(pid, base, inj, pro, sp)
                         b, why = avail.boost(pid, pro, sp)
                         g_mu = mu + b
-                    rows.append({"sp": sp, "mu": g_mu, "sd": float(pj.spread(g_mu, model.cv)), "p": p, "player_id": pid})
+                    rows.append({"sp": sp, "mu": g_mu, "sd": float(pj.spread(g_mu, model.cv)), "p": p, "player_id": pid,
+                                 "base": base})
                     day = {"sp": sp, "state": "game", "p": p, "fp": round(g_mu, 1)}
                     if b >= 0.5:
                         day.update(boost=round(b, 1), why=why)
@@ -563,7 +627,7 @@ def main():
             grid.append({"id": pid, "name": pl.get("fullName"), "pro": abbrev.get(pro, ""), "inj": inj,
                          "slot": e.get("lineupSlotId"), "mu": mu, "days": days})
 
-        cands = pd.DataFrame(rows, columns=["sp", "mu", "sd", "p", "player_id"])
+        cands = pd.DataFrame(rows, columns=["sp", "mu", "sd", "p", "player_id", "base"])
         team_out[tid] = {"cands": cands, "grid": grid, "in_progress": in_progress, "model_players": model_players}
 
     snaps_path = SNAP_DIR / f"winprob_{CURRENT}.json"
@@ -581,6 +645,10 @@ def main():
             gp_used = ((live.get("statBySlot") or {}).get("15") or {}).get("value") or 0
             cur = s.get("totalPointsLive", s.get("totalPoints")) or 0.0
             rem_cap = max(int(cap_row.cap - gp_used), 0)
+            try:
+                health_rest[tid] = rest_of_week_health(team_out[tid], rem_cap, played_for, tid, mp)
+            except Exception as e:  # noqa: BLE001
+                print(f"health rest of week skipped for {tid}: {e}")
             rng = fixed_rng(mp, tid)
             sims, start_p, games = simulate_team(team_out[tid]["cands"], rem_cap, SIMS, rng, P.get("team_sd", 0.0))
             # rest of games already under way: already counted against the cap, so just add their points
@@ -630,6 +698,8 @@ def main():
         matchups.append({"matchup_id": m["id"], "home": a, "away": b,
                          "proj_margin": a["proj"] - b["proj"], "margin_hist": histogram(fa - fb)})
         snap[str(m["id"])] = {str(a["team_id"]): round(pa, 4), str(b["team_id"]): round(1 - pa, 4)}
+
+    write_health_rest(mp, health_rest if matchups else {})   # a league-wide bye counts for nothing
 
     # player luck in wins so far: all-play share of the projected final with vs without the luck points,
     # smoothed by each pair's final-score spread (the week isn't over), centered on the average week

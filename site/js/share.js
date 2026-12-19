@@ -69,7 +69,7 @@ window.Share = {
     // past 18 columns the oldest weeks drop off so cells stay readable
     const heat = (G, season, endLabel, max = 18) => { const k = Math.max(0, G.mps.length - max);
       return { dense: G.mps.length - k > 10, endLabel, trimmed: k,
-        cols: G.mps.slice(k).map((mp) => ({ id: mp, label: String(mp) })),
+        cols: G.mps.slice(k).map((mp) => ({ id: mp, label: mp === G.cur ? `${mp}*` : String(mp) })),
         rows: G.rows.map((r) => ({ id: r.team_id, logo: this.logoOf(r.team_id, season), name: r.name || this.team(r.team_id, season)?.name || '', end: r.sum,
           cells: r.cells.slice(k).map((c) => ({ id: c.mp, txt: c.txt, style: c.style })) })) }; };
     let o;
@@ -120,8 +120,16 @@ window.Share = {
         rows: this.vzWaivers.map((r) => row(r, S, { segs: [r.bar.replace('var(--data-2)', 'var(--muted)')], mid: true })) };
     } else if (which === 'hweeks') {  // League › Health: points lost to missed games, week by week
       const G = this.vzHealthWeeks; if (!G) return;
-      o = { kind: 'grid', head: 'Injuries, week by week', sub: `${sl(hs)} · points lost to missed games · green = healthier than normal for that roster`,
+      o = { kind: 'grid', head: 'Injuries, week by week', sub: `${sl(hs)} · points lost to missed games · green = healthier than normal for that roster`
+          + (G.cur ? ` · *week ${G.cur} so far, ${this.thruTxt(G.thru)}` : ''),
         note: this.tk('hweeks'), grid: heat(G, hs, 'Per wk') };
+    } else if (which === 'hthis') {  // League › Health: this week so far + rest of week
+      const T = this.hThisWeek; if (!T) return;
+      o = { head: `Injuries, week ${T.mp}`, sub: `${sl(hs)} · so far (${this.thruTxt(T.thru)}) + expected rest of week · vs a normal injury load`,
+        key: [['So far', 'color-mix(in srgb, var(--bad) 78%, var(--surface))'], ['Rest of week (expected)', 'color-mix(in srgb, var(--bad) 32%, var(--surface))'], ['Normal', 'var(--ink)']],
+        rows: T.rows.map((r) => row(r, hs, { txt: r.txt, color: tone(r.tone), sub: [`lost ${fmt.n(r.soCost, 0)} + ~${fmt.n(r.restCost, 0)} more`, r.vsTxt].filter(Boolean).join(' · '),
+          segs: [`${r.a}; background: color-mix(in srgb, var(--bad) 78%, var(--surface))`, `${r.b}; background: color-mix(in srgb, var(--bad) 32%, var(--surface))`],
+          marks: [{ cls: 'tick', style: r.norm }] })) };
     } else if (which === 'cweeks') {  // League › Coaching: coaching % or unused cap games, week by week
       const G = this.vzWeekGrid; if (!G) return;
       const eff = this.vzGridMode === 'eff';
@@ -225,7 +233,7 @@ window.Share = {
     }
     if (!o) return;
     if (o.grid?.trimmed) o.sub += ` · last ${o.grid.cols.length} weeks`;
-    this.shareStart({ kind: 'rows', slug: ['h2h', 'luckfr', 'records'].includes(which) || (['wanted', 'offers'].includes(which) && this.ofSeason === 'all') || (which === 'awards' && this.swHist === 'all') ? 'all-time' : fmt.seasonLabel(['health', 'hweeks', 'injuries', 'injweeks'].includes(which) ? this.hSeason : which === 'power' ? this.powerData?.season : this.season), page: { h2h: 'head-to-head', hweeks: 'injuries-by-week', cweeks: 'coaching-by-week', scores: 'scores-by-week', luckfr: 'luck-by-franchise' }[which] || which, title: o.head, ...o });
+    this.shareStart({ kind: 'rows', slug: ['h2h', 'luckfr', 'records'].includes(which) || (['wanted', 'offers'].includes(which) && this.ofSeason === 'all') || (which === 'awards' && this.swHist === 'all') ? 'all-time' : fmt.seasonLabel(['health', 'hweeks', 'hthis', 'injuries', 'injweeks'].includes(which) ? this.hSeason : which === 'power' ? this.powerData?.season : this.season), page: { h2h: 'head-to-head', hweeks: 'injuries-by-week', hthis: 'injuries-this-week', cweeks: 'coaching-by-week', scores: 'scores-by-week', luckfr: 'luck-by-franchise' }[which] || which, title: o.head, ...o });
   },
   // ---------- matchups: one game (past or live) and the whole week
   shareMatchup() {

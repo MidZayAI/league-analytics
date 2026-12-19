@@ -176,8 +176,9 @@ class SeasonData:
         self.reg, self.rounds, self.n_po = league_format(season, t)
         self.caps = t["caps"].set_index("mp")
 
-    def week(self, r):
-        """Injury cost of one matchup row (team-week). Returns (week dict, missed-player rows) or None."""
+    def week(self, r, cap=None):
+        """Injury cost of one matchup row (team-week). Returns (week dict, missed-player rows) or None.
+        cap: override the week's games cap (the week in progress uses its share so far)."""
         c = self.caps.loc[r.mp]
         days = range(int(c.sp_start), int(c.sp_end) + 1)
         start = next((sp for sp in days if (sp, r.team_id) in self.on_team), None)
@@ -207,7 +208,7 @@ class SeasonData:
         C = pd.DataFrame(cand, columns=["sp", "pid", "st", "kind"])
         mu = self.model.finish(self.ctx.raw(days[0]), list(C.pid.unique())).mu.clip(lower=1.0).to_dict()
         C["mu"] = C.pid.map(lambda p: float(mu.get(p, 1.0)))
-        cap = int(c.cap)
+        cap = int(c.cap) if cap is None else int(cap)
         live = (C.kind != "acq").to_numpy()
         played = (C.st == "P").to_numpy()
         rng = np.random.default_rng(self.season * 10000 + int(r.mp) * 100 + int(r.team_id))
@@ -524,7 +525,15 @@ def compute_season(season, t, model, current):
     else:
         W, L = sd_.rows()
     add_net(W)
-    res = {"current": current, "W": W, "L": L, "effects": None, "replay_ok": None,
+    cur = None
+    if current:
+        try:
+            cur = current_week(sd_)
+        except Exception as e:  # noqa: BLE001
+            import traceback
+            traceback.print_exc()
+            print(f"health {season}: current week skipped ({e})")
+    res = {"current": current, "W": W, "L": L, "effects": None, "replay_ok": None, "cur": cur,
            "names": sd_.names, "ongoing": {(r["aid"], r["dates"][0]) for r in sd_.runs if r["ret"] is None}}
     if not current:
         res["effects"], res["replay_ok"] = season_effects(sd_, W)
@@ -538,6 +547,48 @@ def compute_season(season, t, model, current):
     TIDY.mkdir(parents=True, exist_ok=True)
     pd.to_pickle(res, path)
     return res
+
+
+def current_week(sd_):
+    """The matchup week in progress, through the last day with game logs: same injury cost as a finished
+    week (sd_.week skips days with no status yet). Kept apart from the season numbers."""
+    m = sd_.t["matchups"]
+    logged = [dt for (_, dt) in sd_.stat]
+    if not logged:
+        return None
+    last = max(logged)
+    last_sp = sd_.sp_of.get(last)
+    open_ = m[m.result.isna() & m.opp_id.notna() & (m.mp.isin(sd_.reg) | m.mp.isin(sd_.rounds))]
+    mps = sorted(int(x) for x in open_.mp.unique() if last_sp is not None and int(sd_.caps.loc[x].sp_start) <= last_sp)
+    if not mps:
+        return None
+    mp = mps[0]
+    c = sd_.caps.loc[mp]
+    thru = max((sd_.date_of[sp] for sp in range(int(c.sp_start), int(c.sp_end) + 1)
+                if sd_.date_of.get(sp) and sd_.date_of[sp] <= last), default=None)
+    # the cap so far: the week's cap times the share of its NBA games already played
+    games = lambda sps: sum(len(sd_.t["pro_games"].get(sp, ())) for sp in sps)
+    days = range(int(c.sp_start), int(c.sp_end) + 1)
+    done = [sp for sp in days if sd_.date_of.get(sp) and sd_.date_of[sp] <= last]
+    share = games(done) / max(games(days), 1)
+    cap = max(int(round(int(c.cap) * share)), 1)
+    W, L = [], []
+    for r in open_[open_.mp == mp].itertuples():
+        x = sd_.week(r, cap)
+        if x:
+            W.append(x[0])
+            L += x[1]
+    key = {w["team_id"]: w for w in W}
+    rows = []
+    for w in W:
+        o = key.get(w["opp_id"])
+        out = sorted((x for x in L if x["team_id"] == w["team_id"] and x["pts"] >= 1), key=lambda x: -x["pts"])[:5]
+        rows.append({"team_id": w["team_id"], "opp_id": w["opp_id"], "cost": round(w["cost"]), "normal": round(w["normal"]),
+                     "excess": round(w["excess"]), "net": round(w["excess"] - (o["excess"] if o else 0.0)),
+                     "out": [[sd_.names.get(x["pid"]), x["games"], round(x["pts"]), int(x["kind"] == "ghost"), int(x["long"] > 0)]
+                             for x in out]})
+    return {"mp": mp, "thru": thru, "start": sd_.date_of.get(int(c.sp_start)), "end": sd_.date_of.get(int(c.sp_end)),
+            "playoff": mp in sd_.rounds, "cap": int(c.cap), "cap_so_far": cap, "share": round(share, 3), "rows": rows}
 
 
 def summarize(season, res, teams_df, pool):
@@ -587,7 +638,7 @@ def summarize(season, res, teams_df, pool):
                               for r in out.itertuples() if r.pts >= 1]})
     return {"complete": not res["current"], "through_mp": int(reg.mp.max()) if len(reg) else None, "weeks": n_weeks,
             "replay_ok": res["replay_ok"], "teams": sorted(team_rows, key=lambda r: -r["luck_w_pts"]), "injuries": inj[:15],
-            "week_rows": weeks}
+            "week_rows": weeks, "cur_week": res.get("cur")}
 
 
 def big_weeks(season, t, res, top=8):

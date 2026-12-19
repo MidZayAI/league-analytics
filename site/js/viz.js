@@ -381,8 +381,21 @@ window.Viz = {
     if (!W.length) return null;
     const mps = [...new Set(W.map((w) => w.mp))].sort((a, b) => a - b);
     const by = {}; W.forEach((w) => { (by[w.team_id] = by[w.team_id] || {})[w.mp] = w; });
-    return { mps, rows: this.vzHealth.map((t) => ({ team_id: t.team_id, name: this.hName(t.team_id), sum: fmt.n(t.cost_w, 0),
-      cells: mps.map((mp) => {
+    // the week in progress: its own dashed column, not in "Per wk"
+    const c = this.hCur, cur = c && (c.rows || []).length && !mps.includes(c.mp) ? c : null;
+    const curRow = {}; (cur?.rows || []).forEach((r) => { curRow[r.team_id] = r; });
+    return { mps: cur ? [...mps, cur.mp] : mps, cur: cur?.mp ?? null, thru: cur?.thru, rows: this.vzHealth.map((t) => ({ team_id: t.team_id, name: this.hName(t.team_id), sum: fmt.n(t.cost_w, 0),
+      cells: (cur ? [...mps, cur.mp] : mps).map((mp) => {
+        if (cur && mp === cur.mp) {
+          const w = curRow[t.team_id], r = cur.rest?.[t.team_id];
+          if (!w) return { mp, txt: '', style: this.soFarCss.slice(2), title: '' };
+          const d = (w.normal - w.cost) / Math.max(1, w.normal), k = Math.round(Math.min(1, Math.abs(d)) * 42) + 6;
+          const who = (w.out || []).map((o) => `${o[0]} (${fmt.n(o[2], 0)})`).join(', ');
+          return { mp, txt: fmt.n(w.cost, 0), style: `background: color-mix(in srgb, var(${d >= 0 ? '--good' : '--bad'}) ${k}%, transparent)` + this.soFarCss,
+            title: `Week ${mp} so far (${this.thruTxt(cur.thru)}): lost ${fmt.n(w.cost, 0)} pts (normal ${fmt.n(w.normal, 0)})` + (who ? `\nOut: ${who}` : '')
+              + (r ? `\nRest of week: ~${fmt.n(r.cost, 0)} more expected` + (r.out?.length ? ` (${r.out.map((x) => x.name).join(', ')})` : '') : '')
+              + '\nNot in Per wk until the week ends' };
+        }
         const w = by[t.team_id]?.[mp];
         if (!w) return { mp, txt: '', style: '', title: '' };
         const d = (w.normal - w.cost) / Math.max(1, w.normal);
