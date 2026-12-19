@@ -5389,6 +5389,7 @@
                 </div>
                 <div class="text-[11.5px] text-muted mt-1.5" x-text="`Players, per week: injuries & rest ${fmt.signed(r.who, 0)} pts · vs projection ${fmt.signed(r.perf, 0)} pts`"></div>
                 <div class="text-[11.5px] text-muted" x-text="luckFlipTxt(r)"></div>
+                <div class="text-[11.5px] mt-1 inline-block rounded px-1.5 py-0.5" style="outline: 1.5px dashed var(--axis); outline-offset: -1.5px" x-show="luckCurTxt(r.team_id)" :title="`Not in the season numbers until the week ends. Player luck so far: injuries and rest plus players vs projections in the finished games (${luckCur?.txt}).`"><span class="text-ink2" x-text="`Week ${luckCur?.mp} so far: player luck`"></span> <b :style="luckTint(luckCurOf(r.team_id)?.luck_w)" x-text="luckWinsTxt(luckCurOf(r.team_id)?.luck_w)"></b><span class="text-ink2" x-text="` · ${fmt.pct(luckCurOf(r.team_id)?.win_prob, 0)} to win`"></span></div>
                 <template x-if="r.health">
                   <span class="chip !text-[11.5px] !py-0 mt-1.5 !inline-block" :style="r.health.style" :title="`${r.health.title} A fuller injury view (long injuries all the way through, even after a drop); shown beside luck, not added to it. Click for the Health page.`" @click.prevent.stop="go('#/league/health')" x-text="r.health.txt"></span>
                 </template>
@@ -5549,7 +5550,7 @@
               <tbody>
                 <template x-for="w in luckGames" :key="w.mp + '-' + w.team_id">
                   <tr>
-                    <td class="text-muted" x-text="w.mp + (w.playoff ? ' P' : '')"></td>
+                    <td class="text-muted whitespace-nowrap" x-text="w.mp + (w.playoff ? ' P' : '') + (w.so_far ? ' so far' : '')"></td>
                     <td class="font-medium" x-text="tname(w.team_id)"></td>
                     <td class="num" x-text="fmt.n(w.pts)"></td>
                     <td class="text-ink2" x-text="tname(w.opp_id)"></td>
@@ -5557,6 +5558,7 @@
                     <td class="num" x-text="`${w.beat}/${w.n_others}`"></td>
                     <td class="num" x-text="`${w.rank} vs ${w.opp_rank}`"></td>
                     <td>
+                      <span class="chip" x-show="w.so_far" style="outline: 1.5px dashed var(--axis); outline-offset: -1.5px" :title="`Week ${w.mp} in progress (${luckCur?.txt}): score and rank so far`" x-text="`In progress · ${fmt.pct(w.win_prob, 0)}`"></span>
                       <span class="chip" x-show="w.result === 'W' && !w.lucky_win">W</span>
                       <span class="chip" x-show="w.result === 'L' && !w.bad_beat">L</span>
                       <span class="chip" x-show="w.bad_beat">💀 Bad beat</span>
@@ -5609,6 +5611,11 @@
         <span x-show="season === meta?.seasons?.[0]" class="block mt-1.5 down">⚠ Lower confidence: there's no earlier season to base projections on, so breakouts are overstated this year.</span>
       </div>
 
+      <div class="flex gap-1.5 flex-wrap items-center" x-show="luckCur?.has">
+        <button class="week-chip" :class="!expWeekScope && 'active'" @click="expScope = 'season'">Season totals</button>
+        <button class="week-chip" :class="expWeekScope && 'active'" @click="expScope = 'week'" x-text="`Week ${luckCur?.mp} so far`"></button>
+        <span class="t-cap text-muted" x-show="expWeekScope" x-text="`${luckCur?.txt} · finished games only · not in the season totals until the week ends`"></span>
+      </div>
       <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         <template x-for="t in expTiles" :key="t.label">
           <div class="card !py-3.5">
@@ -5620,12 +5627,13 @@
       </div>
 
       <div class="card">
-        <h3>Season breakdown</h3>
-        <div class="sub mb-3">Regular-season totals. Expected record = every matchup re-decided with each player at his season average in the games you used, i.e. with week-to-week hot and cold swings removed.</div>
+        <h3 x-text="expWeekScope ? `Week ${luckCur.mp} so far` : 'Season breakdown'"></h3>
+        <div class="sub mb-3" x-show="expWeekScope" x-text="`Finished games ${luckCur?.txt}. Win chance is the live forecast.`"></div>
+        <div class="sub mb-3" x-show="!expWeekScope">Regular-season totals. Expected record = every matchup re-decided with each player at his season average in the games you used, i.e. with week-to-week hot and cold swings removed.</div>
         <div class="tbl-wrap">
           <table class="tbl">
             <thead><tr><th>Team</th><th class="num">Pregame exp.</th><th class="num">Availability</th><th class="num">Moves</th><th class="num">Lineup</th><th class="num">Breakouts</th>
-              <th class="num">Hot/cold</th><th class="num">Actual</th><th class="num">Exp. W-L</th><th class="num">W-L</th></tr></thead>
+              <th class="num">Hot/cold</th><th class="num" x-text="expWeekScope ? 'So far' : 'Actual'"></th><th class="num" x-text="expWeekScope ? 'Luck' : 'Exp. W-L'"></th><th class="num" x-text="expWeekScope ? 'Win chance' : 'W-L'"></th></tr></thead>
             <tbody>
               <template x-for="t in expTeams" :key="t.team_id">
                 <tr>
@@ -5635,8 +5643,8 @@
                     <td class="num" :class="signClass(t[k] - expAvg[k], 25)" x-text="fmt.signed(t[k], 0)"></td>
                   </template>
                   <td class="num font-medium" x-text="fmt.n(t.x_actual)"></td>
-                  <td class="num" x-text="`${fmt.n(t.x_w)}-${fmt.n(t.x_l)}`"></td>
-                  <td class="num" x-text="fmt.rec(t)"></td>
+                  <td class="num" x-text="t.so_far ? luckWinsTxt(t.luck_w) : `${fmt.n(t.x_w)}-${fmt.n(t.x_l)}`" :style="t.so_far ? luckTint(t.luck_w) : ''"></td>
+                  <td class="num" x-text="t.so_far ? fmt.pct(t.win_prob, 0) : fmt.rec(t)"></td>
                 </tr>
               </template>
               <tr style="background: var(--wash)">
@@ -5654,10 +5662,10 @@
       <div class="grid lg:grid-cols-2 gap-5">
         <div class="card" x-data="{ tv: false }">
           <div class="flex items-start justify-between gap-3 mb-2">
-            <div><h3>Where each team's points came from</h3><div class="sub">Season total of each step versus the pregame expectation.</div></div>
+            <div><h3>Where each team's points came from</h3><div class="sub" x-text="expWeekScope ? `Week ${luckCur.mp} so far (${luckCur.txt}): each step versus the pregame expectation. Not in the season totals.` : 'Season total of each step versus the pregame expectation.'"></div></div>
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
           </div>
-          <div class="takeaway" x-show="tk('components')" x-text="tk('components')"></div>
+          <div class="takeaway" x-show="tk('components') && !expWeekScope" x-text="tk('components')"></div>
           <div x-show="!tv">
             <div class="rr-key"><template x-for="k in vzSteps" :key="k.key"><span><i :style="`background: ${k.color}`"></i><span x-text="k.label"></span></span></template></div>
             <div class="rr-list">
@@ -5682,7 +5690,7 @@
                 <template x-for="t in teams" :key="t.team_id"><option :value="t.team_id" :selected="t.team_id === teamSel" x-text="t.name"></option></template>
               </select>
               <select class="select !py-1 !text-[12.5px]" @change="expWeek = +$event.target.value" aria-label="Week">
-                <template x-for="mp in expWeekList" :key="mp"><option :value="mp" :selected="mp === expWeekSel" x-text="'Wk ' + mp"></option></template>
+                <template x-for="mp in expWeekList" :key="mp"><option :value="mp" :selected="mp === expWeekSel" x-text="'Wk ' + mp + (mp === luckCur?.mp ? ' (so far)' : '')"></option></template>
               </select>
               <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Chart' : 'Table'"></button>
             </div>
@@ -5690,7 +5698,7 @@
           <div x-show="!tv" class="chart h-72" x-chart="waterfallChart()"></div>
           <div x-show="tv" x-html="tableHtml(waterfallChart())"></div>
           <div class="text-[12.5px] text-ink2 mt-2" x-show="expRow">
-            <span x-text="`${expRow?.result === 'W' ? 'Won' : 'Lost'} vs ${tname(expRow?.opp_id)}. Hottest: `"></span>
+            <span x-text="expRowTxt"></span>
             <span x-text="(expRow?.hot || []).filter(p => p.diff > 0).map(p => `${p.name} ${fmt.signed(p.diff, 0)}`).join(', ') || '–'"></span>
             <span> · Coldest: </span>
             <span x-text="(expRow?.cold || []).filter(p => p.diff < 0).map(p => `${p.name} ${fmt.signed(p.diff, 0)}`).join(', ') || '–'"></span>
@@ -7094,7 +7102,7 @@
 </div>
 </template>
 <script src="js/core.js?v=7b40c0f56e"></script>
-<script src="js/legacy.js?v=b630601262"></script>
+<script src="js/legacy.js?v=1108c51d7a"></script>
 <script src="js/matchups.js?v=0fa76d2302"></script>
 <script src="js/teams.js?v=d251579f03"></script>
 <script src="js/league.js?v=c530c7f057"></script>
@@ -7110,7 +7118,7 @@
 <script src="js/stream.js?v=3487b4ddb5"></script>
 <script src="js/oddswhy.js?v=186300a11f"></script>
 <script src="js/race.js?v=0e4a26e481"></script>
-<script src="js/luck.js?v=773bb71063"></script>
+<script src="js/luck.js?v=777005cdc1"></script>
 <script src="js/viz.js?v=2f83e3c134"></script>
 <script src="js/takeaways.js?v=695e0359ff"></script>
 <script src="js/health.js?v=330b21d411"></script>

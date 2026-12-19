@@ -232,8 +232,9 @@ window.Legacy = {
     },
     get luckGames() {
       if (!this.S) return [];
-      return this.S.weeks
-        .filter((w) => w.result && w.opp_id != null && !w.playoff)
+      // the week in progress sits on top, tagged; it can't be a bad beat or lucky win yet
+      const cur = this.luckFilter === 'all' ? Object.values(this.luckCur?.by || {}).filter((w) => w.rank != null && !w.playoff) : [];
+      return [...cur, ...this.S.weeks.filter((w) => w.result && w.opp_id != null && !w.playoff)]
         .filter((w) => this.luckTeam === 'all' || w.team_id === +this.luckTeam)
         .filter((w) => this.luckFilter === 'all' || (this.luckFilter === 'bad' ? w.bad_beat : w.lucky_win))
         .sort((a, b) => b.mp - a.mp || b.pts - a.pts);
@@ -693,7 +694,14 @@ window.Legacy = {
       { key: 'hot_cold', label: 'Hot/cold', short: 'Hot/cold', slot: '--k5' },
     ],
     get hasExpected() { return (this.S?.teams || []).some((t) => t.e0 != null); },
-    get expTeams() { return [...(this.S?.teams || [])].filter((t) => t.e0 != null).sort((a, b) => b.x_actual - a.x_actual); },
+    // Season totals, or the week in progress (from the live forecast; not in the season totals)
+    expScope: 'season',
+    get expWeekScope() { return this.expScope === 'week' && !!this.luckCur?.has; },
+    get expTeams() {
+      if (this.expWeekScope) return Object.values(this.luckCur.by).filter((x) => x.has)
+        .map((x) => ({ ...x, name: this.tname(x.team_id), x_actual: x.actual })).sort((a, b) => b.x_actual - a.x_actual);
+      return [...(this.S?.teams || [])].filter((t) => t.e0 != null).sort((a, b) => b.x_actual - a.x_actual);
+    },
     get expAvg() {
       const T = this.expTeams;
       if (!T.length) return null;
@@ -746,20 +754,32 @@ window.Legacy = {
     },
     expWeek: null,
     get expWeekSel() {
-      const mps = [...new Set((this.S?.weeks || []).filter((w) => w.result && w.e0 != null).map((w) => w.mp))].sort((a, b) => a - b);
-      return mps.includes(this.expWeek) ? this.expWeek : mps[mps.length - 1];
+      const mps = this.expWeekList;
+      return mps.includes(this.expWeek) ? this.expWeek : mps.filter((mp) => mp !== this.luckCur?.mp).pop() ?? mps[mps.length - 1];
     },
     get expWeekList() {
-      return [...new Set((this.S?.weeks || []).filter((w) => w.result && w.e0 != null).map((w) => w.mp))].sort((a, b) => a - b);
+      const done = [...new Set((this.S?.weeks || []).filter((w) => w.result && w.e0 != null).map((w) => w.mp))].sort((a, b) => a - b);
+      return this.luckCurOf(this.teamSel) ? [...done, this.luckCur.mp] : done;
     },
-    get expRow() { return (this.S?.weeks || []).find((w) => w.mp === this.expWeekSel && w.team_id === this.teamSel && w.e0 != null); },
+    get expRow() {
+      if (this.expWeekSel === this.luckCur?.mp) return this.luckCurOf(this.teamSel);
+      return (this.S?.weeks || []).find((w) => w.mp === this.expWeekSel && w.team_id === this.teamSel && w.e0 != null);
+    },
+    get expRowTxt() {
+      const w = this.expRow; if (!w) return '';
+      return w.so_far ? `Week ${w.mp} so far (${this.luckCur.txt}): ${fmt.n(w.live_pts)}–${fmt.n(w.live_opp)} vs ${this.tname(w.opp_id)}, ${fmt.pct(w.win_prob, 0)} to win. Hottest: `
+        : `${w.result === 'W' ? 'Won' : 'Lost'} vs ${this.tname(w.opp_id)}. Hottest: `;
+    },
     waterfallChart() { return this.waterfallChartFor(this.expRow); },
     waterfallChartFor(w) {
       void this.themeTick;
       if (!w) return null;
+      if (w.so_far) w = { ...w, opp_pts: w.live_opp };   // the scoreboard right now, both sides
       const [neg, , pos] = RAMPS.div[this.dark ? 'dark' : 'light'];
       const steps = [{ label: 'Pregame expected', short: 'Exp.', v: w.e0, total: true },
-        ...this.expSteps.map((s) => ({ label: s.label, short: s.short, v: w[s.key] })), { label: 'Actual', short: 'Final', v: w.actual, total: true }];
+        ...this.expSteps.map((s) => ({ label: s.label, short: s.short, v: w[s.key] })),
+        ...(w.so_far && w.in_progress ? [{ label: 'Still playing (games in progress)', short: 'Live', v: w.in_progress }] : []),
+        { label: w.so_far ? 'Scoreboard so far' : 'Actual', short: w.so_far ? 'So far' : 'Final', v: w.so_far ? w.actual + (w.in_progress || 0) : w.actual, total: true }];
       let run = 0;
       const baseVals = [], vals = [];
       steps.forEach((s) => {
@@ -784,7 +804,7 @@ window.Legacy = {
               label: { show: true, position: 'top', color: TOK('--ink2'), fontSize: 11,
                        formatter: (p) => { const s = steps[p.dataIndex]; return s.total ? fmt.n(s.v) : fmt.signed(s.v, 0); } },
               markLine: w.opp_pts == null ? undefined : { silent: true, symbol: 'none', lineStyle: { color: TOK('--ink2'), type: 'solid', width: 1 },
-                label: { formatter: `Opponent ${fmt.n(w.opp_pts)}`, color: TOK('--ink2'), fontSize: 11, position: 'insideStartTop' }, data: [{ yAxis: w.opp_pts }] } },
+                label: { formatter: `Opponent${w.so_far ? ' so far' : ''} ${fmt.n(w.opp_pts)}`, color: TOK('--ink2'), fontSize: 11, position: 'insideStartTop' }, data: [{ yAxis: w.opp_pts }] } },
           ],
         },
         table: { cols: [{ label: 'Step' }, { label: 'Points', num: 1 }],
