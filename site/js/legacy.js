@@ -462,6 +462,11 @@ window.Legacy = {
     get coachingLosses() {
       return (this.S?.weeks || []).filter((w) => w.coaching_loss).sort((a, b) => (b.opt_pts - b.opp_pts) - (a.opt_pts - a.opp_pts));
     },
+    // the week in progress: teams trailing that would lead with their best lineup so far (not counted as losses)
+    get coachingTrailing() {
+      return Object.values(this.luckCur?.by || {}).filter((w) => w.opt_pts != null && w.opp_pts != null && w.pts < w.opp_pts && w.opt_pts > w.opp_pts)
+        .sort((a, b) => (b.opt_pts - b.opp_pts) - (a.opt_pts - a.opp_pts));
+    },
 
     // ---------- Games cap
     capChart() {

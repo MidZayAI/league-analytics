@@ -130,8 +130,25 @@ window.Viz = {
     const effs = W.map((w) => w.efficiency).filter((v) => v != null).sort((a, b) => a - b);
     const pctOf = (v) => { if (effs.length < 2) return 0.5; const below = effs.filter((x) => x < v).length, same = effs.filter((x) => x === v).length; return (below + 0.5 * same) / effs.length; };
     const maxU = Math.max(4, ...W.map(unused));
+    // the week in progress: its own dashed column, not in the season number
+    const C = this.luckCur, cur = C && !mps.includes(C.mp) && !(this.S.weeks.find((w) => w.mp === C.mp)?.playoff) ? C : null;
+    const cols = cur ? [...mps, cur.mp] : mps;
     const rows = this.teams.map((t) => {
-      const cells = mps.map((mp) => {
+      const cells = cols.map((mp) => {
+        if (cur && mp === cur.mp) {
+          const w = cur.by[t.team_id];
+          if (!w || w.gp == null) return { mp, txt: '', style: this.soFarCss.slice(2), title: '' };
+          if (mode === 'eff') {
+            if (w.efficiency == null) return { mp, txt: '–', style: this.soFarCss.slice(2), title: '' };
+            const tone = this.pctTone(pctOf(w.efficiency));
+            const missed = (w.missed_starts || []).map((m) => `${m.name} ${fmt.n(m.pts)}`).join(', ');
+            return { mp, txt: Math.round(w.efficiency * 100), style: `background: ${tone.bg}; color: ${tone.cls === 'neutral' ? 'var(--ink2)' : tone.color}` + this.soFarCss,
+              title: `Wk ${mp} so far (${cur.txt}): ${fmt.pct(w.efficiency)} of best (${fmt.n(w.pts)} of ${fmt.n(w.opt_pts)})` + (missed ? ` · missed: ${missed}` : '') + ' · not in the season number until the week ends' };
+          }
+          const left = Math.max(0, (w.cap ?? 0) - (w.gp ?? 0));
+          return { mp, txt: left, style: 'color: var(--ink2)' + this.soFarCss,
+            title: `Wk ${mp} so far (${cur.txt}): ${fmt.n(w.gp)} of ${w.cap} games used, ${left} left to play` };
+        }
         const w = by[`${t.team_id}-${mp}`];
         if (!w) return { mp, txt: '', style: '', title: '' };
         if (mode === 'eff') {
@@ -151,7 +168,7 @@ window.Viz = {
     });
     if (mode === 'eff') rows.sort((a, b) => (b.efficiency ?? 0) - (a.efficiency ?? 0));
     else rows.sort((a, b) => +a.sum - +b.sum);
-    return { mps, rows, sumLabel: mode === 'eff' ? 'Season' : 'Total' };
+    return { mps: cols, cur: cur?.mp ?? null, thru: cur?.txt, rows, sumLabel: mode === 'eff' ? 'Season' : 'Total' };
   },
   // weekly games cap as a strip of numbers; unusual weeks highlighted
   get vzCaps() {

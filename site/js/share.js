@@ -134,7 +134,8 @@ window.Share = {
       const G = this.vzWeekGrid; if (!G) return;
       const eff = this.vzGridMode === 'eff';
       o = { kind: 'grid', head: eff ? 'Coaching, week by week' : 'Unused games, week by week',
-        sub: `${sl(S)} · ` + (eff ? 'share of the best possible lineup each team captured · greener = better' : 'cap games left unused · red = games given away'),
+        sub: `${sl(S)} · ` + (eff ? 'share of the best possible lineup each team captured · greener = better' : 'cap games left unused · red = games given away')
+          + (G.cur ? ` · *week ${G.cur} so far, ${G.thru}` + (eff ? '' : ' (games left to play)') : ''),
         note: this.tk(eff ? 'eff' : 'unused'), grid: heat(G, S, G.sumLabel) };
     } else if (which === 'scores') {  // every team's score every week, shaded by where it ranked that week
       const G = this.vzScoreGrid; if (!G) return;

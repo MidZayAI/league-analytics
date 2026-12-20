@@ -4595,7 +4595,7 @@
         <div class="takeaway" x-show="vzGridMode === 'unused' && tk('unused')" x-text="tk('unused')"></div>
         <div x-show="!tv" class="scroll-x">
           <table class="htbl" x-show="vzWeekGrid">
-            <thead><tr><th></th><template x-for="mp in vzWeekGrid?.mps || []" :key="mp"><th x-text="mp"></th></template><th class="!text-right" x-text="vzWeekGrid?.sumLabel"></th></tr></thead>
+            <thead><tr><th></th><template x-for="mp in vzWeekGrid?.mps || []" :key="mp"><th :title="mp === vzWeekGrid?.cur ? `Week ${mp} so far, ${vzWeekGrid.thru}: not in the season number until it ends` + (vzGridMode === 'eff' ? '' : ' (shows games left to play)') : ''"><span x-text="mp"></span><span class="block text-[10px] font-normal leading-none" x-show="mp === vzWeekGrid?.cur" x-text="vzGridMode === 'eff' ? 'so far' : 'left'"></span></th></template><th class="!text-right" x-text="vzWeekGrid?.sumLabel"></th></tr></thead>
             <tbody>
               <template x-for="r in vzWeekGrid?.rows || []" :key="r.team_id">
                 <tr>
@@ -4641,6 +4641,17 @@
           <table class="tbl">
             <thead><tr><th>Wk</th><th>Team</th><th class="num">Scored</th><th class="num">Best possible</th><th>Opponent</th><th class="num">Opp scored</th><th>Biggest missed starts</th></tr></thead>
             <tbody>
+              <template x-for="w in coachingTrailing" :key="'cur-' + w.team_id">
+                <tr>
+                  <td class="text-muted whitespace-nowrap" x-text="w.mp + ' so far'"></td>
+                  <td class="font-medium"><span x-text="tname(w.team_id)"></span> <span class="chip !text-[11px] !py-0 whitespace-nowrap" style="outline: 1.5px dashed var(--axis); outline-offset: -1.5px" :title="`Week ${w.mp} isn't over (${luckCur?.txt}): trailing now, but their best lineup so far would lead. Not a coaching loss unless it ends that way.`">Trailing, could lead</span></td>
+                  <td class="num" x-text="fmt.n(w.pts)"></td>
+                  <td class="num" x-text="fmt.n(w.opt_pts)"></td>
+                  <td class="text-ink2" x-text="tname(w.opp_id)"></td>
+                  <td class="num" x-text="fmt.n(w.opp_pts)"></td>
+                  <td class="text-ink2 text-[12.5px]" x-text="(w.missed_starts || []).map(m => `${m.name} ${fmt.n(m.pts)}`).join(' · ')"></td>
+                </tr>
+              </template>
               <template x-for="w in coachingLosses" :key="w.mp + '-' + w.team_id">
                 <tr>
                   <td class="text-muted" x-text="w.mp + (w.playoff ? ' P' : '')"></td>
@@ -4654,7 +4665,7 @@
               </template>
             </tbody>
           </table>
-          <div x-show="!coachingLosses.length" class="text-sm text-muted py-2">No coaching losses this season.</div>
+          <div x-show="!coachingLosses.length && !coachingTrailing.length" class="text-sm text-muted py-2">No coaching losses this season.</div>
         </div>
       </div>
     </section>
@@ -4686,7 +4697,7 @@
           <div class="sub mb-3">Regular season. "Unfillable" = cap games a roster physically couldn't use (not enough players with NBA games), and the same for that team's opponents.</div>
           <div class="tbl-wrap">
             <table class="tbl">
-              <thead><tr><th>Team</th><th class="num">Used</th><th class="num">Use %</th><th class="num">Unfillable</th><th class="num">Opp unfill.</th><th class="num">Over</th></tr></thead>
+              <thead><tr><th>Team</th><th class="num">Used</th><th class="num">Use %</th><th class="num">Unfillable</th><th class="num">Opp unfill.</th><th class="num">Over</th><th class="num" x-show="luckCur" :title="`Week ${luckCur?.mp} so far (${luckCur?.txt}): games used of the cap. Not in the season columns until the week ends.`" x-text="`Wk ${luckCur?.mp} so far`"></th></tr></thead>
               <tbody>
                 <template x-for="t in teams" :key="t.team_id">
                   <tr>
@@ -4696,6 +4707,7 @@
                     <td class="num" x-text="fmt.n(t.cap_deficit)"></td>
                     <td class="num" x-text="fmt.n(t.opp_cap_deficit)"></td>
                     <td class="num"><span x-show="t.over_cap_weeks" class="down" x-text="'⚠ ' + t.over_cap_weeks"></span><span x-show="!t.over_cap_weeks" class="text-muted">–</span></td>
+                    <td class="num" x-show="luckCur"><span class="inline-block rounded px-1.5" style="outline: 1.5px dashed var(--axis); outline-offset: -1.5px" :class="luckCur?.by?.[t.team_id]?.over_cap && 'down'" x-text="luckCur?.by?.[t.team_id]?.gp != null ? `${fmt.n(luckCur.by[t.team_id].gp)}/${luckCur.by[t.team_id].cap}` : '–'"></span></td>
                   </tr>
                 </template>
               </tbody>
@@ -7102,7 +7114,7 @@
 </div>
 </template>
 <script src="js/core.js?v=7b40c0f56e"></script>
-<script src="js/legacy.js?v=1108c51d7a"></script>
+<script src="js/legacy.js?v=ccb4281601"></script>
 <script src="js/matchups.js?v=0fa76d2302"></script>
 <script src="js/teams.js?v=d251579f03"></script>
 <script src="js/league.js?v=c530c7f057"></script>
@@ -7119,10 +7131,10 @@
 <script src="js/oddswhy.js?v=186300a11f"></script>
 <script src="js/race.js?v=0e4a26e481"></script>
 <script src="js/luck.js?v=777005cdc1"></script>
-<script src="js/viz.js?v=2f83e3c134"></script>
+<script src="js/viz.js?v=efb9b18bee"></script>
 <script src="js/takeaways.js?v=695e0359ff"></script>
 <script src="js/health.js?v=330b21d411"></script>
-<script src="js/share.js?v=d8ab8e1e61"></script>
+<script src="js/share.js?v=88013e3d5b"></script>
 <script src="js/power.js?v=bf9d969ecf"></script>
 <script src="js/players.js?v=c741eae9b4"></script>
 <script src="js/scale.js?v=96e1341974"></script>
