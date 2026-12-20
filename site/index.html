@@ -4583,9 +4583,10 @@
       </div>
       <div class="card" x-data="{ tv: false }">
         <div class="flex flex-wrap items-start justify-between gap-3 mb-2">
-          <div><h3>Week by week</h3><div class="sub" x-text="vzGridMode === 'eff' ? 'Share of the best possible lineup each team captured, every week. Greener = better than most team-weeks this season. Hover a cell for missed starts.' : 'Cap games left unused each week. Red = games given away; · = used the full cap.'"></div></div>
+          <div><h3>Week by week</h3><div class="sub" x-text="vzGridMode === 'proc' ? 'Lineup and cap calls judged on the projections you had at the time, not on how games turned out. 50 = a typical team-week since 2021-22; greener = better calls. Season = percentile among team-seasons.' : vzGridMode === 'eff' ? 'Share of the best possible lineup each team captured, every week (with hindsight). Greener = better than most team-weeks this season. Hover a cell for missed starts.' : 'Cap games left unused each week. Red = games given away; · = used the full cap.'"></div></div>
           <div class="flex items-center gap-1.5">
             <button class="chip" :class="vzGridMode === 'eff' && 'accent'" @click="vzGridMode = 'eff'">Coaching %</button>
+            <button class="chip" :class="vzGridMode === 'proc' && 'accent'" @click="vzGridMode = 'proc'" title="Lineup calls judged on projections known at the time (no hindsight)">Process</button>
             <button class="chip" :class="vzGridMode === 'unused' && 'accent'" @click="vzGridMode = 'unused'">Unused games</button>
             <button class="btn-ghost" @click="tv = !tv" x-text="tv ? 'Grid' : 'Table'"></button>
             <button class="btn-ghost !text-ink font-semibold" @click="shareLeague('cweeks')">Share</button>
@@ -4593,9 +4594,10 @@
         </div>
         <template x-if="vzGridMode === 'eff'"><div><div class="takeaway" x-show="tk('eff')" x-text="tk('eff')"></div><div class="takeaway" x-show="tk('bench')" x-text="tk('bench')"></div></div></template>
         <div class="takeaway" x-show="vzGridMode === 'unused' && tk('unused')" x-text="tk('unused')"></div>
+        <div class="takeaway" x-show="vzGridMode === 'proc' && tk('proc')" x-text="tk('proc')"></div>
         <div x-show="!tv" class="scroll-x">
           <table class="htbl" x-show="vzWeekGrid">
-            <thead><tr><th></th><template x-for="mp in vzWeekGrid?.mps || []" :key="mp"><th :title="mp === vzWeekGrid?.cur ? `Week ${mp} so far, ${vzWeekGrid.thru}: not in the season number until it ends` + (vzGridMode === 'eff' ? '' : ' (shows games left to play)') : ''"><span x-text="mp"></span><span class="block text-[10px] font-normal leading-none" x-show="mp === vzWeekGrid?.cur" x-text="vzGridMode === 'eff' ? 'so far' : 'left'"></span></th></template><th class="!text-right" x-text="vzWeekGrid?.sumLabel"></th></tr></thead>
+            <thead><tr><th></th><template x-for="mp in vzWeekGrid?.mps || []" :key="mp"><th :title="mp === vzWeekGrid?.cur ? `Week ${mp} so far, ${vzWeekGrid.thru}: not in the season number until it ends` + (vzGridMode === 'unused' ? ' (shows games left to play)' : '') : ''"><span x-text="mp"></span><span class="block text-[10px] font-normal leading-none" x-show="mp === vzWeekGrid?.cur" x-text="vzGridMode === 'unused' ? 'left' : 'so far'"></span></th></template><th class="!text-right" x-text="vzWeekGrid?.sumLabel"></th></tr></thead>
             <tbody>
               <template x-for="r in vzWeekGrid?.rows || []" :key="r.team_id">
                 <tr>
@@ -4607,7 +4609,7 @@
             </tbody>
           </table>
         </div>
-        <div x-show="tv" x-html="vzGridMode === 'eff' ? tableHtml(effHeatChart()) : tableHtml(unusedChart())"></div>
+        <div x-show="tv" x-html="vzGridMode === 'proc' ? tableHtml(procTable()) : vzGridMode === 'eff' ? tableHtml(effHeatChart()) : tableHtml(unusedChart())"></div>
       </div>
       <div class="card" x-data="{ tv: false }" x-show="processRows.length > 1">
         <div class="flex items-start justify-between gap-3 mb-2">
@@ -7131,10 +7133,10 @@
 <script src="js/oddswhy.js?v=186300a11f"></script>
 <script src="js/race.js?v=0e4a26e481"></script>
 <script src="js/luck.js?v=777005cdc1"></script>
-<script src="js/viz.js?v=efb9b18bee"></script>
-<script src="js/takeaways.js?v=695e0359ff"></script>
+<script src="js/viz.js?v=65e3dedfd7"></script>
+<script src="js/takeaways.js?v=d68ed9b288"></script>
 <script src="js/health.js?v=330b21d411"></script>
-<script src="js/share.js?v=88013e3d5b"></script>
+<script src="js/share.js?v=6c521b3c90"></script>
 <script src="js/power.js?v=bf9d969ecf"></script>
 <script src="js/players.js?v=c741eae9b4"></script>
 <script src="js/scale.js?v=96e1341974"></script>

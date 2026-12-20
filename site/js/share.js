@@ -132,11 +132,11 @@ window.Share = {
           marks: [{ cls: 'tick', style: r.norm }] })) };
     } else if (which === 'cweeks') {  // League › Coaching: coaching % or unused cap games, week by week
       const G = this.vzWeekGrid; if (!G) return;
-      const eff = this.vzGridMode === 'eff';
-      o = { kind: 'grid', head: eff ? 'Coaching, week by week' : 'Unused games, week by week',
-        sub: `${sl(S)} · ` + (eff ? 'share of the best possible lineup each team captured · greener = better' : 'cap games left unused · red = games given away')
-          + (G.cur ? ` · *week ${G.cur} so far, ${G.thru}` + (eff ? '' : ' (games left to play)') : ''),
-        note: this.tk(eff ? 'eff' : 'unused'), grid: heat(G, S, G.sumLabel) };
+      const mode = this.vzGridMode, eff = mode === 'eff', pr = mode === 'proc';
+      o = { kind: 'grid', head: pr ? 'Process, week by week' : eff ? 'Coaching, week by week' : 'Unused games, week by week',
+        sub: `${sl(S)} · ` + (pr ? 'lineup calls on projections known at the time · 50 = typical team-week' : eff ? 'share of the best possible lineup each team captured · greener = better' : 'cap games left unused · red = games given away')
+          + (G.cur ? ` · *week ${G.cur} so far, ${G.thru}` + (mode === 'unused' ? ' (games left to play)' : '') : ''),
+        note: this.tk(pr ? 'proc' : eff ? 'eff' : 'unused'), grid: heat(G, S, G.sumLabel) };
     } else if (which === 'scores') {  // every team's score every week, shaded by where it ranked that week
       const G = this.vzScoreGrid; if (!G) return;
       o = { kind: 'grid', head: 'Every score, every week', sub: `${sl(S)} · shaded by rank that week · outlined = week's high`,

@@ -155,6 +155,15 @@ window.Takeaways = {
     const wks = (t) => Math.max(1, t.w + t.l + t.t);
     return `${hi.name} left the most on the bench: ${fmt.n(hi.bench_lost)} pts, about ${fmt.n(hi.bench_lost / wks(hi))} a week. ${lo.name} left the least (${fmt.n(lo.bench_lost)}).`;
   },
+  _tk_proc() {
+    const R = this.processRows.filter((r) => r.pp != null); if (R.length < 2) return '';
+    const hi = R.reduce((a, b) => (b.pp > a.pp ? b : a)), lo = R.reduce((a, b) => (b.pp < a.pp ? b : a));
+    let s = `Best calls: ${hi.name} (better than ${Math.round(hi.pp * 100)}% of team-seasons). Shakiest: ${lo.name} (${Math.round(lo.pp * 100)}%).`;
+    const gap = R.filter((r) => r.rp != null).map((r) => ({ r, d: r.pp - r.rp })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
+    if (gap && Math.abs(gap.d) >= 0.25) s += ` ${gap.r.name}: process ${Math.round(gap.r.pp * 100)} vs Coaching % ${Math.round(gap.r.rp * 100)}, `
+      + (gap.d > 0 ? 'good calls that hindsight makes look worse.' : 'results that look better than the calls behind them.');
+    return s;
+  },
   _tk_process() {
     const R = this.processRows; if (R.length < 2) return '';
     const unlucky = R.filter((r) => this.processQuad(r, R) === 'Good calls, bad breaks').map((r) => r.name);

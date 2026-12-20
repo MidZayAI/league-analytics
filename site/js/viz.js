@@ -133,11 +133,23 @@ window.Viz = {
     // the week in progress: its own dashed column, not in the season number
     const C = this.luckCur, cur = C && !mps.includes(C.mp) && !(this.S.weeks.find((w) => w.mp === C.mp)?.playoff) ? C : null;
     const cols = cur ? [...mps, cur.mp] : mps;
+    // Process: lineup & cap calls judged on the projections known at the time, as a percentile of every team-week since 2021-22
+    const proc = (w, mp, so) => {
+      const p = w.pct?.lineup, g = so ? w.games_used : w.gp;
+      if (p == null) return { mp, txt: '–', style: so ? this.soFarCss.slice(2) : '', title: '' };
+      const tone = this.pctTone(p), ppg = g ? w.lineup2 / g : null;
+      return { mp, txt: Math.round(p * 100), style: `background: ${tone.bg}; color: ${tone.cls === 'neutral' ? 'var(--ink2)' : tone.color}` + (so ? this.soFarCss : ''),
+        title: `Wk ${mp}${so ? ` so far (${cur.txt})` : ''}: lineup calls better than ${Math.round(p * 100)}% of team-weeks since 2021-22`
+          + (ppg != null ? ` · ${fmt.signed(ppg, 1)} pts/game vs projections (${fmt.signed(w.lineup2, 0)} pts)` : '')
+          + ' · judged on projections known at the time, not how games turned out' + (so ? ' · not in the season number until the week ends' : '') };
+    };
+    const pp = mode === 'proc' ? Object.fromEntries(this.processRows.map((r) => [r.team_id, r.pp])) : {};
     const rows = this.teams.map((t) => {
       const cells = cols.map((mp) => {
         if (cur && mp === cur.mp) {
           const w = cur.by[t.team_id];
           if (!w || w.gp == null) return { mp, txt: '', style: this.soFarCss.slice(2), title: '' };
+          if (mode === 'proc') return proc(w, mp, true);
           if (mode === 'eff') {
             if (w.efficiency == null) return { mp, txt: '–', style: this.soFarCss.slice(2), title: '' };
             const tone = this.pctTone(pctOf(w.efficiency));
@@ -151,6 +163,7 @@ window.Viz = {
         }
         const w = by[`${t.team_id}-${mp}`];
         if (!w) return { mp, txt: '', style: '', title: '' };
+        if (mode === 'proc') return proc(w, mp, false);
         if (mode === 'eff') {
           if (w.efficiency == null) return { mp, txt: '–', style: '', title: '' };
           const tone = this.pctTone(pctOf(w.efficiency));
@@ -163,12 +176,19 @@ window.Viz = {
           title: `Wk ${mp}: ${fmt.n(w.gp)} of ${w.cap} games used` + (w.over_cap ? ' · over the cap' : '') };
       });
       const tw = W.filter((w) => w.team_id === t.team_id);
-      const sum = mode === 'eff' ? (t.efficiency != null ? fmt.pct(t.efficiency) : '–') : String(tw.reduce((s, w) => s + unused(w), 0));
-      return { ...t, cells, sum };
+      const sum = mode === 'proc' ? (pp[t.team_id] != null ? String(Math.round(pp[t.team_id] * 100)) : '–')
+        : mode === 'eff' ? (t.efficiency != null ? fmt.pct(t.efficiency) : '–') : String(tw.reduce((s, w) => s + unused(w), 0));
+      return { ...t, cells, sum, pp: pp[t.team_id] };
     });
-    if (mode === 'eff') rows.sort((a, b) => (b.efficiency ?? 0) - (a.efficiency ?? 0));
+    if (mode === 'proc') rows.sort((a, b) => (b.pp ?? -1) - (a.pp ?? -1));
+    else if (mode === 'eff') rows.sort((a, b) => (b.efficiency ?? 0) - (a.efficiency ?? 0));
     else rows.sort((a, b) => +a.sum - +b.sum);
-    return { mps: cols, cur: cur?.mp ?? null, thru: cur?.txt, rows, sumLabel: mode === 'eff' ? 'Season' : 'Total' };
+    return { mps: cols, cur: cur?.mp ?? null, thru: cur?.txt, rows, sumLabel: mode === 'unused' ? 'Total' : 'Season' };
+  },
+  procTable() {
+    const G = this.vzWeekGrid; if (!G) return null;
+    return { table: { cols: [{ label: 'Team' }, ...G.mps.map((mp) => ({ label: mp === G.cur ? `Wk ${mp} so far` : `Wk ${mp}`, num: 1 })), { label: 'Season', num: 1 }],
+      rows: G.rows.map((r) => [r.name, ...r.cells.map((c) => c.txt), r.sum]) } };
   },
   // weekly games cap as a strip of numbers; unusual weeks highlighted
   get vzCaps() {
