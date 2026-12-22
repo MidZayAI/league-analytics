@@ -1,26 +1,26 @@
 {
  "v": 2,
- "updated_at": "2026-12-22T04:54:25+00:00",
+ "updated_at": "2026-12-22T05:04:35+00:00",
  "market": [
-  0.114,
+  0.108,
   0.065,
-  0.821
+  0.827
  ],
- "market_n": 796,
+ "market_n": 810,
  "market_rmse": {
-  "model": 12.78,
-  "sleeper": 12.78,
-  "market": 12.53,
-  "blend": 12.53
+  "model": 12.75,
+  "sleeper": 12.74,
+  "market": 12.49,
+  "blend": 12.5
  },
  "nomarket": [
-  0.518,
-  0.482
+  0.512,
+  0.488
  ],
- "nomarket_n": 1004,
+ "nomarket_n": 1020,
  "nomarket_rmse": {
-  "model": 12.49,
-  "sleeper": 12.53,
-  "blend": 12.39
+  "model": 12.47,
+  "sleeper": 12.5,
+  "blend": 12.36
  }
 }
