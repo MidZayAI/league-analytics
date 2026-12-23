@@ -347,7 +347,7 @@ window.Legacy = {
         .map((r) => { const P = this.history?.pools || {}, pp = grade.pct(P.process, r.process), rp = grade.pct(P.results, r.results);
           return { ...r, pp, pg: grade.of(pp), rp, rg: grade.of(rp) }; })
         .map((r, _, R) => ({ ...r, quad: this.processQuad(r, R) }))
-        .sort((a, b) => (b.pp ?? b.process) - (a.pp ?? a.process));
+        .sort((a, b) => b.process - a.process);
     },
     quadColor(q) { return { 'Good calls, paid off': 'var(--good)', 'Good calls, bad breaks': 'var(--warn)', 'Lucky breaks': 'var(--ink2)', Rough: 'var(--bad)' }[q] || 'var(--muted)'; },
     get processHeadline() {
@@ -711,7 +711,7 @@ window.Legacy = {
       const T = this.expTeams;
       if (!T.length) return null;
       const avg = (k) => T.reduce((s, t) => s + (t[k] || 0), 0) / T.length;
-      return Object.fromEntries(['e0', 'availability', 'moves', 'lineup', 'breakouts', 'hot_cold', 'x_actual'].map((k) => [k, avg(k)]));
+      return Object.fromEntries(['e0x', 'availability', 'moves', 'lineup', 'breakouts', 'hot_cold', 'x_actual'].map((k) => [k, avg(k)]));
     },
     get expTiles() {
       const T = this.expTeams;
@@ -745,7 +745,7 @@ window.Legacy = {
           tooltip: { ...base().tooltip, trigger: 'axis', axisPointer: { type: 'shadow', axis: 'y', shadowStyle: { color: 'rgba(128,128,128,.08)' } },
             formatter: (ps) => { const t = T[ps[0].dataIndex];
               return `<b>${esc(t.name)}</b>` + this.expSteps.map((s) => tipRow(s.label, fmt.signed(t[s.key], 0))).join('')
-                + tipRow('Pregame expected → actual', `${fmt.n(t.e0)} → ${fmt.n(t.x_actual)}`); } },
+                + tipRow('Pregame expected → actual', `${fmt.n(t.e0x)} → ${fmt.n(t.x_actual)}`); } },
           xAxis: axis({ type: 'value' }),
           yAxis: catAxis(T.map((t) => t.name), { axisLine: { show: false }, axisLabel: { color: TOK('--ink2'), fontSize: 12 } }),
           series: this.expSteps.map((s) => ({
@@ -781,7 +781,7 @@ window.Legacy = {
       if (!w) return null;
       if (w.so_far) w = { ...w, opp_pts: w.live_opp };   // the scoreboard right now, both sides
       const [neg, , pos] = RAMPS.div[this.dark ? 'dark' : 'light'];
-      const steps = [{ label: 'Pregame expected', short: 'Exp.', v: w.e0, total: true },
+      const steps = [{ label: 'Pregame expected', short: 'Exp.', v: w.e0x, total: true },
         ...this.expSteps.map((s) => ({ label: s.label, short: s.short, v: w[s.key] })),
         ...(w.so_far && w.in_progress ? [{ label: 'Still playing (games in progress)', short: 'Live', v: w.in_progress }] : []),
         { label: w.so_far ? 'Scoreboard so far' : 'Actual', short: w.so_far ? 'So far' : 'Final', v: w.so_far ? w.actual + (w.in_progress || 0) : w.actual, total: true }];
@@ -794,7 +794,7 @@ window.Legacy = {
         vals.push({ value: Math.abs(s.v), itemStyle: { color: s.v >= 0 ? pos : neg, borderRadius: 4 } });
         run += s.v;
       });
-      const minY = Math.min(...baseVals.filter((v, i) => !steps[i].total), w.e0, w.actual, w.opp_pts ?? Infinity);
+      const minY = Math.min(...baseVals.filter((v, i) => !steps[i].total), w.e0x, w.actual, w.opp_pts ?? Infinity);
       return {
         option: {
           ...base(), grid: { ...base().grid, top: 24, right: 16 },

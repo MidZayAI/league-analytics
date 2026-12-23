@@ -194,7 +194,7 @@ window.Teams = {
   seasonWaterfall() {
     const t = this.T;
     if (!t || t.e0 == null) return null;
-    return this.waterfallChartFor({ e0: t.e0, availability: t.availability, moves: t.moves, lineup: t.lineup,
+    return this.waterfallChartFor({ e0x: t.e0x, availability: t.availability, moves: t.moves, lineup: t.lineup,
                                     breakouts: t.breakouts, hot_cold: t.hot_cold, actual: t.x_actual });
   },
 };

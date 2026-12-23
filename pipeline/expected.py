@@ -1,14 +1,20 @@
 """Expected points: how a team should have scored in a matchup, and why it didn't.
 
-Every team-week is split into steps that add up exactly to the actual score:
-  E0  pregame expected     week-start roster, chance-to-play, cap (the predictor before day 1)
-  E1  + availability       same roster, but who actually played
-  E2  + roster moves       actual daily rosters (pickups/drops), who actually played
-  E3  + lineup & cap       projected points of the games that actually counted
-  E4  + breakouts          those games at each player's actual season average (better or worse
-                           this season than expected going in: breakouts, rookies, declines)
-  Act + hot/cold           actual points of those games (week-to-week swings around a player's
-                           own season level; sums to about 0 over a season apart from timing)
+Every team-week is valued under the games cap with every slot filled: by the best available games, then by
+a replacement-level free agent (repl) when the roster runs out (week_value). A missed game therefore costs the
+player's points minus the next-best option's, never his full points, and an unused slot is not a loss until the
+week ends. With the week-start roster:
+  V0  value before day 1 (every game a chance to play)     V1  same, with the absences so far known
+  Vr  what the cap games not used yet are still worth (0 once the week is over)
+Steps (add up exactly to the actual score):
+  Expected     V0 - Vr (whole-week view: V0)
+  Who played   V1 - V0
+  Lineup & cap projected points of the games that counted (a pickup counts as repl) + Vr - V1
+  Pickups      their points above repl       Unused  each empty cap game costs repl (finished weeks)
+  vs projection  actual minus projected, everyone else's counted games
+The older split (moves / lineup / breakouts / hot-cold) starts from the same Expected and Who played:
+  E3 projected points of the games that counted; E4 those games at each player's season average
+e0 (no replacement fill) stays the pregame expectation other models use.
 
 Player projections (mu, chance to play) come from the backtested HistoryModel as of the start of
 the week, so nothing uses hindsight. Lineups follow simulate.allocate (best 10 a day, then the
@@ -24,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from simulate import allocate  # noqa: E402
 
 E0_SIMS = 4000
-E1_SIMS = 400
+V_SIMS = 1500    # availability draws for week_value; every version of a week shares them, so noise cancels
 
 
 def expected_value(cands, cap, sims, rng):
@@ -39,6 +45,16 @@ def expected_value(cands, cap, sims, rng):
         avail = rng.random((sims, n)) < p
     start = allocate(avail, mu, sp, cap).mean(axis=0)
     return float((mu * start).sum()), start
+
+
+def week_value(mu, sp, avail, cap, repl):
+    """Projected points of a week's cap games: the roster's best available games, open slots at replacement level."""
+    if cap <= 0:
+        return 0.0
+    if len(mu) == 0:
+        return float(cap * repl)
+    keep = allocate(avail, mu, sp, cap)
+    return float((keep * mu).sum(axis=1).mean() + (cap - keep.sum(axis=1)).mean() * repl)
 
 
 class SeasonContext:
@@ -131,7 +147,7 @@ def logged_game_mu(dates, daily):
 def week_breakdown(ctx, tid, mp, week_days, cap, rng, done_days=None, partial_day=None, game_mu=None, cv=None,
                    repl=None, final=None):
     """Breakdown for one team-week. done_days limits it to the days played so far (live view);
-    then E1/E2 get the same number of games the team has actually used so far.
+    cap games not used yet keep their value (they aren't lost), so benching or waiting isn't bad luck.
     partial_day=(sp, pro_team_ids): on that day (today) only games of those NBA teams count, i.e.
     games that are final; games still in progress stay out so half a game isn't judged as a whole one.
     game_mu: {(player_id, sp): pre-game projection for that game} (betting lines + projections); games
@@ -160,7 +176,7 @@ def week_breakdown(ctx, tid, mp, week_days, cap, rng, done_days=None, partial_da
 
     td = td[[keep(sp, pro) for sp, pro in zip(td.sp, td.pro)]]
     counted = td[td.counted & td.sp.isin(done)]
-    cap_eff = cap if done_days is None else int(counted.gp.sum())
+    cap_eff = cap if done_days is None else int(counted.gp.sum())  # for talent
 
     def cands(rows):
         return pd.DataFrame(rows, columns=["sp", "mu", "p", "player_id"])
@@ -173,21 +189,31 @@ def week_breakdown(ctx, tid, mp, week_days, cap, rng, done_days=None, partial_da
     in_scope = [sp in done and keep(sp, pro) for sp, pro in zip(c0.sp, c0.pro)]
     e0 = float((c0.mu * s0)[in_scope].sum()) if len(c0) else 0.0
 
-    # E1: week-start roster with real availability (unknown after a drop to free agency -> p)
-    rows = []
-    for r in roster0.itertuples():
-        for sp in done:
-            gp = ctx.played.get((sp, r.player_id))
-            # a game he actually played counts even when his listed NBA team (current team, not the
-            # team at the time, after a trade) had no game that day
-            if (r.pro in ctx.games.get(sp, ()) or (gp or 0) > 0) and keep(sp, r.pro):
-                rows.append((sp, m(r.player_id, sp), p[r.player_id] if gp is None else float(gp > 0), r.player_id))
-    e1, _ = expected_value(cands(rows), cap_eff, E1_SIMS, rng)
-
-    # E2: actual daily rosters, real availability, best use of the cap by projection
     have = td[td.sp.isin(done) & (td.gp > 0)].drop_duplicates(["sp", "player_id"])
-    e2, _ = expected_value(cands([(r.sp, m(r.player_id, r.sp), 1.0, r.player_id) for r in have.itertuples()]),
-                           cap_eff, 1, rng)
+    used = int(counted.gp.sum())
+    R = float(repl) if repl else float(ctx.model.repl)
+    left = max(int(cap) - used, 0)
+    # the week-start roster's games. A game he actually played counts even when his listed NBA team (current
+    # team, not the team at the time, after a trade) had no game that day
+    G = [(sp, m(r.player_id, sp), p[r.player_id], r.player_id, sp in done and keep(sp, r.pro)) for r in roster0.itertuples()
+         for sp in week_days if r.pro in ctx.games.get(sp, ()) or (ctx.played.get((sp, r.player_id)) or 0) > 0]
+    g_sp, g_mu, g_p = (np.array([g[i] for g in G], dtype=float) for i in range(3))
+    g_pid, past = np.array([g[3] for g in G], dtype=int), np.array([g[4] for g in G], dtype=bool)
+    # played or not, for games already past (unknown after a drop to free agency -> chance to play)
+    gp_of = [ctx.played.get((g[0], g[3])) if g[4] else None for g in G]
+    vrng = np.random.default_rng([ctx.season, int(mp), int(tid)])
+    pre = vrng.random((V_SIMS, len(G))) < g_p
+    known = pre.copy()
+    for i, gp in enumerate(gp_of):
+        if gp is not None:
+            known[:, i] = gp > 0
+    v0 = week_value(g_mu, g_sp, pre, cap, R)
+    v1 = week_value(g_mu, g_sp, known, cap, R)
+    vr = week_value(g_mu[~past], g_sp[~past], pre[:, ~past], left, R)
+    # same with the actual daily rosters for the days played (pickups/drops)
+    h_mu = np.array([m(r.player_id, r.sp) for r in have.itertuples()], dtype=float)
+    v2 = week_value(np.r_[h_mu, g_mu[~past]], np.r_[have.sp.to_numpy(float), g_sp[~past]],
+                    np.c_[np.ones((V_SIMS, len(h_mu)), bool), pre[:, ~past]], cap, R)
     # proven roster strength: the best use of the cap with the games actually played, each valued at
     # the player's season average (no hot/cold weeks, no lineup mistakes; injuries still count)
     talent, _ = expected_value(cands([(r.sp, float(ctx.season_avg.get(r.player_id, m(r.player_id, r.sp))), 1.0, r.player_id)
@@ -202,21 +228,20 @@ def week_breakdown(ctx, tid, mp, week_days, cap, rng, done_days=None, partial_da
     players["breakout"] = players.lvl - players.exp
     players["diff"] = players.pts - players.lvl  # hot (+) / cold (-) vs his own season level
 
-    out = {"team_id": tid, "mp": mp, "e0": e0, "e1": e1, "e2": e2, "e3": e3, "e4": e4, "actual": actual,
-           "availability": e1 - e0, "moves": e2 - e1, "lineup": e3 - e2, "breakouts": e4 - e3, "hot_cold": actual - e4,
-           "days_done": len(done), "games_used": int(counted.gp.sum())}
-    parts = out["e0"] + out["availability"] + out["moves"] + out["lineup"] + out["breakouts"] + out["hot_cold"]
+    if final is None:
+        final = done_days is None
+    start_v = v0 if final else v0 - vr   # a finished week is expected to fill the whole cap
+    out = {"team_id": tid, "mp": mp, "e0": e0, "e0x": start_v, "e3": e3, "e4": e4, "actual": actual,
+           "availability": v1 - v0, "moves": v2 - v1, "lineup": e3 - (start_v + v2 - v0), "breakouts": e4 - e3,
+           "hot_cold": actual - e4, "days_done": len(done), "games_used": used}
+    parts = out["e0x"] + out["availability"] + out["moves"] + out["lineup"] + out["breakouts"] + out["hot_cold"]
     assert abs(parts - actual) < 1e-6, (tid, mp, parts, actual)
 
     # v2 steps: unused cap games cost a replacement-level player's points; pickups are judged against
     # that same replacement level; vs projection covers everyone else's counted games
-    R = float(repl) if repl else float(ctx.model.repl)
-    if final is None:
-        final = done_days is None
     in0 = set(roster0.player_id)
     added_ids = set(have.player_id) - in0
-    used = int(counted.gp.sum())
-    u = max(int(cap) - used, 0) if final else 0
+    u = left if final else 0
     pick = cg.player_id.isin(added_ids).to_numpy()
     out["repl"] = round(R, 2)
     # cap games the roster couldn't fill even with every game played: that's a decision (stream someone),
@@ -225,7 +250,6 @@ def week_breakdown(ctx, tid, mp, week_days, cap, rng, done_days=None, partial_da
     out["talent"] = float(talent) + open_slots * R
     out["unused_games"] = u
     out["unused"] = -u * R
-    out["e0x"] = e0 + u * R
     out["pickups"] = float((cg.pts[pick] - R).sum())
     out["perf2"] = float((cg.pts[~pick] - cg.mu[~pick]).sum())
     out["lineup2"] = actual - out["e0x"] - out["availability"] - out["pickups"] - out["unused"] - out["perf2"]
@@ -234,14 +258,19 @@ def week_breakdown(ctx, tid, mp, week_days, cap, rng, done_days=None, partial_da
 
     if game_mu is not None:  # live view: the players behind each step
         name = dict(zip(td.player_id, td.name))
-        # missed games: week-start players sitting out games their NBA team played
+        # missed games: week-start players sitting out games their NBA team played. lost = what the week was
+        # worth with him minus without those games (his points above whoever takes the cap game)
         c0 = c0.assign(start=s0)
+        out["slot"] = round(v0 - week_value(g_mu, g_sp, pre, int(cap) - 1, R), 1)  # what one more cap game was worth
         missed = {}
         for r in c0[in_scope].itertuples():
             if ctx.played.get((r.sp, r.player_id)) == 0:
                 x = missed.setdefault(int(r.player_id), {"id": int(r.player_id), "name": name.get(r.player_id), "games": 0, "lost": 0.0})
                 x["games"] += 1
-                x["lost"] += float(r.mu * r.start)
+        for pid, x in missed.items():
+            without = pre.copy()
+            without[:, [i for i, gp in enumerate(gp_of) if gp == 0 and g_pid[i] == pid]] = False
+            x["lost"] = v0 - week_value(g_mu, g_sp, without, cap, R)
         out["missed"] = sorted(missed.values(), key=lambda x: -x["lost"])[:4]
         # roster moves: who came in (games played, points that counted) and who went out
         by_p = counted.groupby("player_id").pts.sum().to_dict()

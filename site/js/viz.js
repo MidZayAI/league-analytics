@@ -99,7 +99,7 @@ window.Viz = {
     if (!T.length) return [];
     const S = this.vzSteps;
     const m = Math.max(...T.flatMap((t) => [S.reduce((s, x) => s + Math.max(0, t[x.key] || 0), 0), S.reduce((s, x) => s - Math.min(0, t[x.key] || 0), 0)])) || 1;
-    return T.map((t) => ({ ...t, net: t.x_actual - t.e0 }))
+    return T.map((t) => ({ ...t, net: t.x_actual - t.e0x }))
       .sort((a, b) => b.net - a.net)
       .map((t, i) => ({ ...t, rank: i + 1, tone: this.signTone(t.net, 50),
         segs: this.stackSegs(S.map((s) => ({ key: s.key, label: s.label, v: t[s.key] || 0, color: s.color })), m) }));
@@ -180,7 +180,7 @@ window.Viz = {
         : mode === 'eff' ? (t.efficiency != null ? fmt.pct(t.efficiency) : '–') : String(tw.reduce((s, w) => s + unused(w), 0));
       return { ...t, cells, sum, pp: pp[t.team_id] };
     });
-    if (mode === 'proc') rows.sort((a, b) => (b.pp ?? -1) - (a.pp ?? -1));
+    if (mode === 'proc') { const at = this.processRows.map((r) => r.team_id); rows.sort((a, b) => at.indexOf(a.team_id) - at.indexOf(b.team_id)); }
     else if (mode === 'eff') rows.sort((a, b) => (b.efficiency ?? 0) - (a.efficiency ?? 0));
     else rows.sort((a, b) => +a.sum - +b.sum);
     return { mps: cols, cur: cur?.mp ?? null, thru: cur?.txt, rows, sumLabel: mode === 'unused' ? 'Total' : 'Season' };

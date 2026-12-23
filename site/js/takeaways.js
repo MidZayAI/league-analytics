@@ -157,7 +157,7 @@ window.Takeaways = {
   },
   _tk_proc() {
     const R = this.processRows.filter((r) => r.pp != null); if (R.length < 2) return '';
-    const hi = R.reduce((a, b) => (b.pp > a.pp ? b : a)), lo = R.reduce((a, b) => (b.pp < a.pp ? b : a));
+    const hi = R[0], lo = R[R.length - 1];  // sorted by process, so ties go to the better one
     let s = `Best calls: ${hi.name} (better than ${Math.round(hi.pp * 100)}% of team-seasons). Shakiest: ${lo.name} (${Math.round(lo.pp * 100)}%).`;
     const gap = R.filter((r) => r.rp != null).map((r) => ({ r, d: r.pp - r.rp })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
     if (gap && Math.abs(gap.d) >= 0.25) s += ` ${gap.r.name}: process ${Math.round(gap.r.pp * 100)} vs Coaching % ${Math.round(gap.r.rp * 100)}, `

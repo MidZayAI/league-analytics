@@ -5619,7 +5619,7 @@
       <div class="card !py-3 text-sm text-ink2">
         <b class="text-ink">How a score is broken down:</b> we start from what each roster was <b class="text-ink">expected</b> to score before the week, using each player's
         projected average and chance to play (same model as the predictor, using only information known at the time). Then we add, step by step:
-        <b class="text-ink">availability</b> (who actually played), <b class="text-ink">roster moves</b> (pickups and drops),
+        <b class="text-ink">availability</b> (who actually played; a missed game costs his points minus the next-best option's, since the cap game goes to someone else), <b class="text-ink">roster moves</b> (pickups and drops),
         <b class="text-ink">lineup &amp; cap</b> (which games you actually used vs. the best use of the cap), <b class="text-ink">breakouts</b> (players who were simply better or worse this season than expected going in) and <b class="text-ink">hot/cold</b> (week-to-week swings around each player's own season average; close to zero over a season).
         The steps always add up exactly to the real score.
         <span x-show="season === meta?.seasons?.[0]" class="block mt-1.5 down">⚠ Lower confidence: there's no earlier season to base projections on, so breakouts are overstated this year.</span>
@@ -5652,7 +5652,7 @@
               <template x-for="t in expTeams" :key="t.team_id">
                 <tr>
                   <td class="font-medium" x-text="t.name"></td>
-                  <td class="num" x-text="fmt.n(t.e0)"></td>
+                  <td class="num" x-text="fmt.n(t.e0x)"></td>
                   <template x-for="k in ['availability', 'moves', 'lineup', 'breakouts', 'hot_cold']" :key="k">
                     <td class="num" :class="signClass(t[k] - expAvg[k], 25)" x-text="fmt.signed(t[k], 0)"></td>
                   </template>
@@ -5663,7 +5663,7 @@
               </template>
               <tr style="background: var(--wash)">
                 <td class="text-ink2">League average</td>
-                <td class="num text-ink2" x-text="fmt.n(expAvg?.e0)"></td>
+                <td class="num text-ink2" x-text="fmt.n(expAvg?.e0x)"></td>
                 <template x-for="k in ['availability', 'moves', 'lineup', 'breakouts', 'hot_cold']" :key="k"><td class="num text-ink2" x-text="fmt.signed(expAvg?.[k], 0)"></td></template>
                 <td class="num text-ink2" x-text="fmt.n(expAvg?.x_actual)"></td><td></td><td></td>
               </tr>
@@ -5687,7 +5687,7 @@
                 <a class="rr" :href="vzHref(r.team_id)">
                   <span class="rr-rank" x-text="r.rank"></span>
                   <img class="logo rr-logo" :src="logoOf(r.team_id)" :style="`--ring: ${teamColor(r.team_id)}`" alt="" loading="lazy" @error="$el.src = avatarOf(r.team_id)">
-                  <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="`expected ${fmt.n(r.e0)} → scored ${fmt.n(r.x_actual)}`"></span></span>
+                  <span class="rr-who"><span class="rr-name" x-text="r.name"></span><span class="rr-sub" x-text="`expected ${fmt.n(r.e0x)} → scored ${fmt.n(r.x_actual)}`"></span></span>
                   <span class="rr-track div" :title="r.segs.map((g) => `${g.label} ${fmt.signed(g.v, 0)}`).join(' · ')"><template x-for="g in r.segs" :key="g.key"><i :style="g.style + '; border-radius: 2px'"></i></template></span>
                   <span class="rr-val" :class="r.tone" data-ctx @mouseenter="ctxShow($el, r.net, 'tot', season)" @mouseleave="ctxHide()" @click.stop.prevent="ctxShow($el, r.net, 'tot', season)"><span x-text="fmt.signed(r.net, 0)"></span><span class="ctx" x-text="totWins(r.net, season)"></span></span>
                 </a>
@@ -5797,9 +5797,9 @@
         <div class="card !py-4 text-[14px] leading-relaxed" style="border-left: 4px solid var(--s1)">
           <div class="font-bold text-[16px] mb-2">What league history says</div>
           <ol class="space-y-2 list-decimal pl-5 text-ink2">
-            <li><b class="text-ink">A great luck week is worth about 0.4 wins.</b> <span x-text="`Top-5% luck averages ${fmt.signed(lkData.scale.at(-1)?.w, 2)} W, bottom-5% ${fmt.signed(lkData.scale[0]?.w, 2)} W; a 40–60th percentile week is worth about nothing.`"></span></li>
+            <li><b class="text-ink" x-text="`A great luck week is worth about ${fmt.n(lkData.scale.at(-1)?.w, 1)} wins.`"></b> <span x-text="`Top-5% luck averages ${fmt.signed(lkData.scale.at(-1)?.w, 2)} W, bottom-5% ${fmt.signed(lkData.scale[0]?.w, 2)} W; a 40–60th percentile week is worth about nothing.`"></span></li>
             <li><b class="text-ink">Bunched-up scores make luck count more.</b> <span x-text="`With nobody within 60 points of you, luck moved you ±${fmt.n(lkData.crowd[0]?.w, 2)} W on average; with ${lkData.crowd.at(-1)?.label} teams that close, ±${fmt.n(lkData.crowd.at(-1)?.w, 2)} W, even though the luck points themselves were smaller.`"></span></li>
-            <li><b class="text-ink">Player luck decides about 1 in 5 matchups.</b> <span x-text="`In ${fmt.pct(lkData.decided.share, 0)} of team-weeks the luck points were bigger than the final margin: ${lkData.decided.won} wins came from good luck and ${lkData.decided.lost} losses from bad luck.`"></span></li>
+            <li><b class="text-ink" x-text="`Player luck decides about 1 in ${Math.round(1 / (lkData.decided.share || 1))} matchups.`"></b> <span x-text="`In ${fmt.pct(lkData.decided.share, 0)} of team-weeks the luck points were bigger than the final margin: ${lkData.decided.won} wins came from good luck and ${lkData.decided.lost} losses from bad luck.`"></span></li>
             <li><b class="text-ink">The percentile and the wins don't always agree.</b> <span x-text="`${lkData.mismatch.timely} weeks had luck worth at least 0.25 W more than their percentile usually means, and ${lkData.mismatch.muted} at least 0.25 W less. Those get a Timely luck / Costly bad luck tag on the Live cards.`"></span></li>
           </ol>
         </div>
@@ -7115,12 +7115,12 @@
   </div>
 </div>
 </template>
-<script src="js/core.js?v=7b40c0f56e"></script>
-<script src="js/legacy.js?v=ccb4281601"></script>
-<script src="js/matchups.js?v=0fa76d2302"></script>
-<script src="js/teams.js?v=d251579f03"></script>
+<script src="js/core.js?v=da2fce3b0e"></script>
+<script src="js/legacy.js?v=e079d1e53c"></script>
+<script src="js/matchups.js?v=ec89e6a126"></script>
+<script src="js/teams.js?v=359c9a3831"></script>
 <script src="js/league.js?v=c530c7f057"></script>
-<script src="js/history.js?v=cbea9e385d"></script>
+<script src="js/history.js?v=74de38c5c7"></script>
 <script src="js/odds.js?v=1fe284a16d"></script>
 <script src="js/injuries.js?v=d3a1c54100"></script>
 <script src="js/waivers.js?v=886ce672b6"></script>
@@ -7133,8 +7133,8 @@
 <script src="js/oddswhy.js?v=186300a11f"></script>
 <script src="js/race.js?v=0e4a26e481"></script>
 <script src="js/luck.js?v=777005cdc1"></script>
-<script src="js/viz.js?v=65e3dedfd7"></script>
-<script src="js/takeaways.js?v=d68ed9b288"></script>
+<script src="js/viz.js?v=5cbaad8120"></script>
+<script src="js/takeaways.js?v=e0cd195185"></script>
 <script src="js/health.js?v=330b21d411"></script>
 <script src="js/share.js?v=6c521b3c90"></script>
 <script src="js/power.js?v=bf9d969ecf"></script>

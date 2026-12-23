@@ -114,9 +114,9 @@ window.History = {
 
 /* History > Luck & skill ranks: every team-season / team-week by breakdown percentile. */
 const RANK_COLS = [
-  { key: 'who', label: 'Who played', raw: (r) => r.availability, info: 'Injuries and rest: points gained or lost from players sitting out (or playing more than expected). Luck.' },
+  { key: 'who', label: 'Who played', raw: (r) => r.availability, info: 'Injuries and rest: points gained or lost from players sitting out (or playing more than expected). A missed game costs his points minus the next-best option for that cap game. Luck.' },
   { key: 'pickups', label: 'Pickups', raw: (r) => r.pickups, info: "Pickups' points in counted games vs a replacement-level free agent that week. A decision." },
-  { key: 'lineup', label: 'Lineup & cap', raw: (r) => r.lineup2, info: 'Which games counted vs what the roster was expected to give. A decision.' },
+  { key: 'lineup', label: 'Lineup & cap', raw: (r) => r.lineup2, info: 'Which games counted vs the best use of the cap by projection. A decision.' },
   { key: 'unused', label: 'Unused games', raw: (r) => r.unused, info: 'Cap games left empty, each valued at a replacement-level free agent. A decision.' },
   { key: 'perf', label: 'vs projection', raw: (r) => r.perf2, info: 'Points in the games that counted (pickups excluded) vs their pre-game projections. Luck (plus breakouts).' },
   { key: 'luck', label: 'Luck', raw: (r) => r.availability + r.perf2, text: (r) => (r.luck_w != null ? `${fmt.signed(r.luck_w, 1)} wins` : ''), info: 'Wins gained or lost to luck: injuries and rest, players running hot or cold, and the schedule (who you happened to face).', strong: true },

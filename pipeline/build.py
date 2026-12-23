@@ -101,7 +101,7 @@ def coach_cached(season, t):
 
 
 def expected_cached(season, t, model):
-    path = TIDY / f"expected_v9_{season}.pkl"  # v9: projections = average of two formulas, re-centered (history_fit.py)
+    path = TIDY / f"expected_v10_{season}.pkl"  # v10: a missed game costs his points above the next-best option (week_value)
     if season != CURRENT and path.exists():
         e, games = pd.read_pickle(path)
         expected.GAMES[season] = games
@@ -159,7 +159,7 @@ def add_vs_typical(built):
             built[s] = (b[0], difficulty.vs_typical(b[1], fit, ref_mask(b[1])), *b[2:])
 
 
-EXP_COLS = ["e0", "availability", "moves", "lineup", "breakouts", "hot_cold", "actual"]
+EXP_COLS = ["e0x", "availability", "moves", "lineup", "breakouts", "hot_cold", "actual"]
 
 
 def build_season(season, t, model):
@@ -200,7 +200,7 @@ def build_season(season, t, model):
     if "e0" in reg:
         x = reg.assign(x_w=reg.x_result == "W", x_l=reg.x_result == "L",
                        flips_won=reg.flipped & (reg.result == "W"), flips_lost=reg.flipped & (reg.result == "L"))
-        tot = x.groupby("team_id").agg(**{c: (c, "sum") for c in EXP_COLS + ["e3", "e4", "x_w", "x_l", "flips_won", "flips_lost"]})
+        tot = x.groupby("team_id").agg(**{c: (c, "sum") for c in EXP_COLS + ["e0", "e3", "e4", "x_w", "x_l", "flips_won", "flips_lost"]})
         # coaching already has a season "actual" column; keep the breakdown's separate
         rows = rows.merge(tot.rename(columns={"actual": "x_actual"}).reset_index(), on="team_id", how="left")
         b = reg[EXP_COLS].mean()
@@ -1047,7 +1047,7 @@ def main():
                  "week_avg", "bad_beat", "lucky_win", "gp", "opp_gp", "cap", "cap_hit_sp", "opt_pts",
                  "opt_gp", "max_games", "efficiency", "bench_lost", "coaching_loss", "over_cap",
                  "missed_starts", "missed_games", "missed_pts", "missed_top", "cap_deficit", "days",
-                 "e0", "e1", "e2", "e3", "e4", "opp_e4", "availability", "moves", "lineup", "breakouts", "hot_cold", "actual",
+                 "e0", "e3", "e4", "opp_e4", "slot", "availability", "moves", "lineup", "breakouts", "hot_cold", "actual",
                  "x_result", "flipped", "hot", "cold",
                  "missed", "added", "dropped", "benched", "players", "pct", "lined_games", "games_used",
                  "e0x", "pickups", "lineup2", "unused", "unused_games", "perf2", "repl", "talent", "luck_w", "luck_lev",
@@ -1056,7 +1056,7 @@ def main():
                  "exp_w", "luck", "allplay_pct", "pa_vs_avg", "bad_beats", "lucky_wins", "efficiency",
                  "bench_lost", "coaching_losses", "over_cap_weeks", "cap_deficit", "opp_cap_deficit",
                  "missed_pts", "gp_used", "cap_total", "playoffs", "champion", "runner_up",
-                 "e0", "e3", "e4", "availability", "moves", "lineup", "breakouts", "hot_cold", "x_actual",
+                 "e0", "e0x", "e3", "e4", "availability", "moves", "lineup", "breakouts", "hot_cold", "x_actual",
                  "x_w", "x_l", "flips_won", "flips_lost", "breakdown"]
 
     add_breakdown_percentiles(built)

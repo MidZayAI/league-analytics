@@ -138,15 +138,16 @@ window.Matchups = {
     const under = perf.slice().sort((a, b) => a.d - b.d).filter((p) => p.d < -4).slice(0, 2);
     const v2 = e.pickups != null;
     const steps = [
-      { key: 'who', label: 'Who played', info: 'Injuries and rest: week-start players sitting out (or playing more than expected) in games their NBA team played.',
+      { key: 'who', label: 'Who played', info: `Injuries and rest: week-start players sitting out (or playing more than expected) in games their NBA team played. A missed game costs his points minus the next-best option, because the cap game goes to someone else.${e.slot ? ` One more cap game was worth about ${fmt.n(e.slot)} points on this roster.` : ''}`,
         val: e.availability, pct: e.pct?.who ?? e.pct?.availability, kind: 'luck',
-        why: (e.missed || []).slice(0, 3).map((m) => `${L(m)} out ${m.games} (${fmt.signed(-m.lost, 0)})`).join(' · ') || 'Everyone expected to play did' },
+        why: (e.missed || []).filter((m) => m.lost >= 0.5).slice(0, 3).map((m) => `${L(m)} out ${m.games} (${fmt.signed(-m.lost, 0)})`).join(' · ')
+          || ((e.missed || []).length ? 'Absences cost nothing: the rest of the roster covers those cap games' : 'Everyone expected to play did') },
       v2 ? { key: 'pickups', label: 'Pickups', info: `Players added this week, judged against a replacement-level free agent (${R} FP per game that week): points in the games that counted minus what that free agent would have scored.`,
         val: e.pickups, pct: (e.added || []).some((a) => a.counted) ? e.pct?.pickups : null, kind: 'skill',
         why: (e.added || []).map((a) => (a.counted ? `${L(a)} ${a.counted} g, ${fmt.n(a.pts)} pts (${fmt.signed(a.vs_repl, 0)} vs replacement)` : `${L(a)} ${a.games} g, none counted`)).join(' · ') || 'No pickups' }
         : { key: 'moves', label: 'Roster moves', info: 'Pickups and drops this week.', val: e.moves, pct: null, kind: 'skill',
             why: (e.added || []).map((a) => `Added ${L(a)}`).join(' · ') || 'No moves' },
-      { key: 'lineup', label: 'Lineup & cap', info: 'Which games counted vs what the roster was expected to give: benching better players, or counting worse ones.',
+      { key: 'lineup', label: 'Lineup & cap', info: 'Which games counted vs the best use of the cap by projection: benching better players, or counting worse ones. Cap games still open keep their value until the week ends.',
         val: v2 ? e.lineup2 : e.lineup, pct: e.pct?.lineup, kind: 'skill',
         why: (e.benched || []).slice(0, 3).map((b) => `Benched ${L(b)} ${b.games}× (${fmt.n(b.pts)} pts)`).join(' · ') || 'Nobody useful left on the bench' },
     ];
