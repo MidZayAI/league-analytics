@@ -1,8 +1,9 @@
 """League > Health: what injuries cost each team, and how much of it was luck.
 
 Injury cost (per team-week): the week-start roster's expected points with everyone healthy minus with who
-actually played, under the weekly games cap (expected.expected_value, best lineups). Split into long
-absences (inside a run of 3+ straight missed NBA games) and short ones (rest days, knocks).
+actually played, under the weekly games cap (best lineups; cap games the roster can't fill go to a
+replacement-level free agent, so a missed game costs his points above the next-best option, the same rule as
+Who played). Split into long absences (inside a run of 3+ straight missed NBA games) and short ones (rest days, knocks).
 
 Ghosts: a player who gets hurt keeps costing the team that had him when he got hurt until he plays
 again, even after they drop or trade him (the site's weekly "Who played" stops counting him once he is
@@ -37,7 +38,7 @@ from season_sim import league_format  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 TIDY = ROOT / "data" / "tidy"
 OUT = ROOT / "site" / "data" / "health.json"
-VERSION = "v2"  # v2: new history projections
+VERSION = "v3"  # v3: open cap games filled at replacement level
 FIRST_SEASON = 2023        # sit rates need two prior seasons of logs
 LONG_RUN = 3               # straight missed team games that make an absence "long"
 SHRINK_K = 25              # team-games of league-average sit rate blended into each player's own rate
@@ -155,6 +156,18 @@ def find_runs(stat):
 
 # ---------------------------------------------------------------- injury cost per team-week
 
+def filled_value(C, p, cap, sims, rng, repl):
+    """Best-lineup points of candidate games C (sp, mu) at chances to play p, open cap games at repl.
+    Returns (points, each game's chance of being used)."""
+    v, use = E.expected_value(pd.DataFrame({"sp": C.sp, "mu": C.mu, "p": p}), cap, sims, rng)
+    return v + max(cap - float(use.sum()), 0.0) * repl, use
+
+
+def above_slot(C, use, healthy, cap, repl):
+    """Points above whoever would take the cap game: how a week's cost is shared among the missing players."""
+    slot = healthy - filled_value(C, np.ones(len(C)) if "live" not in C else C.live.astype(float), cap - 1, 1, None, repl)[0] if cap > 1 else repl
+    return np.maximum(C.mu.to_numpy(float) - slot, 0.0) * use
+
 class SeasonData:
     def __init__(self, season, t, model):
         self.season, self.t, self.model = season, t, model
@@ -175,6 +188,15 @@ class SeasonData:
         self.names = dict(zip(d.player_id.astype(int), d.name))
         self.reg, self.rounds, self.n_po = league_format(season, t)
         self.caps = t["caps"].set_index("mp")
+        try:  # replacement level per matchup week, the same numbers Who played and Pickups use
+            import draft
+            sps = sorted(int(x) for x in t["daily"].sp.unique())
+            self.repl, _ = draft.weekly_replacement(season, t["caps"], dict(zip(t["calendar"].sp, t["calendar"].date)),
+                                                    sps[0], sps[-1], len(t["teams"]) * 13, model.repl)
+        except Exception as e:  # noqa: BLE001
+            print(f"health {season}: weekly replacement level skipped ({e})")
+            self.repl = {}
+        self.repl_last = float(self.repl[max(self.repl)]) if self.repl else float(model.repl)   # weeks still to come
 
     def week(self, r, cap=None):
         """Injury cost of one matchup row (team-week). Returns (week dict, missed-player rows) or None.
@@ -209,20 +231,23 @@ class SeasonData:
         mu = self.model.finish(self.ctx.raw(days[0]), list(C.pid.unique())).mu.clip(lower=1.0).to_dict()
         C["mu"] = C.pid.map(lambda p: float(mu.get(p, 1.0)))
         cap = int(c.cap) if cap is None else int(cap)
+        repl = float(self.repl.get(int(r.mp), self.repl_last))
         live = (C.kind != "acq").to_numpy()
+        C["live"] = live
         played = (C.st == "P").to_numpy()
         rng = np.random.default_rng(self.season * 10000 + int(r.mp) * 100 + int(r.team_id))
 
         def ev(p, sims=1):
-            return E.expected_value(pd.DataFrame({"sp": C.sp, "mu": C.mu, "p": p}), cap, sims, rng)
+            return filled_value(C, p, cap, sims, rng, repl)
         healthy, use = ev(live.astype(float))
         actual, _ = ev(played.astype(float))
         noshort, _ = ev((live & (C.st != "L").to_numpy()).astype(float))
         ghostless, _ = ev((live & (C.kind != "ghost").to_numpy()).astype(float))
         normal, _ = ev(np.where(live, [1 - self.rate.get(p, self.avg) for p in C.pid], 0.0), NORMAL_SIMS)
         C["use"] = use
+        C["above"] = above_slot(C, use, healthy, cap, repl)
         missed = C[live & ~played]
-        tot = float((missed.mu * missed.use).sum())
+        tot = float(missed.above.sum())
         cost = healthy - actual
         lost = []
         for (pid, kind), g in missed.groupby(["pid", "kind"]):
@@ -230,7 +255,7 @@ class SeasonData:
             run = self.run_at[(pid, self.date_of[int(Ld.sp.iloc[0])])] if len(Ld) else None
             lost.append({"season": self.season, "mp": int(r.mp), "team_id": int(r.team_id), "pid": int(pid),
                          "kind": kind, "games": len(g), "long": len(Ld),
-                         "pts": cost * float((g.mu * g.use).sum()) / tot if tot > 0 else 0.0,
+                         "pts": max(cost, 0.0) * float(g.above.sum()) / tot if tot > 0 else 0.0,
                          "run": (int(pid), run["dates"][0]) if run else None})
         wk = {"season": self.season, "mp": int(r.mp), "playoff": int(r.mp) in self.rounds, "tier": r.tier,
               "team_id": int(r.team_id), "opp_id": int(r.opp_id) if pd.notna(r.opp_id) else None,
@@ -474,7 +499,7 @@ def outlook(sd_):
                 out_[:, i] = o
                 left = left - o
             avail[:, idx] = ~out_
-            miss_pts[pid] = float(out_.mean(axis=0).sum() * mu.get(pid, 1.0))
+            miss_pts[pid] = float(out_.mean(axis=0).sum() * max(mu.get(pid, 1.0) - sd_.repl_last, 0.0))
         cost = np.zeros(ROS_SIMS)
         mu_all, sp_all, mp_all = G.mu.to_numpy(), G.sp.to_numpy(), G.mp.to_numpy()
         for mp in weeks:
@@ -482,8 +507,9 @@ def outlook(sd_):
             if not sel.any():
                 continue
             mu_w, sp_w, cap = mu_all[sel], sp_all[sel], int(sd_.caps.loc[mp].cap)
-            healthy = float((mu_w * allocate(np.ones((1, sel.sum()), bool), mu_w, sp_w, cap)[0]).sum())
-            cost += healthy - (allocate(avail[:, sel], mu_w, sp_w, cap) * mu_w).sum(axis=1)
+            k1, k = allocate(np.ones((1, sel.sum()), bool), mu_w, sp_w, cap)[0], allocate(avail[:, sel], mu_w, sp_w, cap)
+            # open cap games go to a replacement-level free agent
+            cost += float((mu_w * k1).sum()) - (k * mu_w).sum(axis=1) + (k.sum(axis=1) - k1.sum()) * sd_.repl_last
         cost /= len(weeks)
         C.append(cost)
         risk = sorted(miss_pts, key=lambda p: -miss_pts[p])[:4]
@@ -608,7 +634,7 @@ def summarize(season, res, teams_df, pool):
                "short_w": round(per("short"), 1), "ghost_w": round(per("ghost"), 1), "normal_w": round(per("normal"), 1),
                "luck_w_pts": round(luck, 1), "net_w": round(-per("net"), 1),
                "luck_w": round(-float(g.dwin.dropna().sum()), 2),
-               "pct": pctile(luck, pool.get(n_weeks) or pool["all"]),
+               "pct": pctile(luck, pool_for(pool, n_weeks)),
                "games_missed": int(Lt.games.sum()) if len(Lt) else 0,
                "top": [{"id": int(p), "name": names.get(int(p)), "games": int(r.games), "pts": round(float(r.pts))}
                        for p, r in top.iterrows()]}
@@ -724,6 +750,13 @@ def franchises(tables, out):
             f[k] = round(f[k], 3)
         res.append(f)
     return sorted(res, key=lambda f: -f["title"])
+
+
+def pool_for(pool, n):
+    """Team-seasons after the same number of weeks; all of them when only a long season or two got that far
+    (otherwise that season's teams are ranked only against each other)."""
+    p = pool.get(n) or []
+    return p if len(p) >= len(pool["all"]) / 2 else pool["all"]
 
 
 def pctile(v, pool):

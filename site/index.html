@@ -151,6 +151,7 @@
   .hl-bar { position: relative; display: flex; height: 8px; border-radius: 99px; background: var(--wash); overflow: visible; }
   .hl-bar > i { display: block; height: 100%; }
   .hl-bar > i:first-child { border-radius: 99px 0 0 99px; }
+  @media (max-width: 640px) { .rr-who .stat-pill { white-space: normal !important; max-width: 100%; } }
   @media (min-width: 641px) { .rr-list.tw .rr { grid-template-columns: 1.3rem 30px minmax(0, 1.7fr) minmax(0, 1fr) 4.4rem; } }
   .rr-list.tw .rr-sub { white-space: normal; }
   .hl-rest { background: color-mix(in srgb, var(--tc-long) 40%, transparent); }
@@ -4143,7 +4144,7 @@
 
         <div class="card text-[12.5px] text-ink2 leading-relaxed space-y-1.5">
           <div class="font-bold text-ink">How this differs from Who played</div>
-          <div>Who played (in each week&rsquo;s breakdown) only counts surprises: once a player is ruled out, the next weeks expect him to sit, so a long injury stops counting, and a dropped player disappears. Health counts every game a hurt player misses, for the team that had him when he got hurt, until he plays again. Pickups that filled in still count as roster moves, not as healthier luck.</div>
+          <div>Who played (in each week&rsquo;s breakdown) only counts surprises: once a player is ruled out, the next weeks expect him to sit, so a long injury stops counting, and a dropped player disappears. Health counts every game a hurt player misses, for the team that had him when he got hurt, until he plays again. Both value a missed game the same way: his points minus the next-best option for that cap game. Pickups that filled in still count as roster moves, not as healthier luck.</div>
           <div>The chip compares each team with every team-season since 2022-23 after the same number of weeks; the wins tag is how many results injuries (yours minus your opponent&rsquo;s, each vs normal) likely flipped.</div>
         </div>
       </div>
@@ -7115,7 +7116,7 @@
   </div>
 </div>
 </template>
-<script src="js/core.js?v=da2fce3b0e"></script>
+<script src="js/core.js?v=1af379e259"></script>
 <script src="js/legacy.js?v=e079d1e53c"></script>
 <script src="js/matchups.js?v=ec89e6a126"></script>
 <script src="js/teams.js?v=359c9a3831"></script>

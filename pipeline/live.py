@@ -299,9 +299,9 @@ def _done_games(t, mp):
 REST_SIMS = 400
 
 
-def rest_of_week_health(team, rem_cap, played_for, tid, mp):
+def rest_of_week_health(team, rem_cap, played_for, tid, mp, repl):
     """League > Health, this week: expected points lost to missed games in the rest of the week, under the
-    cap games left. cost = fully healthy - expected (each game's chance to play from the injury report and
+    cap games left (games the roster can't fill go to a replacement-level free agent, repl). cost = fully healthy - expected (each game's chance to play from the injury report and
     news); normal = fully healthy - with each player's usual play rate. Like Health, players already hurt
     when this team got them (never played a game for it) aren't counted."""
     C = team["cands"]
@@ -312,12 +312,13 @@ def rest_of_week_health(team, rem_cap, played_for, tid, mp):
     if not len(C):
         return {"cost": 0, "normal": 0, "excess": 0, "games": 0, "out": []}
     rng = fixed_rng(mp, tid, 7)
-    ev = lambda p: expected.expected_value(C.assign(p=p)[["sp", "mu", "p"]], rem_cap, REST_SIMS, rng)
+    from health import above_slot, filled_value
+    ev = lambda p: filled_value(C, p, rem_cap, REST_SIMS, rng, repl)
     healthy, use = ev(np.ones(len(C)))
     exp_, _ = ev(C.p.to_numpy(float))
     normal, _ = ev(np.clip(C.base.to_numpy(float), 0, 1))
     # each player's share of the cost (bench games soak up some misses, as on the Health page)
-    C = C.assign(lost=(1 - C.p) * C.mu * use)
+    C = C.assign(lost=(1 - C.p) * above_slot(C, use, healthy, rem_cap, repl))
     tot, cost = float(C.lost.sum()), max(healthy - exp_, 0.0)
     names = {g["id"]: g["name"] for g in team["grid"]}
     out = []
@@ -646,7 +647,7 @@ def main():
             cur = s.get("totalPointsLive", s.get("totalPoints")) or 0.0
             rem_cap = max(int(cap_row.cap - gp_used), 0)
             try:
-                health_rest[tid] = rest_of_week_health(team_out[tid], rem_cap, played_for, tid, mp)
+                health_rest[tid] = rest_of_week_health(team_out[tid], rem_cap, played_for, tid, mp, repl_now)
             except Exception as e:  # noqa: BLE001
                 print(f"health rest of week skipped for {tid}: {e}")
             rng = fixed_rng(mp, tid)
